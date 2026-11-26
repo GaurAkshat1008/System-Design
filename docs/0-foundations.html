@@ -1,0 +1,874 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>System Design Foundations</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>/* Layout: header band, then a sticky contents rail beside a single 46rem reading column. Engineering-notebook feel. */
+:root {
+  --bg: #F4F5F8;
+  --surface: #FFFFFF;
+  --fg: #151A22;
+  --muted: #586273;
+  --line: #DCE0E8;
+  --accent: #2F4BD0;
+  --accent-soft: #E7EBFC;
+  --key: #0E6B59;
+  --key-soft: #E1F3EE;
+  --tip: #8F5500;
+  --tip-soft: #FFF2DC;
+  --warn: #B3261E;
+  --warn-soft: #FCE8E6;
+  --code-bg: #ECEFF4;
+  --f-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0E1116; --surface: #161A21; --fg: #E5E8EE; --muted: #98A1B0; --line: #29303B;
+    --accent: #93A6FF; --accent-soft: #1D2646; --key: #5FD0B5; --key-soft: #112C26;
+    --tip: #F0B458; --tip-soft: #2D2313; --warn: #FF8D84; --warn-soft: #321A18; --code-bg: #1B2029;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0E1116; --surface: #161A21; --fg: #E5E8EE; --muted: #98A1B0; --line: #29303B;
+  --accent: #93A6FF; --accent-soft: #1D2646; --key: #5FD0B5; --key-soft: #112C26;
+  --tip: #F0B458; --tip-soft: #2D2313; --warn: #FF8D84; --warn-soft: #321A18; --code-bg: #1B2029;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  background: var(--bg); color: var(--fg);
+  font-family: var(--f-body); font-size: 16px; line-height: 1.65;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+a { color: var(--accent); text-underline-offset: 2px; }
+a:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+
+.masthead { max-width: 76rem; margin: 0 auto; padding-block: 2.5rem 1.75rem; border-bottom: 1px solid var(--line); }
+.crumbs { font-family: var(--f-mono); font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); display: flex; gap: 0.75rem; flex-wrap: wrap; }
+.crumbs .lvl { color: var(--accent); font-weight: 600; }
+.masthead h1 { font-family: var(--f-display); font-size: clamp(2rem, 5vw, 3.1rem); line-height: 1.08; margin: 0.6rem 0 0.8rem; letter-spacing: -0.02em; text-wrap: balance; }
+.masthead .lede { max-width: 46rem; color: var(--muted); font-size: 1.08rem; margin: 0; }
+.meta-row { display: flex; flex-wrap: wrap; gap: 1.5rem 2.5rem; margin-top: 1.5rem; }
+.meta-row div { min-width: 0; }
+.meta-row dt { font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.meta-row dd { margin: 0.15rem 0 0; font-weight: 500; }
+.progress { margin-top: 1.5rem; display: flex; align-items: center; gap: 0.9rem; font-family: var(--f-mono); font-size: 0.82rem; color: var(--muted); }
+.progress .bar { flex: 0 1 16rem; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.progress .bar i { display: block; height: 100%; width: 0; background: var(--key); transition: width .3s; }
+
+.layout { max-width: 76rem; margin: 0 auto; display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 3rem; padding-block: 2rem 5rem; }
+@media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; } }
+.toc { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 1rem); align-self: start; max-height: calc(100vh - 2rem); overflow-y: auto; font-size: 0.88rem; }
+@media (max-width: 900px) { .toc { position: static; max-height: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0.75rem 1rem; } }
+.toc summary { font-family: var(--f-mono); font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); cursor: pointer; padding-block: 0.25rem; }
+.toc ol { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.1rem; }
+.toc a { display: flex; gap: 0.55rem; text-decoration: none; color: var(--muted); padding: 0.28rem 0.5rem; border-radius: 5px; line-height: 1.35; }
+.toc a:hover { color: var(--fg); background: var(--accent-soft); }
+.toc a.active { color: var(--accent); background: var(--accent-soft); font-weight: 500; }
+.toc a .n { font-family: var(--f-mono); font-size: 0.75rem; min-width: 1.4rem; padding-top: 0.1rem; }
+.toc a.done .n::after { content: " ✓"; color: var(--key); }
+.toc .grp { font-family: var(--f-mono); font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 0.9rem 0.5rem 0.2rem; opacity: 0.8; }
+
+article { max-width: 48rem; min-width: 0; }
+article > section { padding-block: 0.5rem 2.5rem; border-bottom: 1px solid var(--line); margin-bottom: 2rem; scroll-margin-top: 1rem; }
+article > section:last-child { border-bottom: 0; }
+.part-label { font-family: var(--f-mono); font-size: 0.74rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); margin: 3rem 0 1rem; padding-top: 1rem; border-top: 2px solid var(--accent); }
+h2 { font-family: var(--f-display); font-size: 1.85rem; line-height: 1.15; letter-spacing: -0.015em; margin: 0.5rem 0 0.4rem; text-wrap: balance; }
+h2 .num { font-family: var(--f-mono); font-size: 0.95rem; color: var(--muted); font-weight: 500; display: block; margin-bottom: 0.3rem; letter-spacing: 0; }
+h3 { font-family: var(--f-display); font-size: 1.28rem; margin: 2rem 0 0.5rem; letter-spacing: -0.01em; text-wrap: balance; }
+h4 { font-size: 1rem; margin: 1.5rem 0 0.4rem; }
+p, li { max-width: 68ch; }
+ul, ol { padding-left: 1.3rem; }
+li { margin-block: 0.25rem; }
+li::marker { color: var(--muted); }
+strong { font-weight: 600; }
+code { font-family: var(--f-mono); font-size: 0.86em; background: var(--code-bg); padding: 0.1em 0.35em; border-radius: 4px; }
+pre { background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.1rem; overflow-x: auto; font-size: 0.84rem; line-height: 1.55; }
+pre code { background: none; padding: 0; font-size: inherit; }
+pre.mermaid { background: var(--surface); text-align: center; }
+.done-mark { display: inline-flex; align-items: center; gap: 0.45rem; font-family: var(--f-mono); font-size: 0.76rem; color: var(--muted); cursor: pointer; margin-bottom: 0.75rem; user-select: none; }
+.done-mark input { accent-color: var(--key); width: 1rem; height: 1rem; }
+
+.tbl { overflow-x: auto; margin: 1rem 0 1.25rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+th, td { text-align: left; padding: 0.55rem 0.8rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 500; background: var(--bg); }
+tr:last-child td { border-bottom: 0; }
+td.num, .tabnum { font-variant-numeric: tabular-nums; font-family: var(--f-mono); font-size: 0.85rem; white-space: nowrap; }
+
+.callout { border-radius: 8px; padding: 0.85rem 1.1rem; margin: 1.25rem 0; border: 1px solid; }
+.callout > :first-child { margin-top: 0; } .callout > :last-child { margin-bottom: 0; }
+.callout .lbl { display: block; font-family: var(--f-mono); font-size: 0.7rem; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 600; margin-bottom: 0.3rem; }
+.callout.key { background: var(--key-soft); border-color: color-mix(in srgb, var(--key) 30%, transparent); }
+.callout.key .lbl { color: var(--key); }
+.callout.tip { background: var(--tip-soft); border-color: color-mix(in srgb, var(--tip) 30%, transparent); }
+.callout.tip .lbl { color: var(--tip); }
+.callout.warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
+.callout.warn .lbl { color: var(--warn); }
+
+.case-head { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.2rem; margin: 1rem 0 1.5rem; display: grid; gap: 0.4rem; }
+.case-head .skills { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.chip { font-family: var(--f-mono); font-size: 0.72rem; padding: 0.15rem 0.5rem; border-radius: 999px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; margin: 1rem 0; }
+.grid2 > div { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0.9rem 1rem; min-width: 0; }
+.grid2 > div h4 { margin-top: 0; }
+.grid2 > div > :last-child { margin-bottom: 0; }
+
+details.q { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; margin: 0.6rem 0; }
+details.q summary { cursor: pointer; padding: 0.7rem 1rem; font-weight: 500; }
+details.q[open] summary { border-bottom: 1px solid var(--line); }
+details.q .a { padding: 0.6rem 1rem 0.9rem; }
+details.q .a > :first-child { margin-top: 0; } details.q .a > :last-child { margin-bottom: 0; }
+.foot { max-width: 76rem; margin: 0 auto; padding-block: 2rem 3rem; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.88rem; }
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <div class="crumbs"><a href="index.html">System Design Course</a><span class="lvl">Level 0 of 4</span><span>Foundations</span></div>
+  <h1>System Design Foundations</h1>
+  <p class="lede">The building blocks every design is made of: networking, estimation, scaling, load balancing, caching, databases, replication, partitioning, consistency, APIs and reliability. Learn these first; every later level assumes them.</p>
+  <dl class="meta-row"><div><dt>Prerequisites</dt><dd>Basic programming, what a server is</dd></div><div><dt>Time</dt><dd>8 to 12 hours</dd></div><div><dt>Next</dt><dd>Level 1: Beginner</dd></div><div><dt>Sections</dt><dd>18</dd></div></dl>
+  <div class="progress"><div class="bar"><i id="pbar"></i></div><span id="ptext">0 of 18 sections understood</span></div>
+</header>
+<div class="layout">
+  <nav class="toc" aria-label="Contents"><details open id="toc-details"><summary>Contents</summary><ol><li class="grp">Part A · How to think</li><li><a href="#framework" data-sec="framework"><span class="n">01</span><span>The interview framework</span></a></li><li class="grp">Part B · How the internet moves bytes</li><li><a href="#web" data-sec="web"><span class="n">02</span><span>Networking essentials</span></a></li><li class="grp">Part C · Numbers and estimation</li><li><a href="#numbers" data-sec="numbers"><span class="n">03</span><span>Numbers to memorize</span></a></li><li><a href="#estimation" data-sec="estimation"><span class="n">04</span><span>Back-of-envelope estimation</span></a></li><li class="grp">Part D · Scaling the request path</li><li><a href="#scaling" data-sec="scaling"><span class="n">05</span><span>Scaling fundamentals</span></a></li><li><a href="#lb" data-sec="lb"><span class="n">06</span><span>Load balancing</span></a></li><li><a href="#proxies" data-sec="proxies"><span class="n">07</span><span>Proxies, gateways, CDNs</span></a></li><li><a href="#caching" data-sec="caching"><span class="n">08</span><span>Caching</span></a></li><li class="grp">Part E · Data</li><li><a href="#databases" data-sec="databases"><span class="n">09</span><span>Databases: SQL and NoSQL</span></a></li><li><a href="#replication" data-sec="replication"><span class="n">10</span><span>Replication</span></a></li><li><a href="#partitioning" data-sec="partitioning"><span class="n">11</span><span>Partitioning and sharding</span></a></li><li><a href="#cap" data-sec="cap"><span class="n">12</span><span>CAP, PACELC, consistency</span></a></li><li><a href="#storage" data-sec="storage"><span class="n">13</span><span>Block, file, object storage</span></a></li><li class="grp">Part F · Communication</li><li><a href="#api" data-sec="api"><span class="n">14</span><span>API design</span></a></li><li><a href="#async" data-sec="async"><span class="n">15</span><span>Async processing and queues</span></a></li><li class="grp">Part G · Staying up</li><li><a href="#reliability" data-sec="reliability"><span class="n">16</span><span>Reliability patterns</span></a></li><li><a href="#observability" data-sec="observability"><span class="n">17</span><span>Observability</span></a></li><li><a href="#checklist" data-sec="checklist"><span class="n">18</span><span>Self-check</span></a></li></ol></details></nav>
+  <article>
+<div class="callout key"><span class="lbl">How to use this level</span>
+<p>Read top to bottom. Each section ends with the ideas you must be able to explain out loud without notes. The self-check at the end mirrors the kind of follow-up questions interviewers ask. When you can answer all of them, move to Level 1.</p></div>
+
+<div class="part-label">Part A · How to think</div>
+
+<section id="framework" data-toc="The interview framework"><h2><span class="num">§01</span>The system design interview framework</h2>
+<label class="done-mark"><input type="checkbox" id="done-framework" data-sec="framework"> Mark as understood</label>
+<p>A system design interview is a 45 to 60 minute conversation where you design a large system with an interviewer who plays the product owner and a senior colleague. There is no single correct answer. You are graded on whether you can <strong>turn an ambiguous problem into a reasoned design, and explain the trade-offs you made</strong>.</p>
+
+<h3>The seven steps</h3>
+<div class="tbl"><table>
+<thead><tr><th>Step</th><th>Time</th><th>What you do</th><th>Output</th></tr></thead>
+<tbody>
+<tr><td>1. Clarify requirements</td><td class="num">5 min</td><td>Ask what the system must do (functional) and how well (non-functional: scale, latency, availability, consistency, durability).</td><td>A short list of 3 to 5 core features, and target numbers.</td></tr>
+<tr><td>2. Estimate scale</td><td class="num">3 to 5 min</td><td>Users, requests per second, read/write ratio, storage per year, bandwidth.</td><td>Numbers that justify later decisions (do we need sharding? a cache?).</td></tr>
+<tr><td>3. Define the API</td><td class="num">3 to 5 min</td><td>List endpoints or RPCs with inputs and outputs.</td><td>The contract between client and system.</td></tr>
+<tr><td>4. Data model</td><td class="num">3 to 5 min</td><td>Entities, fields, relationships, access patterns; pick a storage type.</td><td>Tables or collections plus the keys you query by.</td></tr>
+<tr><td>5. High-level design</td><td class="num">10 min</td><td>Draw boxes: clients, load balancer, services, databases, caches, queues. Walk one request end to end.</td><td>A diagram that satisfies every functional requirement.</td></tr>
+<tr><td>6. Deep dives</td><td class="num">15 min</td><td>Pick the 2 or 3 hardest parts (or let the interviewer pick) and go deep: bottlenecks, failure modes, scaling.</td><td>Specific mechanisms with justification.</td></tr>
+<tr><td>7. Wrap up</td><td class="num">3 min</td><td>Summarize, list remaining bottlenecks, monitoring, and what you would do next.</td><td>Evidence that you see the whole system.</td></tr>
+</tbody></table></div>
+
+<h3>Functional vs non-functional requirements</h3>
+<p><strong>Functional</strong> requirements describe behaviour: "users can post a tweet", "users see a feed of people they follow". <strong>Non-functional</strong> requirements describe qualities: "feed loads in under 200 ms at p99", "99.99% available", "a posted tweet appears to followers within 5 seconds". Non-functional requirements drive almost every architecture decision, so state them explicitly.</p>
+<ul>
+<li><strong>Scale</strong>: daily active users (DAU), peak QPS, data size.</li>
+<li><strong>Latency</strong>: usually stated as percentiles (p50, p95, p99). p99 = 99% of requests are faster than this.</li>
+<li><strong>Availability</strong>: fraction of time the system serves requests (see §03 for "nines").</li>
+<li><strong>Consistency</strong>: must every reader see the latest write immediately (bank balance), or is a few seconds of staleness fine (like counts)?</li>
+<li><strong>Durability</strong>: can we ever lose acknowledged data? (Payments: never. Analytics events: small loss tolerable.)</li>
+</ul>
+
+<div class="callout tip"><span class="lbl">Interview tip</span>
+<p>Say your assumptions out loud and write them down: "I'll assume 100M DAU, reads outnumber writes 100 to 1, and eventual consistency is fine for the feed." The interviewer will correct you if they want something else, and you now have a reference for every later decision.</p></div>
+
+<div class="callout warn"><span class="lbl">Common mistakes</span>
+<ul>
+<li>Jumping to a diagram before clarifying requirements.</li>
+<li>Naming technologies ("use Kafka") without saying what property you need from them ("a durable, replayable, ordered log").</li>
+<li>Designing for Google scale when the stated scale is 10k users. Over-engineering is also a failure.</li>
+<li>Silence. Think aloud; the interviewer grades your reasoning, not just the end state.</li>
+</ul></div>
+</section>
+
+<div class="part-label">Part B · How the internet moves bytes</div>
+
+<section id="web" data-toc="Networking essentials"><h2><span class="num">§02</span>Networking essentials: DNS, TCP, UDP, HTTP, TLS</h2>
+<label class="done-mark"><input type="checkbox" id="done-web" data-sec="web"> Mark as understood</label>
+<p>Every request in every design travels through this stack. You need to know enough to reason about latency, connections and failure.</p>
+
+<h3>What happens when you type a URL</h3>
+<ol>
+<li><strong>DNS resolution</strong>: the browser asks a resolver to translate <code>example.com</code> into an IP address. The resolver checks its cache, then asks root servers, then the <code>.com</code> TLD servers, then the domain's authoritative name server. Results are cached for the record's TTL.</li>
+<li><strong>TCP handshake</strong>: SYN, SYN-ACK, ACK. One network round trip (RTT) before any data flows.</li>
+<li><strong>TLS handshake</strong>: client and server agree on keys and the server proves its identity with a certificate. TLS 1.3 takes 1 RTT (0 RTT on resumption); TLS 1.2 took 2.</li>
+<li><strong>HTTP request/response</strong>: the browser sends <code>GET /</code>, the server responds.</li>
+<li><strong>Rendering</strong>: HTML references CSS, JS and images, which trigger more requests, many served by a CDN.</li>
+</ol>
+<p>On a 100 ms RTT link, steps 2 to 4 cost at least 300 ms before the first byte. That is why connection reuse, CDNs (shorter RTT) and HTTP/2 and HTTP/3 exist.</p>
+
+<h3>DNS in system design</h3>
+<ul>
+<li><strong>Record types</strong>: A (name to IPv4), AAAA (IPv6), CNAME (alias to another name), MX (mail), NS (delegation), TXT (verification).</li>
+<li><strong>DNS load balancing</strong>: return several IPs, or different IPs per region (GeoDNS). Coarse: clients cache answers for the TTL, so failover is slow.</li>
+<li><strong>Low TTL</strong> = faster failover but more DNS load. Typical: 60 to 300 seconds.</li>
+</ul>
+
+<h3>TCP vs UDP</h3>
+<div class="tbl"><table>
+<thead><tr><th></th><th>TCP</th><th>UDP</th></tr></thead>
+<tbody>
+<tr><td>Connection</td><td>Connection-oriented (handshake)</td><td>Connectionless</td></tr>
+<tr><td>Delivery</td><td>Reliable, ordered, retransmits lost packets</td><td>Best effort: packets can be lost, duplicated, reordered</td></tr>
+<tr><td>Flow/congestion control</td><td>Yes</td><td>No (application must handle)</td></tr>
+<tr><td>Head-of-line blocking</td><td>Yes: one lost packet stalls everything behind it</td><td>No</td></tr>
+<tr><td>Use for</td><td>Web, APIs, databases, file transfer</td><td>Video calls, gaming, DNS, live streaming, QUIC</td></tr>
+</tbody></table></div>
+
+<h3>HTTP versions</h3>
+<ul>
+<li><strong>HTTP/1.1</strong>: one request at a time per connection (pipelining rarely used). Browsers open around 6 connections per host to parallelize.</li>
+<li><strong>HTTP/2</strong>: many concurrent <em>streams</em> multiplexed over one TCP connection, binary framing, header compression (HPACK), server push. Still suffers TCP head-of-line blocking.</li>
+<li><strong>HTTP/3</strong>: runs over QUIC (on UDP). Each stream is independently reliable, so a lost packet stalls only its stream. Faster handshakes (TLS built in) and connection migration when a phone changes networks.</li>
+</ul>
+
+<h3>HTTP semantics you will use constantly</h3>
+<div class="tbl"><table>
+<thead><tr><th>Method</th><th>Meaning</th><th>Safe</th><th>Idempotent</th></tr></thead>
+<tbody>
+<tr><td><code>GET</code></td><td>Read a resource</td><td>Yes</td><td>Yes</td></tr>
+<tr><td><code>POST</code></td><td>Create / trigger an action</td><td>No</td><td>No (unless you add an idempotency key)</td></tr>
+<tr><td><code>PUT</code></td><td>Replace a resource entirely</td><td>No</td><td>Yes</td></tr>
+<tr><td><code>PATCH</code></td><td>Partial update</td><td>No</td><td>Not necessarily</td></tr>
+<tr><td><code>DELETE</code></td><td>Remove</td><td>No</td><td>Yes</td></tr>
+</tbody></table></div>
+<p><strong>Idempotent</strong> means doing it twice has the same effect as doing it once. This matters enormously for retries, which you will see in every level.</p>
+<p>Status codes: <code>200</code> OK, <code>201</code> Created, <code>204</code> No Content, <code>301/302</code> redirects, <code>304</code> Not Modified, <code>400</code> bad request, <code>401</code> unauthenticated, <code>403</code> forbidden, <code>404</code> not found, <code>409</code> conflict, <code>429</code> too many requests, <code>500</code> server error, <code>502</code> bad gateway, <code>503</code> unavailable, <code>504</code> gateway timeout.</p>
+
+<h3>Other protocols</h3>
+<ul>
+<li><strong>WebSockets</strong>: full-duplex persistent connection over a single TCP connection, upgraded from HTTP. Used for chat, live updates. Covered deeply in Level 2.</li>
+<li><strong>gRPC</strong>: RPC framework over HTTP/2 using Protocol Buffers; typed, compact, supports streaming. Common between internal services.</li>
+<li><strong>Server-Sent Events (SSE)</strong>: one-way server-to-client stream over HTTP.</li>
+</ul>
+
+<div class="callout key"><span class="lbl">Must know</span>
+<p>DNS resolution chain and why TTL matters · TCP vs UDP trade-offs · why HTTP/2 multiplexing helps and why HTTP/3 moved to UDP · which HTTP methods are idempotent.</p></div>
+</section>
+
+<div class="part-label">Part C · Numbers and estimation</div>
+
+<section id="numbers" data-toc="Numbers to memorize"><h2><span class="num">§03</span>Numbers every engineer should know</h2>
+<label class="done-mark"><input type="checkbox" id="done-numbers" data-sec="numbers"> Mark as understood</label>
+<p>Estimation lets you decide whether you need a cache, how many servers, and whether data fits on one machine. You need rough orders of magnitude, not exact figures.</p>
+
+<h3>Latency</h3>
+<div class="tbl"><table>
+<thead><tr><th>Operation</th><th>Approx. time</th><th>Intuition</th></tr></thead>
+<tbody>
+<tr><td>L1 cache reference</td><td class="num">1 ns</td><td></td></tr>
+<tr><td>Branch mispredict</td><td class="num">3 ns</td><td></td></tr>
+<tr><td>L2 cache reference</td><td class="num">4 ns</td><td></td></tr>
+<tr><td>Mutex lock/unlock</td><td class="num">17 ns</td><td></td></tr>
+<tr><td>Main memory reference</td><td class="num">100 ns</td><td>100x L1</td></tr>
+<tr><td>Compress 1 KB with Snappy</td><td class="num">2 µs</td><td></td></tr>
+<tr><td>Read 1 MB sequentially from memory</td><td class="num">~3 µs</td><td></td></tr>
+<tr><td>Round trip within same datacenter</td><td class="num">0.5 ms</td><td>500 µs</td></tr>
+<tr><td>Random read from SSD (4 KB)</td><td class="num">16 to 100 µs</td><td></td></tr>
+<tr><td>Read 1 MB sequentially from SSD</td><td class="num">~50 µs to 1 ms</td><td></td></tr>
+<tr><td>Disk (HDD) seek</td><td class="num">2 to 10 ms</td><td>avoid random HDD I/O</td></tr>
+<tr><td>Read 1 MB sequentially from HDD</td><td class="num">~5 ms</td><td></td></tr>
+<tr><td>Round trip US East to US West</td><td class="num">~70 ms</td><td></td></tr>
+<tr><td>Round trip US to Europe</td><td class="num">~80 to 150 ms</td><td>speed of light is a hard floor</td></tr>
+</tbody></table></div>
+<p>Takeaways: memory is roughly 100x faster than SSD random reads and SSD is roughly 100x faster than disk seeks. Sequential I/O is far faster than random I/O (this is why log-structured storage wins, see Level 1). Cross-region round trips dominate everything, so keep chatty calls inside one datacenter.</p>
+
+<h3>Powers of two and data sizes</h3>
+<div class="tbl"><table>
+<thead><tr><th>Power</th><th>Exact</th><th>Approx</th><th>Name</th></tr></thead>
+<tbody>
+<tr><td class="num">2^10</td><td class="num">1,024</td><td>1 thousand</td><td>1 KB</td></tr>
+<tr><td class="num">2^20</td><td class="num">1,048,576</td><td>1 million</td><td>1 MB</td></tr>
+<tr><td class="num">2^30</td><td class="num">1,073,741,824</td><td>1 billion</td><td>1 GB</td></tr>
+<tr><td class="num">2^40</td><td></td><td>1 trillion</td><td>1 TB</td></tr>
+<tr><td class="num">2^50</td><td></td><td>1 quadrillion</td><td>1 PB</td></tr>
+</tbody></table></div>
+<p>Typical sizes: a char is 1 byte (ASCII) or up to 4 (UTF-8); int32 is 4 bytes, int64/timestamp 8 bytes; a UUID 16 bytes (36 as text); a tweet-sized text row ~ 300 bytes to 1 KB; a compressed photo 200 KB to 2 MB; a minute of 1080p video ~ 50 to 100 MB.</p>
+
+<h3>Time</h3>
+<ul>
+<li>1 day = 86,400 seconds. Round to <strong>~10^5 seconds</strong> for estimation.</li>
+<li>1 month ≈ 2.5 million seconds. 1 year ≈ 3 × 10^7 seconds.</li>
+<li>1 million requests per day ≈ <strong>12 requests per second</strong>. Memorize this conversion.</li>
+<li>Peak traffic is usually 2x to 5x average.</li>
+</ul>
+
+<h3>Availability "nines"</h3>
+<div class="tbl"><table>
+<thead><tr><th>Availability</th><th>Downtime per year</th><th>Per month</th><th>Per day</th></tr></thead>
+<tbody>
+<tr><td class="num">99% (two nines)</td><td class="num">3.65 days</td><td class="num">7.3 h</td><td class="num">14.4 min</td></tr>
+<tr><td class="num">99.9%</td><td class="num">8.77 h</td><td class="num">43.8 min</td><td class="num">1.44 min</td></tr>
+<tr><td class="num">99.99%</td><td class="num">52.6 min</td><td class="num">4.38 min</td><td class="num">8.6 s</td></tr>
+<tr><td class="num">99.999%</td><td class="num">5.26 min</td><td class="num">26 s</td><td class="num">0.86 s</td></tr>
+</tbody></table></div>
+<p><strong>Components in series multiply</strong>: if a request passes through a load balancer (99.99%), app (99.9%) and database (99.9%), total ≈ 0.9999 × 0.999 × 0.999 ≈ 99.79%. <strong>Redundant components in parallel</strong> improve it: two independent replicas each 99% give 1 − (0.01 × 0.01) = 99.99%.</p>
+
+<h3>Throughput rules of thumb</h3>
+<ul>
+<li>A single well-tuned web server: 1k to 10k simple requests/second (depends heavily on work per request).</li>
+<li>A single relational DB (Postgres/MySQL) on good hardware: ~ 5k to 20k simple queries/second; writes lower.</li>
+<li>Redis single instance: ~ 100k operations/second.</li>
+<li>Kafka: hundreds of MB/s per broker.</li>
+<li>1 Gbps network ≈ 125 MB/s; 10 Gbps ≈ 1.25 GB/s.</li>
+</ul>
+</section>
+
+<section id="estimation" data-toc="Back-of-envelope estimation"><h2><span class="num">§04</span>Back-of-the-envelope estimation</h2>
+<label class="done-mark"><input type="checkbox" id="done-estimation" data-sec="estimation"> Mark as understood</label>
+<p>The goal is to get within an order of magnitude quickly and use the numbers to make decisions. Round aggressively: 86,400 becomes 10^5, 2.6 becomes 3.</p>
+
+<h3>The recipe</h3>
+<ol>
+<li><strong>Traffic</strong>: DAU × actions per user per day ÷ 10^5 = average QPS. Multiply by 2 to 5 for peak.</li>
+<li><strong>Read/write split</strong>: apply the ratio.</li>
+<li><strong>Storage</strong>: writes per day × size per write × retention days. Add replication factor (usually ×3).</li>
+<li><strong>Bandwidth</strong>: QPS × response size.</li>
+<li><strong>Memory for cache</strong>: apply the 80/20 rule, cache ~20% of daily read volume (hot data).</li>
+<li><strong>Servers</strong>: peak QPS ÷ QPS per server, plus headroom.</li>
+</ol>
+
+<h3>Worked example: a photo-sharing app</h3>
+<p>Assume 100 million DAU. Each user views 50 photos and uploads 0.1 photos per day. Average photo 500 KB. Keep photos forever.</p>
+<pre><code>Reads:   100M × 50  = 5 × 10^9 views/day  ÷ 10^5 = 50,000 QPS avg   → ~150k peak
+Writes:  100M × 0.1 = 10^7 uploads/day    ÷ 10^5 = 100 QPS avg       → ~300 peak
+Ratio:   500 : 1 read-heavy  → caching and CDN are essential
+
+Storage/day:  10^7 × 500 KB = 5 × 10^12 B = 5 TB/day
+Storage/year: 5 TB × 365 ≈ 1.8 PB/year  (× 3 replicas ≈ 5.5 PB) → object storage, not a DB
+
+Egress bandwidth: 50,000 × 500 KB = 25 GB/s → must be served from a CDN
+Metadata: 10^7 rows/day × 1 KB = 10 GB/day ≈ 3.6 TB/year → fits in a sharded DB</code></pre>
+<p>Notice how each number produced a decision: object storage for blobs, CDN for egress, sharding for metadata over a few years, heavy caching for reads.</p>
+
+<div class="callout tip"><span class="lbl">Interview tip</span>
+<p>Do not spend more than five minutes here, and only compute numbers you will use. Say what each number implies: "50k reads per second is beyond one database, so we need caching and read replicas."</p></div>
+</section>
+
+<div class="part-label">Part D · Scaling the request path</div>
+
+<section id="scaling" data-toc="Scaling fundamentals"><h2><span class="num">§05</span>Scaling fundamentals</h2>
+<label class="done-mark"><input type="checkbox" id="done-scaling" data-sec="scaling"> Mark as understood</label>
+<p><strong>Scalability</strong> is the ability to handle more load by adding resources. Load can mean requests per second, data volume, number of concurrent connections, or complexity of work per request.</p>
+
+<h3>Vertical vs horizontal scaling</h3>
+<div class="grid2">
+<div><h4>Vertical (scale up)</h4><p>Bigger machine: more CPU, RAM, faster disks.</p><ul><li>Simple: no code changes.</li><li>Hard ceiling (largest machine you can buy).</li><li>Single point of failure.</li><li>Cost rises steeply at the top end.</li></ul></div>
+<div><h4>Horizontal (scale out)</h4><p>More machines behind a load balancer.</p><ul><li>Near-unlimited capacity.</li><li>Redundancy: one machine dying is fine.</li><li>Requires stateless services or partitioned data.</li><li>Adds distributed-systems complexity.</li></ul></div>
+</div>
+
+<h3>Stateless services</h3>
+<p>A service is <strong>stateless</strong> if any instance can handle any request because it keeps no client-specific data in local memory between requests. Session data goes into a shared store (Redis, a database) or a signed token (JWT) sent by the client. Stateless services can be added, removed and replaced freely, which makes horizontal scaling and auto-scaling trivial. <strong>Push state to the edges</strong>: into databases, caches and clients.</p>
+
+<h3>The scaling journey: from one server to millions of users</h3>
+<ol>
+<li><strong>Single server</strong>: web app and database on one box. Fine for a prototype.</li>
+<li><strong>Separate the database</strong> onto its own machine so each tier scales independently.</li>
+<li><strong>Add a load balancer and multiple app servers</strong>. Make app servers stateless.</li>
+<li><strong>Add read replicas</strong> for the database; send reads to replicas, writes to the primary.</li>
+<li><strong>Add a cache</strong> (Redis/Memcached) in front of the database for hot reads.</li>
+<li><strong>Add a CDN</strong> for static assets and media.</li>
+<li><strong>Move slow work to queues</strong> and background workers (email, image processing).</li>
+<li><strong>Shard the database</strong> when writes or data size exceed one primary.</li>
+<li><strong>Split into services</strong> owned by different teams, each with its own data.</li>
+<li><strong>Go multi-region</strong> for latency and disaster recovery.</li>
+</ol>
+<pre class="mermaid">flowchart LR
+  U[Clients] --> DNS[DNS]
+  U --> CDN[CDN: static and media]
+  U --> LB[Load balancer]
+  LB --> A1[App server 1]
+  LB --> A2[App server 2]
+  LB --> A3[App server N]
+  A1 & A2 & A3 --> C[(Cache)]
+  A1 & A2 & A3 --> P[(DB primary)]
+  P --> R1[(Replica)]
+  P --> R2[(Replica)]
+  A1 & A2 & A3 --> Q[[Queue]]
+  Q --> W[Workers]
+  W --> OS[(Object storage)]</pre>
+
+<h3>Performance vs scalability; latency vs throughput</h3>
+<ul>
+<li>A <strong>performance</strong> problem: the system is slow for a single user. A <strong>scalability</strong> problem: it is fast for one user but slow under load.</li>
+<li><strong>Latency</strong>: time to complete one operation. <strong>Throughput</strong>: operations completed per unit of time. Aim for maximal throughput with acceptable latency.</li>
+<li><strong>Little's Law</strong>: concurrent requests in the system = arrival rate × average time in system. At 1,000 QPS and 200 ms per request you have ~200 requests in flight, which sizes thread pools and connection pools.</li>
+<li><strong>Tail latency</strong>: if one page call fans out to 100 backends each with 1% chance of being slow, ~63% of page loads hit at least one slow call. This is why p99 matters more than averages in fan-out systems.</li>
+</ul>
+</section>
+
+<section id="lb" data-toc="Load balancing"><h2><span class="num">§06</span>Load balancing</h2>
+<label class="done-mark"><input type="checkbox" id="done-lb" data-sec="lb"> Mark as understood</label>
+<p>A load balancer (LB) distributes incoming requests across a pool of servers. It improves throughput, removes single points of failure, and enables zero-downtime deploys by draining servers.</p>
+
+<h3>Layer 4 vs Layer 7</h3>
+<div class="tbl"><table>
+<thead><tr><th></th><th>L4 (transport)</th><th>L7 (application)</th></tr></thead>
+<tbody>
+<tr><td>Sees</td><td>IP addresses and ports only</td><td>Full HTTP: URL, headers, cookies, body</td></tr>
+<tr><td>Routing</td><td>By connection</td><td>By content: <code>/api/*</code> to API servers, <code>/img/*</code> to image servers</td></tr>
+<tr><td>Speed</td><td>Very fast, low overhead</td><td>Slower (must parse, often terminates TLS)</td></tr>
+<tr><td>Features</td><td>Basic</td><td>TLS termination, compression, caching, auth, rate limiting, retries, A/B routing</td></tr>
+<tr><td>Examples</td><td>AWS NLB, LVS, Maglev</td><td>AWS ALB, NGINX, HAProxy, Envoy</td></tr>
+</tbody></table></div>
+
+<h3>Algorithms</h3>
+<ul>
+<li><strong>Round robin</strong>: rotate through servers. Simple; ignores load differences.</li>
+<li><strong>Weighted round robin</strong>: bigger servers get more turns.</li>
+<li><strong>Least connections</strong>: send to the server with fewest open connections; good for long-lived connections.</li>
+<li><strong>Least response time</strong>: combines active connections and latency.</li>
+<li><strong>IP hash / consistent hashing</strong>: same client or key goes to the same server; useful for caches and sticky routing (Level 3 covers consistent hashing in depth).</li>
+<li><strong>Power of two random choices</strong>: pick two servers at random, send to the less loaded. Nearly as good as least-connections with far less coordination. Used widely at scale.</li>
+</ul>
+
+<h3>Health checks</h3>
+<p>The LB periodically probes each server (TCP connect, or <code>GET /health</code>). Failing servers are removed from rotation; recovered servers are added back. Distinguish <strong>liveness</strong> (process is up) from <strong>readiness</strong> (it can serve: dependencies reachable, caches warm).</p>
+
+<h3>Sticky sessions</h3>
+<p>Route a user to the same server for the duration of a session (cookie-based). Avoid it when you can: it creates uneven load and breaks when that server dies. Prefer stateless servers with a shared session store.</p>
+
+<h3>Making the LB itself highly available</h3>
+<ul>
+<li><strong>Active-passive pair</strong> sharing a virtual IP; the passive takes over the IP on heartbeat loss.</li>
+<li><strong>Active-active</strong> with DNS returning multiple LB IPs, or anycast (same IP announced from many locations).</li>
+<li>Layered: DNS/GeoDNS → regional L4 LBs → L7 proxies → services.</li>
+</ul>
+<div class="callout key"><span class="lbl">Must know</span><p>L4 vs L7 · at least four algorithms and when to use each · health checks · why sticky sessions are a smell · how to avoid the LB being a single point of failure.</p></div>
+</section>
+
+<section id="proxies" data-toc="Proxies, gateways, CDNs"><h2><span class="num">§07</span>Proxies, API gateways and CDNs</h2>
+<label class="done-mark"><input type="checkbox" id="done-proxies" data-sec="proxies"> Mark as understood</label>
+<h3>Forward vs reverse proxy</h3>
+<ul>
+<li><strong>Forward proxy</strong> sits in front of <em>clients</em> and makes requests on their behalf (corporate egress, anonymity, content filtering).</li>
+<li><strong>Reverse proxy</strong> sits in front of <em>servers</em>. Clients think they talk to the origin. Provides TLS termination, caching, compression, request routing, hides internal topology. NGINX and Envoy are typical. A load balancer is a kind of reverse proxy.</li>
+</ul>
+
+<h3>API gateway</h3>
+<p>A reverse proxy specialised for APIs in a microservice architecture. Responsibilities: routing to services, authentication, rate limiting, request/response transformation, API versioning, aggregation of several backend calls into one response (Backend-for-Frontend pattern), metrics. Risk: it can become a bottleneck or a dumping ground for business logic, so keep it thin.</p>
+
+<h3>Content Delivery Network (CDN)</h3>
+<p>A geographically distributed network of edge servers (points of presence, PoPs) that cache content close to users. Benefits: lower latency (shorter RTT), offloads origin bandwidth, absorbs traffic spikes and DDoS.</p>
+<div class="grid2">
+<div><h4>Pull CDN</h4><p>On a cache miss the edge fetches from your origin, caches it per the <code>Cache-Control</code> TTL. Easy to operate. First request per edge is slow. Good for most sites.</p></div>
+<div><h4>Push CDN</h4><p>You upload content to the CDN ahead of time. You control exactly what is there. Good for large, rarely-changing files (video libraries, software releases).</p></div>
+</div>
+<ul>
+<li><strong>Cache keys and headers</strong>: <code>Cache-Control: public, max-age=86400</code>, <code>ETag</code> for revalidation, <code>Vary</code> for content negotiation.</li>
+<li><strong>Invalidation</strong>: purge APIs are slow and expensive at scale; prefer <strong>versioned URLs</strong> (<code>app.3f9a2c.js</code>) so new content gets a new key and old entries simply expire.</li>
+<li><strong>Dynamic content</strong>: CDNs also accelerate uncacheable requests by keeping warm, optimised connections back to the origin and terminating TLS near the user.</li>
+<li><strong>Signed URLs</strong> grant time-limited access to private content.</li>
+</ul>
+</section>
+
+<section id="caching" data-toc="Caching"><h2><span class="num">§08</span>Caching</h2>
+<label class="done-mark"><input type="checkbox" id="done-caching" data-sec="caching"> Mark as understood</label>
+<p>A cache stores the result of an expensive operation so the next request is cheap. Because reads dominate most systems, caching is usually the single biggest performance lever. It also adds the hardest bug class in computing: stale data.</p>
+
+<h3>Where caches live</h3>
+<ol>
+<li><strong>Client</strong>: browser cache, mobile app memory.</li>
+<li><strong>CDN</strong>: edge cache for static and some dynamic content.</li>
+<li><strong>Reverse proxy / gateway</strong>: caches whole HTTP responses.</li>
+<li><strong>Application in-process cache</strong>: fastest, but each server has its own copy (inconsistency, memory duplication).</li>
+<li><strong>Distributed cache</strong>: Redis or Memcached cluster shared by all app servers.</li>
+<li><strong>Database</strong>: buffer pool, query cache, materialized views.</li>
+</ol>
+
+<h3>Caching patterns</h3>
+<div class="tbl"><table>
+<thead><tr><th>Pattern</th><th>How it works</th><th>Pros</th><th>Cons</th></tr></thead>
+<tbody>
+<tr><td><strong>Cache-aside</strong> (lazy loading)</td><td>App checks cache; on miss reads DB, then writes the result into cache.</td><td>Only requested data is cached; cache failure is not fatal.</td><td>First read is slow; data can go stale; three trips on miss.</td></tr>
+<tr><td><strong>Read-through</strong></td><td>App reads only from cache; cache itself loads from DB on miss.</td><td>Simpler app code.</td><td>Needs a cache provider that supports it.</td></tr>
+<tr><td><strong>Write-through</strong></td><td>Writes go to cache and DB synchronously.</td><td>Cache always fresh.</td><td>Higher write latency; caches data that may never be read.</td></tr>
+<tr><td><strong>Write-back</strong> (write-behind)</td><td>Write to cache, acknowledge, flush to DB asynchronously.</td><td>Very fast writes; batches DB writes.</td><td>Data loss if the cache dies before flushing.</td></tr>
+<tr><td><strong>Write-around</strong></td><td>Writes go straight to DB; cache populated on read.</td><td>Avoids filling cache with write-once data.</td><td>Recent writes miss the cache.</td></tr>
+<tr><td><strong>Refresh-ahead</strong></td><td>Proactively refresh hot keys before they expire.</td><td>Hides miss latency for hot items.</td><td>Wasted work if prediction is wrong.</td></tr>
+</tbody></table></div>
+<pre><code>// Cache-aside read
+value = cache.get(key)
+if value is None:
+    value = db.query(key)
+    cache.set(key, value, ttl=300)
+return value
+
+// Cache-aside write: update DB, then DELETE the key (do not SET it)
+db.update(key, newValue)
+cache.delete(key)</code></pre>
+<p>Why delete instead of set on write? Two concurrent writers can set the cache in the opposite order to their DB writes, leaving a stale value forever. Deleting forces the next reader to load the current value.</p>
+
+<h3>Eviction policies</h3>
+<ul>
+<li><strong>LRU</strong> (least recently used): evict what was used longest ago. The default choice. Implemented with a hash map plus a doubly linked list for O(1) get and put.</li>
+<li><strong>LFU</strong> (least frequently used): evict what is used least often. Better for stable popularity; slow to adapt.</li>
+<li><strong>FIFO</strong>, <strong>Random</strong>: simple, sometimes good enough.</li>
+<li><strong>TTL</strong>: entries expire after a fixed time, which bounds staleness.</li>
+</ul>
+
+<h3>Cache invalidation and consistency</h3>
+<ul>
+<li><strong>TTL only</strong>: simplest, bounded staleness.</li>
+<li><strong>Explicit invalidation on write</strong>: delete keys when data changes.</li>
+<li><strong>Change data capture (CDC)</strong>: stream DB changes (e.g. via Debezium from the binlog) to a process that invalidates cache keys. Decouples writers from cache logic.</li>
+<li><strong>Versioned keys</strong>: <code>user:42:v7</code>; bump the version on write.</li>
+</ul>
+
+<h3>Cache failure modes</h3>
+<div class="tbl"><table>
+<thead><tr><th>Problem</th><th>What happens</th><th>Fix</th></tr></thead>
+<tbody>
+<tr><td><strong>Thundering herd / cache stampede</strong></td><td>A hot key expires; thousands of requests miss at once and hammer the DB.</td><td>Request coalescing (one loader, others wait), lock per key, probabilistic early refresh, stale-while-revalidate.</td></tr>
+<tr><td><strong>Cache penetration</strong></td><td>Requests for keys that do not exist always miss and hit the DB (often an attack).</td><td>Cache negative results with a short TTL; Bloom filter of existing keys.</td></tr>
+<tr><td><strong>Cache avalanche</strong></td><td>Many keys expire at the same moment, or the cache cluster restarts.</td><td>Add random jitter to TTLs; warm caches before traffic; replicate the cache.</td></tr>
+<tr><td><strong>Hot key</strong></td><td>One key gets so much traffic one cache node saturates.</td><td>Replicate hot keys across nodes, local in-process cache, key splitting (Level 3).</td></tr>
+</tbody></table></div>
+
+<div class="callout tip"><span class="lbl">Interview tip</span><p>Whenever you add a cache, immediately state: what is cached, the key, the TTL, the invalidation strategy, the expected hit rate, and what happens when the cache is down.</p></div>
+</section>
+
+<div class="part-label">Part E · Data</div>
+
+<section id="databases" data-toc="Databases: SQL and NoSQL"><h2><span class="num">§09</span>Databases: relational and NoSQL</h2>
+<label class="done-mark"><input type="checkbox" id="done-databases" data-sec="databases"> Mark as understood</label>
+
+<h3>Relational databases (SQL)</h3>
+<p>Data lives in tables with fixed schemas; relationships use foreign keys; queries use SQL with joins. Examples: PostgreSQL, MySQL, SQL Server, Oracle. Their defining guarantee is <strong>ACID transactions</strong>:</p>
+<ul>
+<li><strong>Atomicity</strong>: a transaction's writes all happen or none do.</li>
+<li><strong>Consistency</strong>: transactions move the DB from one valid state to another (constraints hold).</li>
+<li><strong>Isolation</strong>: concurrent transactions do not see each other's partial work (to a degree set by the isolation level, covered in Level 3).</li>
+<li><strong>Durability</strong>: once committed, data survives crashes (write-ahead log flushed to disk).</li>
+</ul>
+
+<h3>Indexes</h3>
+<p>Without an index, a query scans every row (O(n)). An index is a separate sorted data structure mapping column values to row locations, making lookups O(log n).</p>
+<ul>
+<li><strong>B-tree / B+ tree</strong>: the default. Balanced tree with high fan-out (hundreds of keys per node), so even billions of rows need only 3 to 4 disk reads. Supports equality and range queries and ordering.</li>
+<li><strong>Hash index</strong>: O(1) equality lookups, no ranges.</li>
+<li><strong>Composite index</strong> on <code>(a, b, c)</code> serves queries filtering on <code>a</code>, <code>a,b</code>, or <code>a,b,c</code> (the leftmost prefix rule), not <code>b</code> alone.</li>
+<li><strong>Covering index</strong>: contains every column the query needs, so the table itself is never touched.</li>
+<li><strong>Cost</strong>: every index slows writes (it must be updated) and uses storage. Index for your access patterns, not every column.</li>
+</ul>
+
+<h3>Normalization vs denormalization</h3>
+<p><strong>Normalization</strong> stores each fact once (no duplication), which keeps writes simple and consistent but requires joins on read. <strong>Denormalization</strong> duplicates data to avoid joins (e.g. storing <code>author_name</code> on every post), making reads fast at the cost of more complex writes. Read-heavy systems at scale usually denormalize.</p>
+
+<h3>NoSQL families</h3>
+<div class="tbl"><table>
+<thead><tr><th>Type</th><th>Model</th><th>Good for</th><th>Examples</th></tr></thead>
+<tbody>
+<tr><td>Key-value</td><td>Opaque value by key</td><td>Sessions, caches, carts, simple lookups at huge scale</td><td>Redis, DynamoDB, Riak</td></tr>
+<tr><td>Document</td><td>JSON-like documents, flexible schema, query by fields</td><td>Product catalogs, user profiles, content whose shape varies</td><td>MongoDB, Couchbase, Firestore</td></tr>
+<tr><td>Wide-column</td><td>Rows keyed by partition key, sorted by clustering key, sparse columns</td><td>Massive write throughput, time-series, messages, feeds</td><td>Cassandra, HBase, Bigtable, ScyllaDB</td></tr>
+<tr><td>Graph</td><td>Nodes and edges with properties</td><td>Social graphs, recommendations, fraud rings</td><td>Neo4j, Neptune</td></tr>
+<tr><td>Search</td><td>Inverted index</td><td>Full-text search, log analytics</td><td>Elasticsearch, OpenSearch</td></tr>
+<tr><td>Time-series</td><td>Timestamped metrics, compressed</td><td>Monitoring, IoT</td><td>InfluxDB, Prometheus, TimescaleDB</td></tr>
+</tbody></table></div>
+
+<h3>How to choose</h3>
+<ul>
+<li>Need multi-row transactions, joins, strong integrity (money, inventory, users)? <strong>Relational.</strong> Modern Postgres scales further than most people assume.</li>
+<li>Simple access by key at very large scale, flexible schema? <strong>Key-value or document.</strong></li>
+<li>Extremely high write volume, queries known in advance, append-mostly data? <strong>Wide-column.</strong></li>
+<li>Relationship traversals many hops deep? <strong>Graph.</strong></li>
+<li>Large binary files (images, video)? <strong>Object storage</strong> with metadata in a DB. Never put large blobs in a DB.</li>
+</ul>
+<p>Also know the term <strong>NewSQL</strong>: distributed SQL databases (Google Spanner, CockroachDB, YugabyteDB, TiDB) that offer SQL and ACID transactions while scaling horizontally.</p>
+
+<div class="callout tip"><span class="lbl">Interview tip</span><p>Justify the DB choice by access pattern: "Messages are written at 1M/s and always read by conversation ID ordered by time, so a wide-column store partitioned by conversation_id and clustered by message timestamp fits." That sentence earns more credit than any brand name.</p></div>
+</section>
+
+<section id="replication" data-toc="Replication"><h2><span class="num">§10</span>Replication</h2>
+<label class="done-mark"><input type="checkbox" id="done-replication" data-sec="replication"> Mark as understood</label>
+<p>Replication keeps copies of the same data on multiple machines. Why: <strong>availability</strong> (survive node failure), <strong>read scaling</strong> (serve reads from copies), <strong>latency</strong> (copies near users).</p>
+
+<h3>Single-leader (primary-replica)</h3>
+<p>All writes go to the leader, which streams its change log to followers. Reads can go to any replica. Simple and the most common setup (MySQL, Postgres, MongoDB replica sets).</p>
+<ul>
+<li><strong>Synchronous</strong> replication: leader waits for a follower to confirm before acknowledging the client. Durable but slower, and a stalled follower blocks writes. Often "semi-sync": wait for one follower, rest async.</li>
+<li><strong>Asynchronous</strong>: leader acknowledges immediately. Fast, but if the leader dies, unreplicated writes are lost.</li>
+<li><strong>Failover</strong>: detect leader death (timeouts), choose a new leader (most up-to-date follower), reconfigure clients. Dangers: lost writes, and <strong>split brain</strong> where two nodes both believe they are leader (solved with consensus and fencing, Level 4).</li>
+</ul>
+
+<h3>Multi-leader</h3>
+<p>Several nodes accept writes (typically one per datacenter) and replicate to each other. Good for multi-region writes and offline clients. The cost: <strong>write conflicts</strong> when the same record is changed in two places. Resolution: last-write-wins (lossy), merge functions, CRDTs, or asking the user.</p>
+
+<h3>Leaderless</h3>
+<p>Clients write to several replicas directly and read from several (Dynamo, Cassandra, Riak). Uses <strong>quorums</strong>: with N replicas, write to W and read from R; if W + R &gt; N the read set overlaps the write set, so at least one replica has the latest value. Level 4 covers this in depth.</p>
+
+<h3>Replication lag problems</h3>
+<div class="tbl"><table>
+<thead><tr><th>Anomaly</th><th>Example</th><th>Fix</th></tr></thead>
+<tbody>
+<tr><td>Read-your-writes violation</td><td>User edits profile, refreshes, sees old version from a lagging replica.</td><td>Read the user's own data from the leader for a short window after a write; or track the write's log position and read from a replica that has caught up.</td></tr>
+<tr><td>Monotonic reads violation</td><td>User sees a comment, refreshes, it disappears (second read hit a staler replica).</td><td>Pin each user to one replica (hash of user ID).</td></tr>
+<tr><td>Consistent prefix violation</td><td>See an answer before the question it replies to.</td><td>Write causally related data to the same partition; causal ordering.</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="partitioning" data-toc="Partitioning and sharding"><h2><span class="num">§11</span>Partitioning (sharding)</h2>
+<label class="done-mark"><input type="checkbox" id="done-partitioning" data-sec="partitioning"> Mark as understood</label>
+<p>When data or write volume outgrows one machine, split the data into <strong>partitions</strong> (shards), each held by a different node. Replication copies data; partitioning splits it. Real systems use both: each shard is replicated.</p>
+
+<h3>Strategies</h3>
+<div class="tbl"><table>
+<thead><tr><th>Strategy</th><th>How</th><th>Pros</th><th>Cons</th></tr></thead>
+<tbody>
+<tr><td><strong>Range</strong></td><td>Shard by key range: A to F, G to M...</td><td>Efficient range scans</td><td>Hot spots if keys are sequential (timestamps all hit the newest shard)</td></tr>
+<tr><td><strong>Hash</strong></td><td><code>shard = hash(key) mod N</code></td><td>Even distribution</td><td>Range queries scatter to all shards; changing N reshuffles almost everything</td></tr>
+<tr><td><strong>Consistent hashing</strong></td><td>Keys and nodes on a hash ring</td><td>Adding a node moves only ~1/N of keys</td><td>Needs virtual nodes for balance (Level 3)</td></tr>
+<tr><td><strong>Directory / lookup</strong></td><td>A lookup service maps key to shard</td><td>Fully flexible, easy to move tenants</td><td>Lookup service is a dependency and potential bottleneck</td></tr>
+<tr><td><strong>Geographic</strong></td><td>Shard by user region</td><td>Locality, data residency</td><td>Uneven region sizes</td></tr>
+</tbody></table></div>
+
+<h3>Choosing a shard key</h3>
+<ul>
+<li><strong>High cardinality</strong>: many distinct values (user_id, not country).</li>
+<li><strong>Even access</strong>: avoid keys where one value is extremely hot (a celebrity's ID).</li>
+<li><strong>Matches the main query</strong>: queries should hit one shard. If most queries are "messages in conversation X", shard by conversation_id.</li>
+<li>Compound keys spread hot entities: <code>celebrity_id + random_suffix(0..9)</code>.</li>
+</ul>
+
+<h3>Problems sharding creates</h3>
+<ul>
+<li><strong>Cross-shard queries and joins</strong>: scatter-gather to every shard, merge results. Slow; design to avoid.</li>
+<li><strong>Cross-shard transactions</strong>: need two-phase commit or sagas (Level 3).</li>
+<li><strong>Rebalancing</strong>: when you add nodes, data must move. Pre-split into many more logical partitions than nodes (e.g. 1,024 partitions on 8 nodes) and move whole partitions.</li>
+<li><strong>Secondary indexes</strong>: a <em>local</em> index per shard (writes cheap, reads scatter to all shards) or a <em>global</em> index partitioned by the indexed term (reads cheap, writes touch multiple shards, usually updated async).</li>
+<li><strong>Unique IDs</strong> can no longer come from one auto-increment counter (Level 1).</li>
+</ul>
+<div class="callout warn"><span class="lbl">Pitfall</span><p>Do not shard prematurely. Vertical scaling, read replicas, caching and archiving old data delay the need for years. Sharding is a one-way door that complicates every query.</p></div>
+</section>
+
+<section id="cap" data-toc="CAP, PACELC, consistency"><h2><span class="num">§12</span>CAP, PACELC and consistency models</h2>
+<label class="done-mark"><input type="checkbox" id="done-cap" data-sec="cap"> Mark as understood</label>
+
+<h3>CAP theorem</h3>
+<p>In a distributed data store you can guarantee at most two of: <strong>Consistency</strong> (every read sees the latest write; here this means linearizability), <strong>Availability</strong> (every request to a non-failed node gets a non-error response) and <strong>Partition tolerance</strong> (the system keeps working when the network drops messages between nodes).</p>
+<p>Networks <em>do</em> partition, so P is not optional. The real choice is: <strong>during a partition</strong>, do you return errors to stay consistent (CP) or keep answering with possibly stale data (AP)?</p>
+<div class="grid2">
+<div><h4>CP examples</h4><p>Banking balances, inventory decrement, leader election, locks. HBase, ZooKeeper, etcd, Spanner, MongoDB with majority writes.</p></div>
+<div><h4>AP examples</h4><p>Social feeds, like counts, shopping cart (Amazon's original Dynamo), DNS. Cassandra and DynamoDB in default modes.</p></div>
+</div>
+
+<h3>PACELC</h3>
+<p>CAP only talks about partitions. PACELC adds the normal case: <strong>if Partition, choose A or C; Else, choose Latency or Consistency</strong>. Even with no failures, waiting for replicas to agree costs latency. Dynamo/Cassandra are PA/EL; Spanner and traditional RDBMS clusters are PC/EC.</p>
+
+<h3>Consistency models (strongest to weakest)</h3>
+<div class="tbl"><table>
+<thead><tr><th>Model</th><th>Guarantee</th></tr></thead>
+<tbody>
+<tr><td><strong>Linearizable</strong> (strong)</td><td>Behaves as if there is one copy of the data; once a write completes, all later reads see it. Needs coordination (consensus).</td></tr>
+<tr><td><strong>Sequential</strong></td><td>All nodes see operations in the same order, consistent with each client's program order, but not necessarily real time.</td></tr>
+<tr><td><strong>Causal</strong></td><td>Operations that are causally related (reply after post) are seen in that order by everyone; concurrent ones may differ.</td></tr>
+<tr><td><strong>Read-your-writes, monotonic reads</strong></td><td>Session guarantees for a single client.</td></tr>
+<tr><td><strong>Eventual</strong></td><td>If writes stop, all replicas converge eventually. No guarantee about what you read meanwhile.</td></tr>
+</tbody></table></div>
+<p>Also know <strong>BASE</strong> (Basically Available, Soft state, Eventually consistent), the informal opposite of ACID used to describe AP NoSQL systems.</p>
+<div class="callout tip"><span class="lbl">Interview tip</span><p>Choose consistency per feature, not per system. In an e-commerce site, product reviews can be eventually consistent while inventory reservation and payment must be strongly consistent.</p></div>
+</section>
+
+<section id="storage" data-toc="Block, file, object storage"><h2><span class="num">§13</span>Block, file and object storage</h2>
+<label class="done-mark"><input type="checkbox" id="done-storage" data-sec="storage"> Mark as understood</label>
+<div class="tbl"><table>
+<thead><tr><th></th><th>Block</th><th>File</th><th>Object</th></tr></thead>
+<tbody>
+<tr><td>Abstraction</td><td>Raw fixed-size blocks; a disk</td><td>Hierarchical files and directories</td><td>Flat namespace of objects (key + data + metadata)</td></tr>
+<tr><td>Access</td><td>Mounted by one server; OS filesystem on top</td><td>Shared via NFS/SMB</td><td>HTTP API (PUT/GET by key)</td></tr>
+<tr><td>Strengths</td><td>Lowest latency, random writes</td><td>Shared access with familiar semantics</td><td>Virtually unlimited scale, cheap, 11 nines durability, built-in replication</td></tr>
+<tr><td>Weaknesses</td><td>Not shareable, limited size</td><td>Harder to scale</td><td>No in-place edits (rewrite whole object), higher latency</td></tr>
+<tr><td>Use for</td><td>Database volumes, VM disks</td><td>Shared home dirs, legacy apps</td><td>Images, video, backups, logs, data lakes, static sites</td></tr>
+<tr><td>Examples</td><td>AWS EBS</td><td>AWS EFS, NFS</td><td>AWS S3, GCS, Azure Blob</td></tr>
+</tbody></table></div>
+<p>The standard pattern: <strong>blobs in object storage, metadata in a database, delivery through a CDN</strong>. Level 1 covers S3 mechanics (presigned URLs, multipart upload) in detail.</p>
+</section>
+
+<div class="part-label">Part F · Communication</div>
+
+<section id="api" data-toc="API design"><h2><span class="num">§14</span>API design</h2>
+<label class="done-mark"><input type="checkbox" id="done-api" data-sec="api"> Mark as understood</label>
+<h3>REST</h3>
+<p>Resources identified by URLs, manipulated with HTTP methods, stateless requests, JSON bodies. Easy to cache (GET), universally understood. Weaknesses: over-fetching or under-fetching (multiple round trips), weak typing.</p>
+<pre><code>POST   /v1/users/{userId}/posts          create a post
+GET    /v1/users/{userId}/posts?cursor=… list posts
+GET    /v1/posts/{postId}                read one
+PATCH  /v1/posts/{postId}                edit
+DELETE /v1/posts/{postId}                delete</code></pre>
+<h3>RPC and gRPC</h3>
+<p>Call remote functions: <code>CreatePost(request) returns (Post)</code>. gRPC uses Protocol Buffers over HTTP/2: binary, typed contracts, code generation, bidirectional streaming. Best for internal service-to-service calls where performance matters.</p>
+<h3>GraphQL</h3>
+<p>One endpoint; the client sends a query describing exactly the fields it needs, possibly across related objects. Solves over- and under-fetching for varied clients (mobile vs web). Costs: harder HTTP caching, risk of expensive queries (need depth/complexity limits), N+1 query problem on the server (solved with batching, e.g. DataLoader).</p>
+<div class="tbl"><table>
+<thead><tr><th></th><th>REST</th><th>gRPC</th><th>GraphQL</th></tr></thead>
+<tbody>
+<tr><td>Best for</td><td>Public APIs, CRUD</td><td>Internal microservices</td><td>Client-driven UIs with varied data needs</td></tr>
+<tr><td>Payload</td><td>JSON (text)</td><td>Protobuf (binary)</td><td>JSON</td></tr>
+<tr><td>Caching</td><td>Easy (HTTP)</td><td>Custom</td><td>Harder</td></tr>
+<tr><td>Streaming</td><td>Limited</td><td>Native</td><td>Subscriptions</td></tr>
+</tbody></table></div>
+
+<h3>Pagination</h3>
+<ul>
+<li><strong>Offset/limit</strong>: <code>?offset=1000&amp;limit=20</code>. Simple, supports jumping to page N. Slow for deep pages (DB scans and discards rows) and unstable when items are inserted while paging (duplicates or skips).</li>
+<li><strong>Cursor/keyset</strong>: <code>?cursor=eyJpZCI6…&amp;limit=20</code> where the cursor encodes the last seen sort key; the query is <code>WHERE (created_at, id) &lt; (:t, :id) ORDER BY created_at DESC, id DESC LIMIT 20</code>. Fast at any depth and stable under inserts. The standard for feeds and infinite scroll.</li>
+</ul>
+
+<h3>Other API essentials</h3>
+<ul>
+<li><strong>Versioning</strong>: URL (<code>/v1/</code>) or header. Never break existing clients silently.</li>
+<li><strong>Idempotency keys</strong>: client sends <code>Idempotency-Key: &lt;uuid&gt;</code> on POST; server stores the result and returns it on retry instead of acting twice. Essential for payments (Level 4).</li>
+<li><strong>Authentication</strong>: API keys (server-to-server), OAuth 2.0 (delegated access), JWT (self-contained signed tokens: stateless to verify, hard to revoke before expiry).</li>
+<li><strong>Rate limiting</strong> with <code>429</code> and <code>Retry-After</code> (Level 1).</li>
+<li><strong>Consistent errors</strong>: machine-readable code, human message, request ID for tracing.</li>
+</ul>
+</section>
+
+<section id="async" data-toc="Async processing and queues"><h2><span class="num">§15</span>Asynchronous processing and message queues</h2>
+<label class="done-mark"><input type="checkbox" id="done-async" data-sec="async"> Mark as understood</label>
+<p>Not all work must happen while the user waits. Sending email, resizing images, updating search indexes and fan-out can be done <strong>asynchronously</strong>: the request handler puts a message on a queue, returns immediately, and background workers process it.</p>
+<pre class="mermaid">flowchart LR
+  API[API server] -- enqueue --> Q[[Message queue]]
+  Q --> W1[Worker]
+  Q --> W2[Worker]
+  Q --> W3[Worker]
+  W1 & W2 & W3 --> DB[(Database)]</pre>
+<h3>What a queue gives you</h3>
+<ul>
+<li><strong>Decoupling</strong>: producers do not need consumers to be up or fast.</li>
+<li><strong>Load levelling</strong>: absorb spikes; workers drain at their own pace.</li>
+<li><strong>Independent scaling</strong>: add workers when the backlog grows.</li>
+<li><strong>Retries</strong>: failed messages are redelivered; after N failures they go to a <strong>dead-letter queue</strong> (DLQ) for inspection.</li>
+</ul>
+<h3>Queue vs pub/sub</h3>
+<ul>
+<li><strong>Point-to-point queue</strong>: each message is processed by exactly one consumer (work distribution). SQS, RabbitMQ queues.</li>
+<li><strong>Publish/subscribe</strong>: each message is delivered to every subscriber group (event broadcast). SNS, Kafka topics with multiple consumer groups, Google Pub/Sub.</li>
+</ul>
+<h3>Delivery guarantees (preview)</h3>
+<p><strong>At-most-once</strong> (may lose, never duplicates), <strong>at-least-once</strong> (never loses, may duplicate, the common default), <strong>exactly-once</strong> (hard; in practice at-least-once plus idempotent processing). Levels 2 and 3 go deep on this.</p>
+<h3>Back pressure</h3>
+<p>When producers outpace consumers, the queue grows without bound. Limit queue size, reject or shed load (return 503), or slow producers down. A growing backlog is a key metric to alert on.</p>
+</section>
+
+<div class="part-label">Part G · Staying up</div>
+
+<section id="reliability" data-toc="Reliability patterns"><h2><span class="num">§16</span>Reliability and fault tolerance</h2>
+<label class="done-mark"><input type="checkbox" id="done-reliability" data-sec="reliability"> Mark as understood</label>
+<p>At scale, something is always failing: disks, machines, network links, whole datacenters, and your own deploys. Design so that failures are contained and the system degrades gracefully.</p>
+<h3>Core techniques</h3>
+<ul>
+<li><strong>Eliminate single points of failure</strong>: every tier redundant (multiple app servers, replicated DB, multiple LBs, multiple availability zones).</li>
+<li><strong>Timeouts</strong> on every network call. A call without a timeout can hang forever and exhaust your threads.</li>
+<li><strong>Retries with exponential backoff and jitter</strong>: wait 100 ms, 200 ms, 400 ms... plus randomness so clients do not retry in lockstep. Only retry idempotent operations, and cap attempts.</li>
+<li><strong>Circuit breaker</strong>: after repeated failures to a dependency, stop calling it for a while (open state), then let a trial request through (half-open). Prevents cascading failures and gives the dependency room to recover.</li>
+<li><strong>Bulkheads</strong>: separate thread/connection pools per dependency so one slow dependency cannot consume all resources.</li>
+<li><strong>Graceful degradation</strong>: if recommendations are down, show popular items; if the like counter is down, hide counts.</li>
+<li><strong>Load shedding</strong>: under overload, reject low-priority requests early rather than slowing everyone.</li>
+<li><strong>Rate limiting</strong>: protect services from abusive or buggy clients.</li>
+<li><strong>Health checks and auto-replacement</strong> of failed instances.</li>
+</ul>
+<pre class="mermaid">stateDiagram-v2
+  [*] --> Closed
+  Closed --> Open: failures exceed threshold
+  Open --> HalfOpen: cool-down timer expires
+  HalfOpen --> Closed: trial request succeeds
+  HalfOpen --> Open: trial request fails</pre>
+<h3>Disaster recovery vocabulary</h3>
+<ul>
+<li><strong>RPO</strong> (recovery point objective): how much data you can afford to lose (e.g. 5 minutes of writes).</li>
+<li><strong>RTO</strong> (recovery time objective): how long until service is restored.</li>
+<li>Backups, cross-region replication, and regularly <strong>tested</strong> restores.</li>
+</ul>
+</section>
+
+<section id="observability" data-toc="Observability"><h2><span class="num">§17</span>Observability: logs, metrics, traces</h2>
+<label class="done-mark"><input type="checkbox" id="done-observability" data-sec="observability"> Mark as understood</label>
+<ul>
+<li><strong>Metrics</strong>: numeric time series (QPS, error rate, latency percentiles, CPU, queue depth). Cheap to store, used for dashboards and alerts. The four golden signals: <strong>latency, traffic, errors, saturation</strong>.</li>
+<li><strong>Logs</strong>: timestamped event records, ideally structured (JSON) with a request ID. Centralized (ELK, Loki, Splunk).</li>
+<li><strong>Distributed traces</strong>: follow one request across services with a trace ID propagated in headers; each hop is a span with timing. Shows where latency comes from (Jaeger, Zipkin, OpenTelemetry).</li>
+<li><strong>SLI / SLO / SLA</strong>: an indicator you measure (p99 latency), the objective you target internally (p99 &lt; 300 ms for 99.9% of minutes), and the contractual agreement with customers (with penalties). The gap between 100% and the SLO is your <strong>error budget</strong>.</li>
+</ul>
+<div class="callout tip"><span class="lbl">Interview tip</span><p>In the wrap-up, mention the 3 to 4 metrics you would alert on for this specific system (e.g. for a URL shortener: redirect p99 latency, 5xx rate, cache hit ratio, ID generator health).</p></div>
+</section>
+
+<section id="checklist" data-toc="Self-check"><h2><span class="num">§18</span>Self-check: Level 0</h2>
+<label class="done-mark"><input type="checkbox" id="done-checklist" data-sec="checklist"> Mark as understood</label>
+<p>Try to answer out loud before opening each one.</p>
+<details class="q"><summary>Why might a design use both replication and partitioning?</summary><div class="a"><p>Partitioning splits data so each node handles a fraction of the data and writes (scalability). Replication copies each partition to several nodes (availability, read scaling, durability). Each shard is typically a small replica set.</p></div></details>
+<details class="q"><summary>Your service handles 2 billion requests a day. What is the average and rough peak QPS?</summary><div class="a"><p>2 × 10^9 ÷ 10^5 ≈ 20,000 QPS on average (more precisely ~23k). Peak at 2 to 3x is ~50k to 70k QPS.</p></div></details>
+<details class="q"><summary>When would you choose an L7 load balancer over L4?</summary><div class="a"><p>When you need to route on HTTP content (paths, headers), terminate TLS, do auth or rate limiting at the edge, or retry at the HTTP level. Choose L4 for raw throughput, non-HTTP protocols, or as the outer tier in front of L7 proxies.</p></div></details>
+<details class="q"><summary>In cache-aside, why delete the key on write instead of updating it?</summary><div class="a"><p>Concurrent writers can update the DB in one order and the cache in the other, leaving the cache permanently stale. Deleting means the next read reloads from the DB. A remaining small race (a reader loading an old value just before the delete) is bounded by TTL; some systems add a delayed second delete.</p></div></details>
+<details class="q"><summary>What is the difference between a cache stampede and cache penetration?</summary><div class="a"><p>Stampede: a hot key that exists expires and many concurrent requests reload it simultaneously. Penetration: requests for keys that do not exist bypass the cache every time. Fix the first with coalescing/locks/early refresh; the second with negative caching or a Bloom filter.</p></div></details>
+<details class="q"><summary>Explain CAP in one minute, including why "CA" is not a real option for distributed systems.</summary><div class="a"><p>Partitions happen in real networks, so a distributed system must tolerate them. When one happens, a node cut off from others must either refuse requests (keep consistency, lose availability) or answer with possibly stale data (keep availability, lose consistency). CA only exists for a single node or a system that assumes partitions never happen.</p></div></details>
+<details class="q"><summary>Why is cursor pagination preferred for feeds?</summary><div class="a"><p>Offset pagination scans and discards rows (slow at deep pages) and shifts when new items are inserted, causing duplicates or skips. A cursor encodes the last-seen sort key so the next query seeks directly via the index, is fast at any depth, and is stable under inserts.</p></div></details>
+<details class="q"><summary>A user updates their profile and immediately sees the old one. Diagnose and fix.</summary><div class="a"><p>Asynchronous replication lag: the read hit a replica that has not applied the write yet (read-your-writes violation). Fix: route that user's reads of their own profile to the leader for a short window after writing, or read from a replica whose replication position is at least the write's position. Also check whether a cache was not invalidated.</p></div></details>
+<details class="q"><summary>What are the three things a circuit breaker protects against?</summary><div class="a"><p>Wasting resources (threads, connections) on calls that will fail, cascading failure into the caller, and overwhelming a struggling dependency with more traffic, which keeps it from recovering.</p></div></details>
+<details class="q"><summary>Three components in series each have 99.9% availability. What is the combined availability, and how would you improve it?</summary><div class="a"><p>0.999^3 ≈ 99.7%. Improve by making each component redundant (parallel replicas), removing components from the critical path (async work), and adding graceful degradation for non-essential dependencies.</p></div></details>
+</section>
+
+  </article>
+</div>
+<footer class="foot">System Design Course · Level 0 of 4 · Tick "Mark as understood" as you go; progress is saved in this browser only.</footer>
+<script>(function () {
+  var KEY = "sd-progress:" + document.title;
+  var state = {};
+  try { state = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { state = {}; }
+  var boxes = Array.prototype.slice.call(document.querySelectorAll(".done-mark input"));
+  function render() {
+    var done = 0;
+    boxes.forEach(function (b) {
+      var on = !!state[b.dataset.sec];
+      b.checked = on; if (on) done++;
+      var link = document.querySelector('.toc a[data-sec="' + b.dataset.sec + '"]');
+      if (link) link.classList.toggle("done", on);
+    });
+    var pct = boxes.length ? Math.round(done / boxes.length * 100) : 0;
+    document.getElementById("pbar").style.width = pct + "%";
+    document.getElementById("ptext").textContent = done + " of " + boxes.length + " sections understood";
+  }
+  boxes.forEach(function (b) {
+    b.addEventListener("change", function () {
+      state[b.dataset.sec] = b.checked;
+      try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+      render();
+    });
+  });
+  render();
+  // collapse contents on small screens
+  if (window.matchMedia("(max-width: 900px)").matches) { var d = document.getElementById("toc-details"); if (d) d.open = false; }
+  // scroll spy
+  var links = {};
+  document.querySelectorAll(".toc a[data-sec]").forEach(function (a) { links[a.dataset.sec] = a; });
+  if ("IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting) {
+          Object.keys(links).forEach(function (k) { links[k].classList.remove("active"); });
+          var l = links[e.target.id]; if (l) l.classList.add("active");
+        }
+      });
+    }, { rootMargin: "-10% 0px -80% 0px" });
+    document.querySelectorAll("article > section[id]").forEach(function (s) { io.observe(s); });
+  }
+})();
+</script>
+
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script>
+(function () {
+  var dark = document.documentElement.dataset.theme === "dark" ||
+    (!document.documentElement.dataset.theme && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  mermaid.initialize({ startOnLoad: true, theme: dark ? "dark" : "default", securityLevel: "strict" });
+})();
+</script>
+</body>
+</html>

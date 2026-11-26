@@ -1,0 +1,499 @@
+<div class="callout key"><span class="lbl">How this level is organised</span>
+<p>Part A teaches the concepts the four beginner problems need. Part B walks through each problem the way you would in an interview: requirements, estimation, API, data model, high-level design, deep dives, trade-offs and likely follow-up questions. Read Part A first; Part B refers back to it.</p></div>
+
+<div class="part-label">Part A · Concepts</div>
+
+<section id="hashing" data-toc="Hashing and base62"><h2>Hashing, encoding and base62</h2>
+<h3>Hash functions</h3>
+<p>A hash function maps input of any size to a fixed-size output. Two families matter:</p>
+<ul>
+<li><strong>Cryptographic</strong> (SHA-256, SHA-1, MD5 [broken for security]): hard to reverse and hard to find collisions. Slower. Use for integrity, signatures, content addressing where adversaries exist.</li>
+<li><strong>Non-cryptographic</strong> (MurmurHash3, xxHash, CityHash, FNV): very fast, good distribution, not secure. Use for hash tables, sharding, Bloom filters, consistent hashing.</li>
+</ul>
+<p>Properties you care about: <strong>deterministic</strong>, <strong>uniform distribution</strong> (spreads keys evenly), <strong>avalanche effect</strong> (one bit change flips ~half the output bits).</p>
+
+<h3>Collisions and the birthday paradox</h3>
+<p>With a hash space of size N, you expect the first collision after about <strong>√N</strong> items, not N. With 23 people, a shared birthday is more likely than not. For a URL shortener using 7 base62 characters (N = 62^7 ≈ 3.5 × 10^12), collisions become likely after only ~1.9 million URLs if you pick codes randomly. So random or hashed short codes <strong>must check for collisions</strong>.</p>
+
+<h3>Encodings</h3>
+<div class="tbl"><table>
+<thead><tr><th>Encoding</th><th>Alphabet</th><th>Bits per char</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>Hex (base16)</td><td>0-9 a-f</td><td class="num">4</td><td>Long; common for hashes</td></tr>
+<tr><td>Base62</td><td>0-9 a-z A-Z</td><td class="num">~5.95</td><td>URL-safe without escaping; standard for short links</td></tr>
+<tr><td>Base64</td><td>A-Z a-z 0-9 + /</td><td class="num">6</td><td><code>+</code> and <code>/</code> need escaping in URLs; base64url uses <code>-</code> and <code>_</code></td></tr>
+<tr><td>Base58</td><td>base62 minus 0 O I l</td><td class="num">~5.86</td><td>Avoids look-alike characters (Bitcoin addresses)</td></tr>
+</tbody></table></div>
+
+<h3>Base62 conversion</h3>
+<pre><code>ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+def encode(n):            # integer → base62 string
+    if n == 0: return "0"
+    s = []
+    while n > 0:
+        n, r = divmod(n, 62)
+        s.append(ALPHABET[r])
+    return "".join(reversed(s))
+
+def decode(s):            # base62 string → integer
+    n = 0
+    for ch in s:
+        n = n * 62 + ALPHABET.index(ch)
+    return n
+
+encode(125)  → "21"      (2×62 + 1)</code></pre>
+<p>Capacity by length: 62^6 ≈ 56.8 billion, 62^7 ≈ 3.5 trillion, 62^8 ≈ 218 trillion. Seven characters is the usual answer for a URL shortener.</p>
+<div class="callout warn"><span class="lbl">Pitfall</span><p>Sequential IDs encoded in base62 are guessable: anyone can enumerate <code>abc123</code>, <code>abc124</code>... If links must not be discoverable, shuffle the ID space (multiply by a large prime mod 62^7, or use a format-preserving cipher) or use random codes.</p></div>
+</section>
+
+<section id="ids" data-toc="Unique ID generation"><h2>Unique ID generation in distributed systems</h2>
+<p>A single database's <code>AUTO_INCREMENT</code> breaks down when you have many writers or many shards. Requirements usually include: unique across the system, generated at high rate without coordination, ideally roughly time-ordered (sortable), and compact (64 bits fits in a <code>BIGINT</code>).</p>
+<div class="tbl"><table>
+<thead><tr><th>Approach</th><th>How</th><th>Pros</th><th>Cons</th></tr></thead>
+<tbody>
+<tr><td>DB auto-increment</td><td>Single counter</td><td>Simple, compact, ordered</td><td>Single point of failure and write bottleneck</td></tr>
+<tr><td>Multi-master increment</td><td>N servers; server k issues k, k+N, k+2N...</td><td>No coordination</td><td>Hard to add servers; IDs not time-ordered across servers</td></tr>
+<tr><td>UUID v4</td><td>122 random bits</td><td>No coordination at all</td><td>128 bits; random so B-tree inserts scatter (poor index locality); not sortable</td></tr>
+<tr><td>UUID v7 / ULID</td><td>48-bit ms timestamp + random bits</td><td>No coordination, time-sortable, good index locality</td><td>128 bits</td></tr>
+<tr><td>Ticket server</td><td>Central service hands out IDs, often in <strong>batches/ranges</strong></td><td>Compact, simple</td><td>Must be made highly available; range batching loses gaps on crash (fine)</td></tr>
+<tr><td><strong>Snowflake</strong></td><td>64 bits: timestamp + machine + sequence</td><td>Compact, sortable, ~4M IDs/s per machine, no coordination per ID</td><td>Needs unique machine IDs and reasonably synced clocks</td></tr>
+</tbody></table></div>
+
+<h3>Snowflake layout (Twitter)</h3>
+<pre><code>| 1 bit unused | 41 bits ms since custom epoch | 10 bits machine id | 12 bits sequence |
+  41 bits of ms ≈ 69 years
+  10 bits      = 1,024 machines (often split 5 datacenter + 5 worker)
+  12 bits      = 4,096 IDs per ms per machine
+
+id = (now_ms - EPOCH) << 22 | machine_id << 12 | sequence</code></pre>
+<p>If the sequence overflows within one millisecond, wait for the next millisecond. If the clock moves <strong>backwards</strong> (NTP adjustment), refuse to issue IDs until it catches up, or you risk duplicates. Machine IDs are assigned at startup from ZooKeeper/etcd or configuration.</p>
+
+<h3>Range allocation (key generation service)</h3>
+<p>A coordinator (backed by a DB row or ZooKeeper) hands each app server a block of 1,000 or 100,000 IDs. The server issues from memory until the block runs out, then fetches another. One coordination round trip per block. Used by many URL shorteners.</p>
+<div class="callout tip"><span class="lbl">Interview tip</span><p>Ask whether IDs must be sortable by time and whether they can be guessable. Sortable plus compact points to Snowflake. Unguessable points to random 128-bit or a permuted sequence.</p></div>
+</section>
+
+<section id="kv" data-toc="Key-value stores and Redis"><h2>Key-value stores and Redis</h2>
+<p>A key-value store exposes <code>get(key)</code>, <code>put(key, value)</code>, <code>delete(key)</code>. It is the simplest data model and the easiest to scale: partition by key, no joins.</p>
+<h3>Redis in depth</h3>
+<p>Redis is an in-memory data structure server. It executes commands on a <strong>single main thread</strong> (I/O can be multithreaded since 6.0), so every command is atomic and there are no lock races between commands. Sub-millisecond latency, ~100k+ ops/s per instance.</p>
+<div class="tbl"><table>
+<thead><tr><th>Type</th><th>Key commands</th><th>Typical use</th></tr></thead>
+<tbody>
+<tr><td>String</td><td><code>GET SET INCR EXPIRE SETNX</code></td><td>Cache values, counters, simple locks</td></tr>
+<tr><td>Hash</td><td><code>HGET HSET HINCRBY</code></td><td>Objects (user profile fields)</td></tr>
+<tr><td>List</td><td><code>LPUSH RPOP LRANGE BLPOP</code></td><td>Queues, recent items</td></tr>
+<tr><td>Set</td><td><code>SADD SISMEMBER SINTER</code></td><td>Unique visitors, tags, friend intersections</td></tr>
+<tr><td>Sorted set</td><td><code>ZADD ZRANGE ZINCRBY ZREMRANGEBYSCORE</code></td><td>Leaderboards, timelines, sliding-window rate limiting, delayed jobs</td></tr>
+<tr><td>Bitmap / HyperLogLog</td><td><code>SETBIT BITCOUNT PFADD PFCOUNT</code></td><td>Daily active flags; approximate unique counts in 12 KB</td></tr>
+<tr><td>Stream</td><td><code>XADD XREADGROUP</code></td><td>Lightweight log with consumer groups</td></tr>
+<tr><td>Geo</td><td><code>GEOADD GEOSEARCH</code></td><td>Nearby search</td></tr>
+</tbody></table></div>
+<h3>Persistence and availability</h3>
+<ul>
+<li><strong>RDB snapshots</strong>: periodic point-in-time dumps (fork + copy-on-write). Compact, fast restart, but lose writes since the last snapshot.</li>
+<li><strong>AOF (append-only file)</strong>: log every write; fsync every second (default) or every write. More durable, larger, slower restart (rewritten/compacted in background).</li>
+<li><strong>Replication</strong>: async primary to replicas. <strong>Sentinel</strong> monitors and fails over. <strong>Redis Cluster</strong> shards keys over 16,384 hash slots across primaries, each with replicas.</li>
+<li><strong>Atomic multi-step logic</strong>: <code>MULTI/EXEC</code> transactions or <strong>Lua scripts</strong> (run atomically on the server). Lua is the standard tool for rate limiters.</li>
+</ul>
+<p>Memcached is the simpler alternative: multithreaded, strings only, no persistence, no replication. Great as a pure cache.</p>
+</section>
+
+<section id="ttl" data-toc="TTL and expiry"><h2>TTL, expiry and cleanup</h2>
+<p>Many systems store data that should disappear: pastes that expire, sessions, cache entries, one-time codes. There are two ways to expire data, and good systems combine them.</p>
+<ul>
+<li><strong>Lazy (passive) expiry</strong>: store <code>expires_at</code>. On read, if <code>now &gt; expires_at</code>, treat as missing (and delete). Cheap, exact from the user's point of view, but expired data that is never read stays on disk forever.</li>
+<li><strong>Active expiry</strong>: a background job deletes expired items. Redis samples 20 keys with TTLs ten times a second and deletes expired ones, repeating if more than 25% were expired. Databases use a periodic job: <code>DELETE ... WHERE expires_at &lt; now() LIMIT 1000</code> in batches, using an index on <code>expires_at</code>.</li>
+<li><strong>Native TTL</strong>: Cassandra and DynamoDB support per-row TTL and delete in the background (DynamoDB may take up to ~48 hours, so still check on read). Object stores support <strong>lifecycle rules</strong>: delete or move to cold storage after N days.</li>
+<li><strong>Partition by time</strong>: put each day's data in its own table/partition and drop whole partitions. Dropping a partition is far cheaper than deleting millions of rows.</li>
+</ul>
+<div class="callout warn"><span class="lbl">Pitfall</span><p>A large one-shot delete locks tables and floods replication. Always delete in small batches with pauses, or drop partitions.</p></div>
+</section>
+
+<section id="objstore" data-toc="Object storage (S3)"><h2>Object storage in practice (S3)</h2>
+<p>Object storage is where large, immutable data lives: images, video, documents, paste bodies, backups. Know these mechanics:</p>
+<ul>
+<li><strong>Buckets and keys</strong>: flat namespace; "folders" are just key prefixes (<code>pastes/2026/11/abc123</code>).</li>
+<li><strong>Durability</strong>: S3 is designed for 99.999999999% (11 nines) by storing data redundantly across multiple availability zones using erasure coding.</li>
+<li><strong>Consistency</strong>: S3 now provides strong read-after-write consistency for PUTs and DELETEs.</li>
+<li><strong>Immutability</strong>: no partial updates; you overwrite the whole object. Enable <strong>versioning</strong> to keep history.</li>
+<li><strong>Presigned URLs</strong>: your server signs a URL granting time-limited permission to PUT or GET one object. Clients upload directly to S3, so large files never pass through your app servers.</li>
+<li><strong>Multipart upload</strong>: split big files (&gt;100 MB) into parts (5 MB to 5 GB each), upload in parallel, retry only failed parts, then "complete" to assemble.</li>
+<li><strong>Storage classes</strong>: Standard, Infrequent Access, Glacier (archive). Lifecycle rules move data between them automatically.</li>
+<li><strong>Throughput</strong>: thousands of requests per second per key prefix; spread hot data across prefixes.</li>
+<li><strong>Events</strong>: object-created notifications can trigger processing (thumbnails, virus scans) via a queue or function.</li>
+</ul>
+<pre class="mermaid">sequenceDiagram
+  participant C as Client
+  participant A as App server
+  participant S as Object store
+  participant D as Metadata DB
+  C->>A: POST /uploads (filename, size)
+  A->>D: insert metadata (status=pending)
+  A-->>C: presigned PUT URL
+  C->>S: PUT file directly
+  S-->>A: object-created event
+  A->>D: status=ready</pre>
+</section>
+
+<section id="ratelimit-algos" data-toc="Rate-limiting algorithms"><h2>Rate-limiting algorithms</h2>
+<p>A rate limiter caps how many requests a client (user, API key, IP) can make per time window. Purposes: protect services from overload and abuse, enforce pricing tiers, control cost of downstream APIs.</p>
+
+<h3>1. Token bucket</h3>
+<p>A bucket holds up to <code>capacity</code> tokens and is refilled at <code>rate</code> tokens per second. Each request takes one token; if empty, reject. Allows <strong>bursts</strong> up to capacity while enforcing the long-run average rate. Used by AWS, Stripe and most API gateways.</p>
+<pre><code>def allow(key):
+    tokens, last = store.get(key) or (CAPACITY, now())
+    tokens = min(CAPACITY, tokens + (now() - last) * RATE)   # lazy refill
+    if tokens >= 1:
+        store.set(key, (tokens - 1, now()))
+        return True
+    store.set(key, (tokens, now()))
+    return False</code></pre>
+<p>Only two numbers per key, and refill is computed lazily on each request, so no background timer is needed.</p>
+
+<h3>2. Leaky bucket</h3>
+<p>Requests enter a FIFO queue that drains at a constant rate; if the queue is full, drop. Produces a perfectly <strong>smooth output rate</strong>. Good when the downstream needs a steady rate (e.g. a payment provider with a strict limit). Bursts are queued, which adds latency.</p>
+
+<h3>3. Fixed window counter</h3>
+<p>Count requests in the current window (<code>key = user:minute</code>, <code>INCR</code>, <code>EXPIRE</code>). Simple, cheap. Flaw: a burst at the window boundary. With a limit of 100/min, a client can send 100 at 0:59 and 100 at 1:00, which is 200 in two seconds.</p>
+
+<h3>4. Sliding window log</h3>
+<p>Store a timestamp per request (a Redis sorted set). On each request, remove timestamps older than the window, count the rest, and allow if under the limit. Exactly accurate, but memory grows with the limit (one entry per request).</p>
+<pre><code>ZREMRANGEBYSCORE key 0 (now - window)
+count = ZCARD key
+if count < limit: ZADD key now now; EXPIRE key window; allow
+else: reject</code></pre>
+
+<h3>5. Sliding window counter</h3>
+<p>Keep counters for the current and previous fixed windows and weight the previous one by how much of it still overlaps the sliding window:</p>
+<pre><code>estimate = current_count + previous_count × (1 − elapsed_in_current / window)
+# 30% into the current minute: current=40, previous=80 → 40 + 80×0.7 = 96</code></pre>
+<p>Two counters per key, smooths the boundary problem, and is accurate enough in practice (Cloudflare measured ~0.003% error). Usually the best default.</p>
+
+<div class="tbl"><table>
+<thead><tr><th>Algorithm</th><th>Memory/key</th><th>Bursts</th><th>Accuracy</th><th>Best for</th></tr></thead>
+<tbody>
+<tr><td>Token bucket</td><td>2 values</td><td>Allowed up to capacity</td><td>Good</td><td>General API limits</td></tr>
+<tr><td>Leaky bucket</td><td>Queue</td><td>Smoothed</td><td>Good</td><td>Steady outbound rate</td></tr>
+<tr><td>Fixed window</td><td>1 counter</td><td>2x at edges</td><td>Weak</td><td>Simple quotas (per day)</td></tr>
+<tr><td>Sliding log</td><td>O(limit)</td><td>None</td><td>Exact</td><td>Low limits, high value</td></tr>
+<tr><td>Sliding counter</td><td>2 counters</td><td>Mostly smoothed</td><td>Very good</td><td>High-scale default</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="engines" data-toc="Storage engines: LSM, B-tree, WAL"><h2>Storage engines: WAL, hash indexes, LSM trees, B-trees</h2>
+<p>How does a database actually lay bytes on disk? This is the foundation for the key-value store design and reappears in Level 4 (Cassandra) and in Kafka.</p>
+
+<h3>Write-ahead log (WAL)</h3>
+<p>Before changing data structures, append the change to a sequential log file and <code>fsync</code> it. If the process crashes, replay the log on startup to rebuild state. Appending is sequential I/O, which is fast. Every serious database has one (Postgres WAL, MySQL redo log, LSM commit log). Group commit batches many transactions into one fsync to raise throughput.</p>
+
+<h3>Hash index on a log (Bitcask)</h3>
+<p>Append every write to a data file. Keep an in-memory hash map from key to file offset. Reads: one lookup + one disk seek. Writes: one append. Old values become garbage; a background <strong>compaction</strong> rewrites files keeping only the latest value per key. Limit: all keys must fit in memory; no range queries.</p>
+
+<h3>LSM tree (log-structured merge tree)</h3>
+<pre class="mermaid">flowchart TB
+  W[Write] --> WAL[(WAL on disk)]
+  W --> M[Memtable: sorted, in memory]
+  M -- flush when full --> L0[SSTables level 0]
+  L0 -- compaction --> L1[Level 1]
+  L1 -- compaction --> L2[Level 2 ...]
+  R[Read] --> M
+  R --> BF{Bloom filter says maybe?}
+  BF -- yes --> SST[Search SSTable via sparse index]</pre>
+<ol>
+<li><strong>Write</strong>: append to WAL, insert into the <strong>memtable</strong> (a sorted in-memory structure such as a skip list or red-black tree).</li>
+<li><strong>Flush</strong>: when the memtable reaches a few MB, write it out as an immutable sorted file, an <strong>SSTable</strong> (sorted string table), and discard that WAL segment.</li>
+<li><strong>Read</strong>: check the memtable, then SSTables from newest to oldest. Each SSTable has a sparse index (every Nth key) and a <strong>Bloom filter</strong> that quickly rules out SSTables that cannot contain the key.</li>
+<li><strong>Delete</strong>: write a <strong>tombstone</strong> marker; the actual removal happens at compaction.</li>
+<li><strong>Compaction</strong>: merge SSTables (like merge sort), drop overwritten values and expired tombstones. <em>Size-tiered</em> compaction merges similarly sized files (write-friendly); <em>leveled</em> compaction keeps non-overlapping levels each ~10x larger (read-friendly, more write amplification).</li>
+</ol>
+<p>Used by: LevelDB, RocksDB, Cassandra, HBase, ScyllaDB, Bigtable.</p>
+
+<h3>B-tree</h3>
+<p>Data is kept in fixed-size pages (typically 4 to 16 KB) organised as a balanced tree. Writes update pages <strong>in place</strong> (with the WAL for crash safety). Reads follow one path from root to leaf: 3 or 4 page reads even for billions of keys. Used by: Postgres, MySQL InnoDB, SQLite, most relational databases.</p>
+
+<h3>LSM vs B-tree</h3>
+<div class="tbl"><table>
+<thead><tr><th></th><th>LSM tree</th><th>B-tree</th></tr></thead>
+<tbody>
+<tr><td>Write throughput</td><td>Higher (sequential writes)</td><td>Lower (random page writes)</td></tr>
+<tr><td>Read latency</td><td>Can check several files; Bloom filters help</td><td>Predictable, one path</td></tr>
+<tr><td>Write amplification</td><td>From compaction</td><td>From rewriting whole pages</td></tr>
+<tr><td>Space</td><td>Compresses well, less fragmentation</td><td>Pages partially empty</td></tr>
+<tr><td>Background work</td><td>Compaction can interfere with foreground latency</td><td>Less</td></tr>
+<tr><td>Fits</td><td>Write-heavy: logs, metrics, messages</td><td>Read-heavy, transactional</td></tr>
+</tbody></table></div>
+<p>Three amplification terms to know: <strong>write amplification</strong> (bytes written to disk per byte written by the user), <strong>read amplification</strong> (disk reads per query), <strong>space amplification</strong> (disk used per byte of live data). You can trade any two against the third (the RUM conjecture).</p>
+</section>
+
+<div class="part-label">Part B · Case studies</div>
+
+<section id="url-shortener" data-toc="Design: URL shortener"><h2>Design a URL shortener (bit.ly)</h2>
+<div class="case-head"><div class="skills"><span class="chip">base62</span><span class="chip">unique IDs</span><span class="chip">read-heavy</span><span class="chip">caching</span><span class="chip">KV store</span><span class="chip">schema design</span></div></div>
+
+<h3>1. Requirements</h3>
+<div class="grid2">
+<div><h4>Functional</h4><ul><li>Given a long URL, return a short URL.</li><li>Visiting the short URL redirects to the long URL.</li><li>Optional custom alias.</li><li>Optional expiry.</li><li>(Stretch) click analytics.</li></ul></div>
+<div><h4>Non-functional</h4><ul><li>Very low redirect latency (&lt; 50 ms p99 server side).</li><li>Highly available: a dead redirect breaks every link on the internet that uses it.</li><li>Short codes are not easily guessable.</li><li>Durable: links must work for years.</li></ul></div>
+</div>
+
+<h3>2. Estimation</h3>
+<pre><code>Writes: 100M new URLs/day  → 100M / 10^5 ≈ 1,200/s   (peak ~3k/s)
+Reads:  100:1 read ratio   → 10B redirects/day ≈ 120k/s (peak ~300k/s)
+Storage: 100M/day × 365 × 10 years ≈ 365B URLs
+         × ~500 bytes/row ≈ 180 TB over 10 years
+Code length: 62^7 ≈ 3.5 trillion > 365 billion → 7 characters
+Cache: 20% of daily reads' distinct URLs, say 20M × 500 B ≈ 10 GB → fits in a few Redis nodes</code></pre>
+
+<h3>3. API</h3>
+<pre><code>POST /api/v1/urls
+  body: { "long_url": "...", "custom_alias": "optional", "expires_at": "optional" }
+  201:  { "short_url": "https://sho.rt/a8Zk3Qp", "code": "a8Zk3Qp" }
+
+GET /{code}
+  301 or 302 Location: &lt;long_url&gt;   |   404 if unknown or expired</code></pre>
+<p><strong>301 vs 302</strong>: a 301 (permanent) is cached by browsers, so repeat visits skip your servers entirely (cheaper, faster) but you lose analytics for them. A 302 (temporary, or 307) sends every click through you. Choose 302 if analytics matter.</p>
+
+<h3>4. Data model</h3>
+<pre><code>urls
+  code        VARCHAR(10)  PRIMARY KEY
+  long_url    TEXT
+  user_id     BIGINT       NULL
+  created_at  TIMESTAMP
+  expires_at  TIMESTAMP    NULL</code></pre>
+<p>Access pattern is pure key lookup by <code>code</code>, no joins, hundreds of billions of rows. A key-value or wide-column store (DynamoDB, Cassandra) partitioned by <code>code</code> fits well. A sharded relational DB also works. If you need "dedupe the same long URL", add a secondary lookup <code>hash(long_url) → code</code>, though many shorteners deliberately issue a new code per request (per-user analytics).</p>
+
+<h3>5. High-level design</h3>
+<pre class="mermaid">flowchart LR
+  C[Client] --> LB[Load balancer]
+  LB --> WS[Write service]
+  LB --> RS[Redirect service]
+  WS --> KGS[ID / key generator]
+  WS --> DB[(URL store, sharded by code)]
+  RS --> CA[(Redis cache)]
+  RS -- miss --> DB
+  RS -. click event .-> Q[[Queue]] --> AN[Analytics pipeline]</pre>
+<p>Split read and write paths because they scale differently (120k/s vs 1.2k/s). Redirect path: check cache, on miss read DB and populate cache, respond with redirect, emit a click event asynchronously so analytics never slows redirects.</p>
+
+<h3>6. Deep dive: generating the short code</h3>
+<div class="tbl"><table>
+<thead><tr><th>Option</th><th>How</th><th>Verdict</th></tr></thead>
+<tbody>
+<tr><td>Hash the long URL</td><td>MD5/SHA-256 of URL, base62, take first 7 chars</td><td>Same URL → same code (free dedupe), but truncation causes collisions: must check DB and re-hash with salt on conflict. Extra read on every write.</td></tr>
+<tr><td>Random 7 chars</td><td>Generate, check existence, retry on collision</td><td>Unguessable; collision checks grow costlier as the space fills. Use conditional insert (<code>PUT if not exists</code>) to make the check atomic.</td></tr>
+<tr><td>Counter + base62</td><td>Unique integer from a ticket server / range allocator → base62</td><td>No collisions ever, no read before write. Guessable unless you permute the integer first. <strong>Usual best answer.</strong></td></tr>
+</tbody></table></div>
+<p>Recommended: a <strong>key generation service</strong> that hands each write server a range of 100,000 integers (stored in ZooKeeper or a small DB with an atomic increment). Write servers encode <code>permute(n)</code> to base62. If a server crashes, its unused range is simply lost, which is harmless with 3.5 trillion codes. Custom aliases go through a conditional insert and fail with 409 if taken.</p>
+
+<h3>7. Deep dive: read path at 300k/s</h3>
+<ul>
+<li>Cache-aside Redis with LRU eviction; popular links follow a power law, so hit rates of 90%+ are normal.</li>
+<li>Negative caching for unknown codes (short TTL) to defeat scanners hammering the DB.</li>
+<li>Optionally serve redirects from a CDN/edge worker with a small edge KV for the hottest links.</li>
+<li>Read replicas for the DB; the redirect service is stateless and scales horizontally.</li>
+</ul>
+
+<h3>8. Expiry, analytics and abuse</h3>
+<ul>
+<li>Expiry: lazy check on read + periodic cleanup job; returned codes can optionally be recycled (usually not, to avoid old links pointing somewhere new).</li>
+<li>Analytics: click events (code, timestamp, referrer, country, user agent) to Kafka, aggregated by a stream processor into per-code counters (Level 4 covers ad-click aggregation in depth).</li>
+<li>Abuse: rate limit creation per user/IP, check URLs against malware/phishing lists, allow takedown.</li>
+</ul>
+
+<div class="callout tip"><span class="lbl">Likely follow-ups</span><ul><li>How do you prevent two users getting the same custom alias? (Conditional insert / unique constraint.)</li><li>What if the KGS goes down? (Servers hold pre-fetched ranges; run KGS replicated behind consensus.)</li><li>How would you shard? (By hash of code: lookups are always by code.)</li><li>How do you make codes unguessable but collision-free? (Permute a counter with a bijective function.)</li></ul></div>
+</section>
+
+<section id="pastebin" data-toc="Design: Pastebin"><h2>Design Pastebin</h2>
+<div class="case-head"><div class="skills"><span class="chip">object storage</span><span class="chip">TTL / expiry</span><span class="chip">caching</span><span class="chip">API design</span><span class="chip">CDN</span></div></div>
+
+<h3>1. Requirements</h3>
+<div class="grid2">
+<div><h4>Functional</h4><ul><li>Create a paste of text (up to 10 MB), get a unique URL.</li><li>View a paste by URL.</li><li>Expiry: never, 1 hour, 1 day, 1 week, or burn-after-reading.</li><li>Visibility: public, unlisted, private.</li><li>Optional syntax highlighting.</li></ul></div>
+<div><h4>Non-functional</h4><ul><li>Read-heavy (5:1 to 10:1).</li><li>Low read latency.</li><li>Durable until expiry.</li><li>Paste URLs not guessable for unlisted pastes.</li></ul></div>
+</div>
+
+<h3>2. Estimation</h3>
+<pre><code>Writes: 1M pastes/day ≈ 12/s     Reads: 10M/day ≈ 120/s (peak ~500/s)
+Avg paste 10 KB → 10 GB/day → 3.6 TB/year (most pastes are small; a few are large)
+Metadata: 1M/day × 200 B = 200 MB/day</code></pre>
+<p>Small QPS. The interesting parts are where to store content, expiry, and the read path, not raw scale.</p>
+
+<h3>3. API</h3>
+<pre><code>POST /api/v1/pastes  { content, expires_in, visibility, language, title }
+  → 201 { id, url, expires_at }
+GET  /api/v1/pastes/{id}       → { content, language, created_at, expires_at }
+GET  /{id}                     → rendered HTML page
+DELETE /api/v1/pastes/{id}     (owner only)</code></pre>
+
+<h3>4. Data model: split metadata and content</h3>
+<pre><code>pastes (relational or KV)
+  id            VARCHAR(10) PK
+  user_id       BIGINT NULL
+  object_key    VARCHAR      -- e.g. "pastes/ab/abc123XY"
+  size_bytes    INT
+  language      VARCHAR
+  visibility    ENUM
+  burn_after_read BOOLEAN
+  created_at, expires_at</code></pre>
+<p>Why not put content in the DB row? Content varies from bytes to 10 MB. Large values bloat DB pages, buffer pools and backups, and slow replication. Object storage is cheaper per GB, scales without limit, and can be fronted by a CDN. A pragmatic optimisation: store tiny pastes (&lt; 4 KB) inline in the metadata row and larger ones in object storage.</p>
+
+<h3>5. High-level design</h3>
+<pre class="mermaid">flowchart LR
+  C[Client] --> CDN[CDN]
+  CDN --> LB[Load balancer]
+  LB --> API[Paste service]
+  API --> IDG[ID generator]
+  API --> MDB[(Metadata DB)]
+  API --> S3[(Object storage)]
+  API --> R[(Redis cache)]
+  CL[Cleanup worker] --> MDB
+  CL --> S3</pre>
+<p><strong>Write</strong>: generate an ID (random 8 base62 chars for unguessability, conditional insert), upload content to object storage, insert metadata. If the metadata insert fails after the upload, a periodic job removes orphaned objects (or write metadata first with status=pending).</p>
+<p><strong>Read</strong>: cache lookup by id → on miss, read metadata, check expiry and visibility, fetch content from object storage (or let the client fetch via a presigned/CDN URL), populate cache. Public pastes can be cached at the CDN with <code>Cache-Control: max-age</code> no greater than the remaining lifetime.</p>
+
+<h3>6. Deep dive: expiry</h3>
+<ul>
+<li><strong>Read-time check</strong> guarantees users never see an expired paste.</li>
+<li><strong>Cleanup worker</strong> scans <code>expires_at &lt; now()</code> via an index, in batches, deleting objects then metadata.</li>
+<li><strong>Object storage lifecycle rules</strong>: put pastes under prefixes by expiry class (<code>ttl-1d/</code>, <code>ttl-7d/</code>) and let the bucket delete them automatically.</li>
+<li><strong>Cache TTL</strong> = min(default TTL, time until paste expiry), so the cache never outlives the paste. CDN purge on manual delete.</li>
+<li><strong>Burn after reading</strong>: must be atomic so two simultaneous readers cannot both read it. Use a conditional delete (<code>DELETE ... WHERE id=? RETURNING</code>, or Redis <code>GETDEL</code>), and never cache these pastes.</li>
+</ul>
+
+<div class="callout tip"><span class="lbl">Likely follow-ups</span><ul><li>How do you handle a 10 MB paste upload efficiently? (Presigned URL direct to object storage.)</li><li>How do you prevent abuse (malware hosting, spam)? (Rate limits, size limits, content scanning async, reporting.)</li><li>How would you add search over public pastes? (Async indexing into a search engine, Level 3.)</li></ul></div>
+</section>
+
+<section id="rate-limiter" data-toc="Design: rate limiter"><h2>Design a distributed rate limiter</h2>
+<div class="case-head"><div class="skills"><span class="chip">token bucket</span><span class="chip">sliding window</span><span class="chip">Redis + Lua</span><span class="chip">distributed counters</span><span class="chip">API gateway</span></div></div>
+
+<h3>1. Requirements</h3>
+<div class="grid2">
+<div><h4>Functional</h4><ul><li>Limit requests per client per time window (e.g. 100/min per API key, 10/s per IP on login).</li><li>Different rules per endpoint and tier.</li><li>Return 429 with remaining quota headers when limited.</li><li>Rules configurable without redeploy.</li></ul></div>
+<div><h4>Non-functional</h4><ul><li>Adds &lt; 1 to 2 ms latency.</li><li>Accurate across many gateway servers.</li><li>Highly available; if the limiter fails, the API must not go down (usually fail open).</li><li>Scales to millions of clients.</li></ul></div>
+</div>
+
+<h3>2. Where does it run?</h3>
+<ul>
+<li><strong>Client side</strong>: unreliable (clients can lie).</li>
+<li><strong>In each service</strong>: works, but duplicated logic.</li>
+<li><strong>As middleware in the API gateway</strong>: centralised, before requests reach services. <strong>Usual answer.</strong></li>
+</ul>
+
+<h3>3. High-level design</h3>
+<pre class="mermaid">flowchart LR
+  C[Client] --> GW[API gateway + limiter middleware]
+  GW -- check/increment --> RC[(Redis cluster: counters)]
+  GW --> RULES[Rules cache, refreshed from config store]
+  GW -- allowed --> SVC[Backend services]
+  GW -- denied --> R429[429 Too Many Requests]</pre>
+<p>Each gateway node loads rules into memory (refresh every few seconds from a config DB). For every request, it builds the key (e.g. <code>rl:{api_key}:{endpoint}</code>), runs an atomic check-and-update in Redis, and allows or rejects.</p>
+
+<h3>4. Deep dive: atomicity</h3>
+<p>A naive <code>GET</code> then <code>SET</code> from two gateway nodes races: both read 99, both allow, limit exceeded. Solutions: Redis <code>INCR</code> (atomic) for fixed windows, or a <strong>Lua script</strong> for token bucket / sliding window so the read-compute-write runs atomically on the Redis server.</p>
+<pre><code>-- token bucket in Lua (KEYS[1]=bucket, ARGV: capacity, refill_per_sec, now_ms)
+local b = redis.call("HMGET", KEYS[1], "tokens", "ts")
+local tokens = tonumber(b[1]) or tonumber(ARGV[1])
+local ts = tonumber(b[2]) or tonumber(ARGV[3])
+tokens = math.min(tonumber(ARGV[1]), tokens + (ARGV[3] - ts) / 1000 * ARGV[2])
+local allowed = 0
+if tokens >= 1 then tokens = tokens - 1; allowed = 1 end
+redis.call("HSET", KEYS[1], "tokens", tokens, "ts", ARGV[3])
+redis.call("PEXPIRE", KEYS[1], 60000)
+return {allowed, tokens}</code></pre>
+
+<h3>5. Deep dive: scale and latency</h3>
+<ul>
+<li><strong>Shard counters</strong> across a Redis Cluster by key; one client's key lives on one shard so its operations stay atomic.</li>
+<li><strong>Local pre-aggregation</strong>: for very high QPS, each gateway keeps local counters and syncs to Redis every 100 ms. Trades a little accuracy for far fewer Redis calls.</li>
+<li><strong>Local hard cap per node</strong> (limit / number of nodes) as a fallback.</li>
+<li><strong>Clock</strong>: use Redis server time (<code>TIME</code>) inside the script rather than gateway clocks, to avoid skew.</li>
+</ul>
+
+<h3>6. Failure handling</h3>
+<ul>
+<li>If Redis is unreachable: <strong>fail open</strong> (allow requests, perhaps with a conservative local limiter) for most APIs, <strong>fail closed</strong> for security-sensitive endpoints like login or OTP.</li>
+<li>Short timeout (a few ms) on the Redis call; a circuit breaker if it keeps failing.</li>
+</ul>
+
+<h3>7. Response</h3>
+<pre><code>HTTP/1.1 429 Too Many Requests
+X-RateLimit-Limit: 100
+X-RateLimit-Remaining: 0
+X-RateLimit-Reset: 1764150000
+Retry-After: 12</code></pre>
+<p>Rejected requests can be dropped or, for internal jobs, enqueued for later. Multi-region: either per-region limits (simple, limit ÷ regions) or async replication of counters (eventually consistent, may slightly exceed limits).</p>
+<div class="callout tip"><span class="lbl">Likely follow-ups</span><ul><li>Which algorithm would you choose and why? (Token bucket for bursty APIs; sliding window counter for accurate high-scale limits.)</li><li>How do you limit by multiple dimensions (user and IP and global)? (Evaluate several keys in one Lua script; reject if any is exceeded.)</li><li>How do you rate limit a single extremely hot key? (Local counters with periodic sync; split the key.)</li></ul></div>
+</section>
+
+<section id="kv-store" data-toc="Design: KV store (single node)"><h2>Design a key-value store (single node)</h2>
+<div class="case-head"><div class="skills"><span class="chip">hash maps</span><span class="chip">LSM tree</span><span class="chip">B-tree</span><span class="chip">WAL</span><span class="chip">persistence</span><span class="chip">compaction</span></div></div>
+<p>This problem tests storage internals rather than distributed architecture. (The distributed version, Dynamo-style, is a Level 4 problem.)</p>
+
+<h3>1. Requirements</h3>
+<ul>
+<li><code>put(key, value)</code>, <code>get(key)</code>, <code>delete(key)</code>; optionally <code>scan(start, end)</code>.</li>
+<li>Keys up to ~1 KB, values up to ~1 MB.</li>
+<li>Durable: acknowledged writes survive a crash.</li>
+<li>Data larger than RAM.</li>
+<li>Concurrent clients; high write throughput.</li>
+</ul>
+
+<h3>2. Option A: in-memory hash map + persistence</h3>
+<p>A hash map gives O(1) operations. Add durability with a WAL (append each write, fsync) and periodic snapshots so recovery does not replay the entire history. Recovery = load latest snapshot + replay WAL after it. This is essentially Redis. Limit: dataset must fit in RAM.</p>
+
+<h3>3. Option B: LSM-tree engine (recommended for data &gt; RAM, write-heavy)</h3>
+<pre class="mermaid">flowchart LR
+  P[put] --> W[(WAL append + fsync)]
+  P --> MT[Active memtable: skip list]
+  MT -- full --> IMT[Immutable memtable]
+  IMT -- background flush --> S0[(SSTable L0)]
+  S0 -- compaction --> S1[(SSTables L1..Ln)]
+  G[get] --> MT --> IMT --> S0 --> S1</pre>
+<ul>
+<li><strong>Write path</strong>: WAL append → insert into memtable → ack. When the memtable reaches ~64 MB, swap in a new one and flush the old one to an SSTable in the background.</li>
+<li><strong>SSTable format</strong>: sorted key-value data blocks (~4 KB, compressed), a block index (first key of each block → offset), a Bloom filter, and a footer pointing to both.</li>
+<li><strong>Read path</strong>: memtable → immutable memtable → SSTables newest to oldest. For each SSTable, check its Bloom filter, then binary search the block index, read one block. A <strong>block cache</strong> keeps hot blocks in memory.</li>
+<li><strong>Delete</strong>: write a tombstone. Compaction removes it once no older SSTable could contain the key.</li>
+<li><strong>Scan</strong>: merge iterators over the memtable and all SSTables (k-way merge), skipping shadowed versions and tombstones.</li>
+<li><strong>Manifest</strong>: a small file listing which SSTables are live, updated atomically, so a crash mid-compaction does not corrupt state.</li>
+</ul>
+
+<h3>4. Option C: B-tree engine (read-heavy)</h3>
+<p>Pages of 4 to 16 KB on disk, a buffer pool of cached pages in memory, updates in place with WAL for crash safety, and page splits when full. Predictable reads, native range scans. Concurrency via latches on pages.</p>
+
+<h3>5. Durability details</h3>
+<ul>
+<li><code>write()</code> only reaches the OS page cache. Only <code>fsync()</code> forces data to disk. fsync per write is slow (~ms), so use <strong>group commit</strong>: batch writes from many clients into one fsync.</li>
+<li>Checksums (CRC32) per WAL record and per block to detect torn or corrupt writes; truncate the WAL at the first bad record on recovery.</li>
+<li>Write new files then atomically <code>rename</code> them into place.</li>
+</ul>
+
+<h3>6. Concurrency</h3>
+<ul>
+<li>Memtable: a lock-free skip list, or a single writer thread fed by a queue (simple and fast, as in LevelDB).</li>
+<li>Reads see a consistent snapshot by holding references to the current memtable and SSTable set (immutable files make this easy). Sequence numbers on each write enable snapshot reads (MVCC-lite).</li>
+</ul>
+
+<h3>7. Trade-offs to discuss</h3>
+<ul>
+<li>LSM: great writes, compaction costs CPU and I/O and can cause latency spikes.</li>
+<li>B-tree: great reads, random writes, fragmentation.</li>
+<li>Bloom filter size vs false positive rate (~10 bits per key gives ~1%).</li>
+<li>Compaction strategy: size-tiered (write-optimised) vs leveled (read and space optimised).</li>
+</ul>
+<div class="callout tip"><span class="lbl">Likely follow-ups</span><ul><li>What happens if the machine loses power mid-write? (WAL replay; checksums discard the torn tail.)</li><li>How do you reduce read amplification? (Bloom filters, block cache, leveled compaction.)</li><li>How would you make this distributed? (Partition with consistent hashing, replicate, quorums: Level 4.)</li></ul></div>
+</section>
+
+<section id="check1" data-toc="Self-check"><h2>Self-check: Level 1</h2>
+<details class="q"><summary>How many 7-character base62 codes exist, and why is that enough for a URL shortener?</summary><div class="a"><p>62^7 ≈ 3.5 trillion. At 100M URLs per day for 10 years you need ~365 billion, about 10% of the space.</p></div></details>
+<details class="q"><summary>Why do random 7-character codes need collision checks so early?</summary><div class="a"><p>Birthday paradox: collisions become likely after about √N items, ~1.9 million codes for N = 3.5 trillion, so you must check (with an atomic conditional insert) and retry.</p></div></details>
+<details class="q"><summary>Lay out a Snowflake ID and say what happens if the clock goes backwards.</summary><div class="a"><p>1 sign bit, 41 bits ms timestamp, 10 bits machine ID, 12 bits per-ms sequence. If the clock goes backwards, the generator must refuse to issue IDs (or wait) until the clock passes the last timestamp it used, otherwise it may duplicate IDs.</p></div></details>
+<details class="q"><summary>Explain the fixed-window boundary problem and two algorithms that solve it.</summary><div class="a"><p>A client can use its full quota at the end of one window and again at the start of the next, doubling the effective rate. Sliding window log (exact, memory-heavy) and sliding window counter (weighted previous window, cheap) both fix it; token bucket bounds bursts to its capacity.</p></div></details>
+<details class="q"><summary>Why must the rate-limiter check-and-increment be atomic, and how do you do it in Redis?</summary><div class="a"><p>Concurrent gateway nodes can both read the same count and both allow, exceeding the limit. Use <code>INCR</code> for simple counters or a Lua script for multi-step algorithms; Redis runs each script atomically.</p></div></details>
+<details class="q"><summary>Walk through an LSM-tree write and a read.</summary><div class="a"><p>Write: append to WAL, insert into the sorted memtable, ack; later flush to an immutable SSTable and compact. Read: memtable, then SSTables newest to oldest, using each SSTable's Bloom filter to skip files and its sparse index to find the block.</p></div></details>
+<details class="q"><summary>Why store paste content in object storage rather than the database?</summary><div class="a"><p>Large variable-size blobs bloat DB pages, caches, backups and replication; object storage is cheaper, scales without limit, is highly durable, and can be served via CDN or presigned URLs. Keep only metadata (and maybe tiny pastes) in the DB.</p></div></details>
+<details class="q"><summary>301 or 302 for the URL shortener redirect?</summary><div class="a"><p>301 is cached by browsers, reducing load but hiding repeat clicks from analytics. 302 sends every click through your service. Pick 302 (or 307) if analytics or the ability to change the destination matter, 301 to minimise load.</p></div></details>
+<details class="q"><summary>Should a rate limiter fail open or fail closed when Redis is down?</summary><div class="a"><p>Usually fail open so a limiter outage does not become an API outage, possibly with a conservative local in-memory limit. Fail closed for security-critical endpoints like login, OTP verification or password reset.</p></div></details>
+<details class="q"><summary>Why is fsync per write slow and how do databases keep durability without it?</summary><div class="a"><p>Each fsync waits for the device to persist data (milliseconds on many disks). Group commit batches many concurrent writes into one WAL fsync, amortising the cost while still only acknowledging after data is durable.</p></div></details>
+</section>

@@ -1,0 +1,209 @@
+<title>System Design Course</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>/* Layout: header band, then a sticky contents rail beside a single 46rem reading column. Engineering-notebook feel. */
+:root {
+  --bg: #F4F5F8;
+  --surface: #FFFFFF;
+  --fg: #151A22;
+  --muted: #586273;
+  --line: #DCE0E8;
+  --accent: #2F4BD0;
+  --accent-soft: #E7EBFC;
+  --key: #0E6B59;
+  --key-soft: #E1F3EE;
+  --tip: #8F5500;
+  --tip-soft: #FFF2DC;
+  --warn: #B3261E;
+  --warn-soft: #FCE8E6;
+  --code-bg: #ECEFF4;
+  --f-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0E1116; --surface: #161A21; --fg: #E5E8EE; --muted: #98A1B0; --line: #29303B;
+    --accent: #93A6FF; --accent-soft: #1D2646; --key: #5FD0B5; --key-soft: #112C26;
+    --tip: #F0B458; --tip-soft: #2D2313; --warn: #FF8D84; --warn-soft: #321A18; --code-bg: #1B2029;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0E1116; --surface: #161A21; --fg: #E5E8EE; --muted: #98A1B0; --line: #29303B;
+  --accent: #93A6FF; --accent-soft: #1D2646; --key: #5FD0B5; --key-soft: #112C26;
+  --tip: #F0B458; --tip-soft: #2D2313; --warn: #FF8D84; --warn-soft: #321A18; --code-bg: #1B2029;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  background: var(--bg); color: var(--fg);
+  font-family: var(--f-body); font-size: 16px; line-height: 1.65;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+a { color: var(--accent); text-underline-offset: 2px; }
+a:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+
+.masthead { max-width: 76rem; margin: 0 auto; padding-block: 2.5rem 1.75rem; border-bottom: 1px solid var(--line); }
+.crumbs { font-family: var(--f-mono); font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); display: flex; gap: 0.75rem; flex-wrap: wrap; }
+.crumbs .lvl { color: var(--accent); font-weight: 600; }
+.masthead h1 { font-family: var(--f-display); font-size: clamp(2rem, 5vw, 3.1rem); line-height: 1.08; margin: 0.6rem 0 0.8rem; letter-spacing: -0.02em; text-wrap: balance; }
+.masthead .lede { max-width: 46rem; color: var(--muted); font-size: 1.08rem; margin: 0; }
+.meta-row { display: flex; flex-wrap: wrap; gap: 1.5rem 2.5rem; margin-top: 1.5rem; }
+.meta-row div { min-width: 0; }
+.meta-row dt { font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.meta-row dd { margin: 0.15rem 0 0; font-weight: 500; }
+.progress { margin-top: 1.5rem; display: flex; align-items: center; gap: 0.9rem; font-family: var(--f-mono); font-size: 0.82rem; color: var(--muted); }
+.progress .bar { flex: 0 1 16rem; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.progress .bar i { display: block; height: 100%; width: 0; background: var(--key); transition: width .3s; }
+
+.layout { max-width: 76rem; margin: 0 auto; display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 3rem; padding-block: 2rem 5rem; }
+@media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; } }
+.toc { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 1rem); align-self: start; max-height: calc(100vh - 2rem); overflow-y: auto; font-size: 0.88rem; }
+@media (max-width: 900px) { .toc { position: static; max-height: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0.75rem 1rem; } }
+.toc summary { font-family: var(--f-mono); font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); cursor: pointer; padding-block: 0.25rem; }
+.toc ol { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.1rem; }
+.toc a { display: flex; gap: 0.55rem; text-decoration: none; color: var(--muted); padding: 0.28rem 0.5rem; border-radius: 5px; line-height: 1.35; }
+.toc a:hover { color: var(--fg); background: var(--accent-soft); }
+.toc a.active { color: var(--accent); background: var(--accent-soft); font-weight: 500; }
+.toc a .n { font-family: var(--f-mono); font-size: 0.75rem; min-width: 1.4rem; padding-top: 0.1rem; }
+.toc a.done .n::after { content: " ✓"; color: var(--key); }
+.toc .grp { font-family: var(--f-mono); font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 0.9rem 0.5rem 0.2rem; opacity: 0.8; }
+
+article { max-width: 48rem; min-width: 0; }
+article > section { padding-block: 0.5rem 2.5rem; border-bottom: 1px solid var(--line); margin-bottom: 2rem; scroll-margin-top: 1rem; }
+article > section:last-child { border-bottom: 0; }
+.part-label { font-family: var(--f-mono); font-size: 0.74rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); margin: 3rem 0 1rem; padding-top: 1rem; border-top: 2px solid var(--accent); }
+h2 { font-family: var(--f-display); font-size: 1.85rem; line-height: 1.15; letter-spacing: -0.015em; margin: 0.5rem 0 0.4rem; text-wrap: balance; }
+h2 .num { font-family: var(--f-mono); font-size: 0.95rem; color: var(--muted); font-weight: 500; display: block; margin-bottom: 0.3rem; letter-spacing: 0; }
+h3 { font-family: var(--f-display); font-size: 1.28rem; margin: 2rem 0 0.5rem; letter-spacing: -0.01em; text-wrap: balance; }
+h4 { font-size: 1rem; margin: 1.5rem 0 0.4rem; }
+p, li { max-width: 68ch; }
+ul, ol { padding-left: 1.3rem; }
+li { margin-block: 0.25rem; }
+li::marker { color: var(--muted); }
+strong { font-weight: 600; }
+code { font-family: var(--f-mono); font-size: 0.86em; background: var(--code-bg); padding: 0.1em 0.35em; border-radius: 4px; }
+pre { background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.1rem; overflow-x: auto; font-size: 0.84rem; line-height: 1.55; }
+pre code { background: none; padding: 0; font-size: inherit; }
+pre.mermaid { background: var(--surface); text-align: center; }
+.done-mark { display: inline-flex; align-items: center; gap: 0.45rem; font-family: var(--f-mono); font-size: 0.76rem; color: var(--muted); cursor: pointer; margin-bottom: 0.75rem; user-select: none; }
+.done-mark input { accent-color: var(--key); width: 1rem; height: 1rem; }
+
+.tbl { overflow-x: auto; margin: 1rem 0 1.25rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+th, td { text-align: left; padding: 0.55rem 0.8rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 500; background: var(--bg); }
+tr:last-child td { border-bottom: 0; }
+td.num, .tabnum { font-variant-numeric: tabular-nums; font-family: var(--f-mono); font-size: 0.85rem; white-space: nowrap; }
+
+.callout { border-radius: 8px; padding: 0.85rem 1.1rem; margin: 1.25rem 0; border: 1px solid; }
+.callout > :first-child { margin-top: 0; } .callout > :last-child { margin-bottom: 0; }
+.callout .lbl { display: block; font-family: var(--f-mono); font-size: 0.7rem; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 600; margin-bottom: 0.3rem; }
+.callout.key { background: var(--key-soft); border-color: color-mix(in srgb, var(--key) 30%, transparent); }
+.callout.key .lbl { color: var(--key); }
+.callout.tip { background: var(--tip-soft); border-color: color-mix(in srgb, var(--tip) 30%, transparent); }
+.callout.tip .lbl { color: var(--tip); }
+.callout.warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
+.callout.warn .lbl { color: var(--warn); }
+
+.case-head { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.2rem; margin: 1rem 0 1.5rem; display: grid; gap: 0.4rem; }
+.case-head .skills { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.chip { font-family: var(--f-mono); font-size: 0.72rem; padding: 0.15rem 0.5rem; border-radius: 999px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; margin: 1rem 0; }
+.grid2 > div { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0.9rem 1rem; min-width: 0; }
+.grid2 > div h4 { margin-top: 0; }
+.grid2 > div > :last-child { margin-bottom: 0; }
+
+details.q { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; margin: 0.6rem 0; }
+details.q summary { cursor: pointer; padding: 0.7rem 1rem; font-weight: 500; }
+details.q[open] summary { border-bottom: 1px solid var(--line); }
+details.q .a { padding: 0.6rem 1rem 0.9rem; }
+details.q .a > :first-child { margin-top: 0; } details.q .a > :last-child { margin-bottom: 0; }
+.foot { max-width: 76rem; margin: 0 auto; padding-block: 2rem 3rem; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.88rem; }
+
+.hub { display: grid; gap: 1rem; margin-top: 2rem; }
+.lvcard { display: grid; gap: 0.5rem; text-decoration: none; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1.2rem 1.3rem; transition: border-color .15s; min-width: 0; }
+.lvcard:hover { border-color: var(--accent); }
+.lvcard h3 { margin: 0; font-size: 1.45rem; }
+.lvcard p { margin: 0; color: var(--muted); }
+.lvtop { display: flex; align-items: baseline; gap: 0.9rem; flex-wrap: wrap; }
+.lvnum { font-family: var(--f-mono); font-weight: 600; color: var(--accent); font-size: 0.95rem; }
+.lvmeta { font-family: var(--f-mono); font-size: 0.75rem; color: var(--muted); letter-spacing: 0.04em; text-transform: uppercase; }
+.lvcard .skills { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.lvcard .go { font-family: var(--f-mono); font-size: 0.8rem; color: var(--accent); margin-top: 0.3rem; }
+</style>
+<header class="masthead">
+  <div class="crumbs"><span>System Design Course</span><span class="lvl">Start here</span></div>
+  <h1>System Design Course</h1>
+  <p class="lede">Five levels, from how a request crosses the internet to multi-region consensus. Each level teaches the concepts first, then works through classic interview problems step by step: requirements, estimation, API, data model, architecture, deep dives and follow-up questions.</p>
+</header>
+<div class="layout" style="grid-template-columns:minmax(0,1fr)">
+<article style="max-width:60rem">
+<div class="callout key"><span class="lbl">How to use this course</span>
+<ol>
+<li>Go in order. Each level assumes the one before it.</li>
+<li>Read the concepts part of a level before its case studies.</li>
+<li>For each case study, cover the page and try to design it yourself first, then compare.</li>
+<li>Tick "Mark as understood" on each section. Progress is saved in your browser.</li>
+<li>Finish each level's self-check before moving on. Then start a new session for practice questions.</li>
+</ol></div>
+
+<div class="hub">
+<a class="lvcard" href="https://claude.ai/artifact/1rnfT2r5pHsC5NTcwWNBYi">
+  <div class="lvtop"><span class="lvnum">L0</span><span class="lvmeta">18 sections</span></div>
+  <h3>Foundations</h3>
+  <p>Networking, latency numbers, estimation, scaling, load balancing, proxies and CDNs, caching, SQL vs NoSQL, replication, sharding, CAP and consistency, storage types, API design, queues, reliability, observability.</p>
+  <div class="skills"><span class="chip">Concepts only</span></div>
+  <span class="go">Open Level 0 →</span>
+</a>
+<a class="lvcard" href="https://claude.ai/artifact/GNJfAAnLWGUZtY32W9u6dB">
+  <div class="lvtop"><span class="lvnum">L1</span><span class="lvmeta">12 sections · 4 designs</span></div>
+  <h3>Beginner</h3>
+  <p>Hashing and base62, unique IDs (Snowflake), Redis, TTL and expiry, object storage, five rate-limiting algorithms, storage engines (WAL, LSM tree, B-tree).</p>
+  <div class="skills"><span class="chip">URL shortener</span><span class="chip">Pastebin</span><span class="chip">Rate limiter</span><span class="chip">Key-value store (single node)</span></div>
+  <span class="go">Open Level 1 →</span>
+</a>
+<a class="lvcard" href="https://claude.ai/artifact/LNUTLCdNvASavKFNPV6ykf">
+  <div class="lvtop"><span class="lvnum">L2</span><span class="lvmeta">17 sections · 6 designs</span></div>
+  <h3>Intermediate</h3>
+  <p>Fan-out on write vs read, denormalization, WebSockets and long polling, Kafka vs RabbitMQ vs SQS, retries and idempotency, ordering, Bloom filters, tries and top-K, batch pipelines, chunking and sync.</p>
+  <div class="skills"><span class="chip">Twitter news feed</span><span class="chip">Chat (WhatsApp)</span><span class="chip">Notification system</span><span class="chip">Web crawler</span><span class="chip">Typeahead</span><span class="chip">File storage (Dropbox)</span></div>
+  <span class="go">Open Level 2 →</span>
+</a>
+<a class="lvcard" href="https://claude.ai/artifact/5yUaDmv6eEriJPP7iAEqtp">
+  <div class="lvtop"><span class="lvnum">L3</span><span class="lvmeta">14 sections · 6 designs</span></div>
+  <h3>Advanced</h3>
+  <p>Transcoding and adaptive streaming, geohash, quadtree, S2 and H3, inverted indexes and BM25, isolation levels, locking, 2PC, sagas and outbox, consistent hashing, cache internals, Kafka internals.</p>
+  <div class="skills"><span class="chip">YouTube / Netflix</span><span class="chip">Uber</span><span class="chip">Search engine</span><span class="chip">Ticket booking</span><span class="chip">Distributed cache</span><span class="chip">Distributed message queue</span></div>
+  <span class="go">Open Level 3 →</span>
+</a>
+<a class="lvcard" href="https://claude.ai/artifact/TxL1fJa826U5NqLjzpcsCh">
+  <div class="lvtop"><span class="lvnum">L4</span><span class="lvmeta">17 sections · 7 designs</span></div>
+  <h3>Expert</h3>
+  <p>Logical clocks, OT and CRDTs, Dynamo-style quorums, gossip and Merkle trees, Raft and Paxos, leases and fencing tokens, double-entry ledgers, time-series storage, watermarks and exactly-once streaming, multi-region.</p>
+  <div class="skills"><span class="chip">Google Docs</span><span class="chip">Distributed database</span><span class="chip">Payment system</span><span class="chip">Lock service</span><span class="chip">Metrics system</span><span class="chip">Ad click aggregation</span><span class="chip">Global multi-region</span></div>
+  <span class="go">Open Level 4 →</span>
+</a>
+</div>
+
+<h2 style="margin-top:3rem">How a 45-minute answer is structured</h2>
+<div class="tbl"><table>
+<thead><tr><th>Step</th><th>Time</th><th>Covered in</th></tr></thead>
+<tbody>
+<tr><td>Clarify functional and non-functional requirements</td><td class="num">5 min</td><td>Level 0 §01</td></tr>
+<tr><td>Back-of-envelope estimation</td><td class="num">3 to 5 min</td><td>Level 0 §03 to §04</td></tr>
+<tr><td>API and data model</td><td class="num">5 to 10 min</td><td>Level 0 §13, §09; every case study</td></tr>
+<tr><td>High-level design</td><td class="num">10 min</td><td>Every case study</td></tr>
+<tr><td>Deep dives on the hardest parts</td><td class="num">15 min</td><td>Levels 1 to 4</td></tr>
+<tr><td>Bottlenecks, failure modes, monitoring</td><td class="num">3 min</td><td>Level 0 §17 to §18</td></tr>
+</tbody></table></div>
+
+<h2 style="margin-top:3rem">When you finish</h2>
+<p>Start a new session and ask for practice. A good prompt: "Interview me on system design. Pick a Level 2 problem, act as the interviewer, ask clarifying-question follow-ups, push on my deep dives, then grade me against requirements, estimation, API, data model, architecture, trade-offs and communication."</p>
+</article>
+</div>
+<footer class="foot">System Design Course · 5 levels · 23 worked designs and 78 sections in all.</footer>

@@ -1,0 +1,786 @@
+<title>System Design Expert</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>/* Layout: header band, then a sticky contents rail beside a single 46rem reading column. Engineering-notebook feel. */
+:root {
+  --bg: #F4F5F8;
+  --surface: #FFFFFF;
+  --fg: #151A22;
+  --muted: #586273;
+  --line: #DCE0E8;
+  --accent: #2F4BD0;
+  --accent-soft: #E7EBFC;
+  --key: #0E6B59;
+  --key-soft: #E1F3EE;
+  --tip: #8F5500;
+  --tip-soft: #FFF2DC;
+  --warn: #B3261E;
+  --warn-soft: #FCE8E6;
+  --code-bg: #ECEFF4;
+  --f-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0E1116; --surface: #161A21; --fg: #E5E8EE; --muted: #98A1B0; --line: #29303B;
+    --accent: #93A6FF; --accent-soft: #1D2646; --key: #5FD0B5; --key-soft: #112C26;
+    --tip: #F0B458; --tip-soft: #2D2313; --warn: #FF8D84; --warn-soft: #321A18; --code-bg: #1B2029;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0E1116; --surface: #161A21; --fg: #E5E8EE; --muted: #98A1B0; --line: #29303B;
+  --accent: #93A6FF; --accent-soft: #1D2646; --key: #5FD0B5; --key-soft: #112C26;
+  --tip: #F0B458; --tip-soft: #2D2313; --warn: #FF8D84; --warn-soft: #321A18; --code-bg: #1B2029;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  background: var(--bg); color: var(--fg);
+  font-family: var(--f-body); font-size: 16px; line-height: 1.65;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+a { color: var(--accent); text-underline-offset: 2px; }
+a:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+
+.masthead { max-width: 76rem; margin: 0 auto; padding-block: 2.5rem 1.75rem; border-bottom: 1px solid var(--line); }
+.crumbs { font-family: var(--f-mono); font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); display: flex; gap: 0.75rem; flex-wrap: wrap; }
+.crumbs .lvl { color: var(--accent); font-weight: 600; }
+.masthead h1 { font-family: var(--f-display); font-size: clamp(2rem, 5vw, 3.1rem); line-height: 1.08; margin: 0.6rem 0 0.8rem; letter-spacing: -0.02em; text-wrap: balance; }
+.masthead .lede { max-width: 46rem; color: var(--muted); font-size: 1.08rem; margin: 0; }
+.meta-row { display: flex; flex-wrap: wrap; gap: 1.5rem 2.5rem; margin-top: 1.5rem; }
+.meta-row div { min-width: 0; }
+.meta-row dt { font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.meta-row dd { margin: 0.15rem 0 0; font-weight: 500; }
+.progress { margin-top: 1.5rem; display: flex; align-items: center; gap: 0.9rem; font-family: var(--f-mono); font-size: 0.82rem; color: var(--muted); }
+.progress .bar { flex: 0 1 16rem; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.progress .bar i { display: block; height: 100%; width: 0; background: var(--key); transition: width .3s; }
+
+.layout { max-width: 76rem; margin: 0 auto; display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 3rem; padding-block: 2rem 5rem; }
+@media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; } }
+.toc { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 1rem); align-self: start; max-height: calc(100vh - 2rem); overflow-y: auto; font-size: 0.88rem; }
+@media (max-width: 900px) { .toc { position: static; max-height: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0.75rem 1rem; } }
+.toc summary { font-family: var(--f-mono); font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); cursor: pointer; padding-block: 0.25rem; }
+.toc ol { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.1rem; }
+.toc a { display: flex; gap: 0.55rem; text-decoration: none; color: var(--muted); padding: 0.28rem 0.5rem; border-radius: 5px; line-height: 1.35; }
+.toc a:hover { color: var(--fg); background: var(--accent-soft); }
+.toc a.active { color: var(--accent); background: var(--accent-soft); font-weight: 500; }
+.toc a .n { font-family: var(--f-mono); font-size: 0.75rem; min-width: 1.4rem; padding-top: 0.1rem; }
+.toc a.done .n::after { content: " ✓"; color: var(--key); }
+.toc .grp { font-family: var(--f-mono); font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 0.9rem 0.5rem 0.2rem; opacity: 0.8; }
+
+article { max-width: 48rem; min-width: 0; }
+article > section { padding-block: 0.5rem 2.5rem; border-bottom: 1px solid var(--line); margin-bottom: 2rem; scroll-margin-top: 1rem; }
+article > section:last-child { border-bottom: 0; }
+.part-label { font-family: var(--f-mono); font-size: 0.74rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); margin: 3rem 0 1rem; padding-top: 1rem; border-top: 2px solid var(--accent); }
+h2 { font-family: var(--f-display); font-size: 1.85rem; line-height: 1.15; letter-spacing: -0.015em; margin: 0.5rem 0 0.4rem; text-wrap: balance; }
+h2 .num { font-family: var(--f-mono); font-size: 0.95rem; color: var(--muted); font-weight: 500; display: block; margin-bottom: 0.3rem; letter-spacing: 0; }
+h3 { font-family: var(--f-display); font-size: 1.28rem; margin: 2rem 0 0.5rem; letter-spacing: -0.01em; text-wrap: balance; }
+h4 { font-size: 1rem; margin: 1.5rem 0 0.4rem; }
+p, li { max-width: 68ch; }
+ul, ol { padding-left: 1.3rem; }
+li { margin-block: 0.25rem; }
+li::marker { color: var(--muted); }
+strong { font-weight: 600; }
+code { font-family: var(--f-mono); font-size: 0.86em; background: var(--code-bg); padding: 0.1em 0.35em; border-radius: 4px; }
+pre { background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.1rem; overflow-x: auto; font-size: 0.84rem; line-height: 1.55; }
+pre code { background: none; padding: 0; font-size: inherit; }
+pre.mermaid { background: var(--surface); text-align: center; }
+.done-mark { display: inline-flex; align-items: center; gap: 0.45rem; font-family: var(--f-mono); font-size: 0.76rem; color: var(--muted); cursor: pointer; margin-bottom: 0.75rem; user-select: none; }
+.done-mark input { accent-color: var(--key); width: 1rem; height: 1rem; }
+
+.tbl { overflow-x: auto; margin: 1rem 0 1.25rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+th, td { text-align: left; padding: 0.55rem 0.8rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 500; background: var(--bg); }
+tr:last-child td { border-bottom: 0; }
+td.num, .tabnum { font-variant-numeric: tabular-nums; font-family: var(--f-mono); font-size: 0.85rem; white-space: nowrap; }
+
+.callout { border-radius: 8px; padding: 0.85rem 1.1rem; margin: 1.25rem 0; border: 1px solid; }
+.callout > :first-child { margin-top: 0; } .callout > :last-child { margin-bottom: 0; }
+.callout .lbl { display: block; font-family: var(--f-mono); font-size: 0.7rem; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 600; margin-bottom: 0.3rem; }
+.callout.key { background: var(--key-soft); border-color: color-mix(in srgb, var(--key) 30%, transparent); }
+.callout.key .lbl { color: var(--key); }
+.callout.tip { background: var(--tip-soft); border-color: color-mix(in srgb, var(--tip) 30%, transparent); }
+.callout.tip .lbl { color: var(--tip); }
+.callout.warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
+.callout.warn .lbl { color: var(--warn); }
+
+.case-head { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.2rem; margin: 1rem 0 1.5rem; display: grid; gap: 0.4rem; }
+.case-head .skills { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.chip { font-family: var(--f-mono); font-size: 0.72rem; padding: 0.15rem 0.5rem; border-radius: 999px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; margin: 1rem 0; }
+.grid2 > div { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0.9rem 1rem; min-width: 0; }
+.grid2 > div h4 { margin-top: 0; }
+.grid2 > div > :last-child { margin-bottom: 0; }
+
+details.q { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; margin: 0.6rem 0; }
+details.q summary { cursor: pointer; padding: 0.7rem 1rem; font-weight: 500; }
+details.q[open] summary { border-bottom: 1px solid var(--line); }
+details.q .a { padding: 0.6rem 1rem 0.9rem; }
+details.q .a > :first-child { margin-top: 0; } details.q .a > :last-child { margin-bottom: 0; }
+.foot { max-width: 76rem; margin: 0 auto; padding-block: 2rem 3rem; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.88rem; }
+</style>
+<header class="masthead">
+  <div class="crumbs"><span>System Design Course</span><span class="lvl">Level 4 of 4</span><span>Expert</span></div>
+  <h1>System Design Expert</h1>
+  <p class="lede">Collaborative editing with OT and CRDTs, Dynamo-style databases, ledgers and payments, consensus and coordination, time-series storage, stream processing and multi-region architecture, then seven designs that put them together.</p>
+  <dl class="meta-row"><div><dt>Prerequisites</dt><dd>Levels 0 to 3</dd></div><div><dt>Time</dt><dd>20+ hours</dd></div><div><dt>Next</dt><dd>Practice: mock interviews</dd></div><div><dt>Sections</dt><dd>17</dd></div></dl>
+  <div class="progress"><div class="bar"><i id="pbar"></i></div><span id="ptext">0 of 17 sections understood</span></div>
+</header>
+<div class="layout">
+  <nav class="toc" aria-label="Contents"><details open id="toc-details"><summary>Contents</summary><ol><li class="grp">Part A · Concepts</li><li><a href="#time" data-sec="time"><span class="n">01</span><span>Time, clocks and ordering</span></a></li><li><a href="#collab" data-sec="collab"><span class="n">02</span><span>OT and CRDTs</span></a></li><li><a href="#dynamo" data-sec="dynamo"><span class="n">03</span><span>Dynamo-style replication</span></a></li><li><a href="#consensus" data-sec="consensus"><span class="n">04</span><span>Consensus: Raft and Paxos</span></a></li><li><a href="#locks" data-sec="locks"><span class="n">05</span><span>Leases and fencing tokens</span></a></li><li><a href="#ledger" data-sec="ledger"><span class="n">06</span><span>Ledgers and payment correctness</span></a></li><li><a href="#tsdb" data-sec="tsdb"><span class="n">07</span><span>Time-series databases</span></a></li><li><a href="#streams" data-sec="streams"><span class="n">08</span><span>Stream processing</span></a></li><li><a href="#multiregion" data-sec="multiregion"><span class="n">09</span><span>Multi-region architecture</span></a></li><li class="grp">Part B · Case studies</li><li><a href="#gdocs" data-sec="gdocs"><span class="n">10</span><span>Design: Google Docs</span></a></li><li><a href="#dyn-db" data-sec="dyn-db"><span class="n">11</span><span>Design: distributed database</span></a></li><li><a href="#payments" data-sec="payments"><span class="n">12</span><span>Design: payment system / wallet</span></a></li><li><a href="#lock-service" data-sec="lock-service"><span class="n">13</span><span>Design: lock / coordination service</span></a></li><li><a href="#metrics" data-sec="metrics"><span class="n">14</span><span>Design: metrics / monitoring</span></a></li><li><a href="#ad-clicks" data-sec="ad-clicks"><span class="n">15</span><span>Design: ad click aggregation</span></a></li><li><a href="#global" data-sec="global"><span class="n">16</span><span>Design: global multi-region system</span></a></li><li><a href="#check4" data-sec="check4"><span class="n">17</span><span>Self-check</span></a></li></ol></details></nav>
+  <article>
+<div class="callout key"><span class="lbl">What changes at this level</span>
+<p>Expert problems are about <strong>correctness under concurrency and failure</strong>: how replicas agree, how concurrent edits merge, how money is never created or destroyed, how time and order are reasoned about when clocks lie. Expect the interviewer to push on edge cases: "what if this node pauses for 30 seconds?", "what if this message arrives twice, or late?".</p></div>
+
+<div class="part-label">Part A · Concepts</div>
+
+<section id="time" data-toc="Time, clocks and ordering"><h2><span class="num">§01</span>Time, clocks and ordering</h2>
+<label class="done-mark"><input type="checkbox" id="done-time" data-sec="time"> Mark as understood</label>
+<p>Almost every expert topic depends on this. Physical clocks are unreliable in distributed systems: NTP keeps them within milliseconds at best, clocks can jump backwards, and a process can pause (GC, VM migration) for seconds without knowing.</p>
+<h3>Logical clocks</h3>
+<ul>
+<li><strong>Lamport timestamps</strong>: each node keeps a counter; increment on every event; send it with messages; on receive set <code>counter = max(local, received) + 1</code>. If A happened before B then <code>L(A) &lt; L(B)</code>, but not the reverse, so Lamport clocks cannot detect concurrency. Ties broken by node ID give a total order.</li>
+<li><strong>Vector clocks</strong>: each node keeps a vector of counters, one per node. Compare element-wise: if every entry of V1 ≤ V2, V1 happened before V2; if neither dominates, the events are <strong>concurrent</strong> (a conflict). Cost: vector size grows with the number of writers.</li>
+<li><strong>Hybrid logical clocks (HLC)</strong>: physical time plus a logical counter. Close to wall-clock time, monotonic, captures causality. Used by CockroachDB, MongoDB.</li>
+<li><strong>TrueTime</strong> (Spanner): GPS and atomic clocks give a bounded uncertainty interval [earliest, latest]; a transaction waits out the uncertainty (commit wait, a few ms) before committing, giving externally consistent timestamps.</li>
+</ul>
+<pre><code>Vector clock example (nodes A, B, C)
+write 1 at A:           [A:1, B:0, C:0]
+write 2 at B after 1:   [A:1, B:1, C:0]   → descends from write 1
+write 3 at C after 1:   [A:1, B:0, C:1]   → concurrent with write 2 → conflict to resolve</code></pre>
+</section>
+
+<section id="collab" data-toc="OT and CRDTs"><h2><span class="num">§02</span>Collaborative editing: Operational Transformation and CRDTs</h2>
+<label class="done-mark"><input type="checkbox" id="done-collab" data-sec="collab"> Mark as understood</label>
+<p>Several users edit the same document at once. Each applies their own edits locally immediately (so typing feels instant) and sends them to others. Edits arrive in different orders at different replicas, yet everyone must converge to the same document, and each user's intent must be preserved.</p>
+<h3>Operational Transformation (OT)</h3>
+<p>Operations like <code>insert(pos, char)</code> and <code>delete(pos)</code> are <strong>transformed</strong> against concurrent operations so they still apply correctly.</p>
+<pre><code>Doc "abc". Alice: insert(0,"X")  → "Xabc".   Bob concurrently: delete(2) ("c") → "ab"
+Bob receives Alice's op: insert at 0 is before his position → apply as is → "Xab"
+Alice receives Bob's delete(2): Alice inserted before position 2, so shift: delete(3) → "Xab"
+Both converge to "Xab".</code></pre>
+<ul>
+<li>Writing correct transformation functions for every pair of operation types is notoriously hard. Peer-to-peer OT is especially error-prone.</li>
+<li>Practical systems (Google Docs) use a <strong>central server</strong> that defines a single total order of operations. Each client sends ops tagged with the server revision they were based on; the server transforms incoming ops against everything that happened since that revision, assigns the next revision, and broadcasts. Clients transform their pending local ops against incoming ones.</li>
+<li>Requires a server in the loop, but is memory-efficient and well-proven.</li>
+</ul>
+<h3>CRDTs (Conflict-free Replicated Data Types)</h3>
+<p>Data structures designed so that concurrent updates <strong>always merge deterministically</strong> without coordination: merge is commutative, associative and idempotent. Replicas can exchange state or operations in any order, any number of times, and converge.</p>
+<div class="tbl"><table>
+<thead><tr><th>CRDT</th><th>How</th></tr></thead>
+<tbody>
+<tr><td>G-Counter</td><td>Vector of per-node counts; value = sum; merge = element-wise max.</td></tr>
+<tr><td>PN-Counter</td><td>Two G-Counters (increments, decrements).</td></tr>
+<tr><td>LWW-Register</td><td>Value + timestamp; highest timestamp wins.</td></tr>
+<tr><td>OR-Set (observed-remove)</td><td>Each add gets a unique tag; remove deletes observed tags only; concurrent add wins.</td></tr>
+<tr><td>Sequence CRDTs (RGA, Logoot, YATA, Fugue)</td><td>Each character gets a unique, ordered ID (e.g. (lamport, site) and a reference to its left neighbour). Inserts place by ID; deletes leave tombstones. Used for text.</td></tr>
+</tbody></table></div>
+<ul>
+<li>Pros: no central server required, offline editing and peer-to-peer sync, mathematically guaranteed convergence. Libraries: <strong>Yjs</strong>, <strong>Automerge</strong>.</li>
+<li>Cons: metadata overhead per character, tombstones accumulate (need garbage collection), and convergence does not always equal user intent (interleaving anomalies when two users type at the same spot).</li>
+</ul>
+<div class="tbl"><table>
+<thead><tr><th></th><th>OT</th><th>CRDT</th></tr></thead>
+<tbody>
+<tr><td>Coordination</td><td>Central server orders ops</td><td>None required</td></tr>
+<tr><td>Offline / P2P</td><td>Weak</td><td>Strong</td></tr>
+<tr><td>Memory</td><td>Low</td><td>Higher (IDs, tombstones)</td></tr>
+<tr><td>Complexity</td><td>Transform functions</td><td>Data structure design</td></tr>
+<tr><td>Examples</td><td>Google Docs, Etherpad</td><td>Figma (CRDT-inspired, server-authoritative), Notion offline, Apple Notes, Linear</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="dynamo" data-toc="Dynamo-style replication"><h2><span class="num">§03</span>Dynamo-style leaderless replication</h2>
+<label class="done-mark"><input type="checkbox" id="done-dynamo" data-sec="dynamo"> Mark as understood</label>
+<p>Amazon's Dynamo paper (2007) defined the architecture behind Cassandra, Riak, Voldemort and the ideas in DynamoDB. Goal: an always-writable store that stays available during failures and partitions.</p>
+<h3>Building blocks</h3>
+<div class="tbl"><table>
+<thead><tr><th>Problem</th><th>Technique</th></tr></thead>
+<tbody>
+<tr><td>Partitioning</td><td>Consistent hashing with virtual nodes</td></tr>
+<tr><td>High availability for writes</td><td>Sloppy quorum + hinted handoff</td></tr>
+<tr><td>Read/write consistency tuning</td><td>Quorums N, R, W</td></tr>
+<tr><td>Detecting conflicts</td><td>Vector clocks (Dynamo) or timestamps with LWW (Cassandra)</td></tr>
+<tr><td>Repairing temporary divergence</td><td>Read repair</td></tr>
+<tr><td>Repairing permanent divergence</td><td>Anti-entropy with Merkle trees</td></tr>
+<tr><td>Membership and failure detection</td><td>Gossip protocol</td></tr>
+</tbody></table></div>
+<h3>Quorums</h3>
+<p>Each key is stored on N replicas (the preference list). A write succeeds when W replicas ack; a read queries R replicas and returns the newest value.</p>
+<ul>
+<li><strong>R + W &gt; N</strong>: read and write sets overlap, so a read sees at least one up-to-date copy. Common: N=3, R=2, W=2.</li>
+<li>W=1, R=N: fast writes, slow reads. W=N, R=1: fast reads, writes fail if any replica is down.</li>
+<li>Quorums are <em>not</em> linearizable on their own (concurrent writes, sloppy quorums, partial failures can still show stale data). Cassandra lets you pick per request: <code>ONE</code>, <code>QUORUM</code>, <code>LOCAL_QUORUM</code>, <code>ALL</code>.</li>
+</ul>
+<h3>Sloppy quorum and hinted handoff</h3>
+<p>If some of the N home replicas are unreachable, the write goes to the next healthy nodes on the ring instead, with a <strong>hint</strong> naming the intended owner. When the owner recovers, the hint holder hands the data over. Writes stay available during failures at the cost of weaker consistency guarantees.</p>
+<h3>Conflict handling</h3>
+<ul>
+<li><strong>Vector clocks</strong>: the store keeps concurrent versions (siblings) and returns them all on read; the client merges (Amazon's shopping cart unions items) and writes back with the merged clock.</li>
+<li><strong>Last-write-wins</strong> by timestamp (Cassandra): simple, but silently drops concurrent writes and depends on clocks.</li>
+<li><strong>CRDTs</strong> (Riak data types) for automatic merges.</li>
+</ul>
+<h3>Repair</h3>
+<ul>
+<li><strong>Read repair</strong>: when a quorum read sees a stale replica, write the newest value back to it.</li>
+<li><strong>Anti-entropy</strong>: replicas compare <strong>Merkle trees</strong> (hash trees over key ranges). Compare root hashes; if different, recurse only into differing children. Finds divergent keys while transferring very little data.</li>
+</ul>
+<h3>Gossip</h3>
+<p>Every second each node exchanges membership/heartbeat state with a few random peers. Information spreads to all nodes in O(log N) rounds. Failure detection uses heartbeat staleness, often with the <strong>phi accrual</strong> detector (a suspicion level based on the heartbeat arrival distribution rather than a fixed timeout).</p>
+<h3>CAP / PACELC position</h3>
+<p>PA/EL: during partitions it stays available; normally it trades consistency for latency, with tunable quorums letting each request choose.</p>
+</section>
+
+<section id="consensus" data-toc="Consensus: Raft and Paxos"><h2><span class="num">§04</span>Consensus: Raft and Paxos</h2>
+<label class="done-mark"><input type="checkbox" id="done-consensus" data-sec="consensus"> Mark as understood</label>
+<p>Consensus lets a group of nodes agree on a sequence of values (a replicated log) despite crashes, as long as a <strong>majority</strong> is alive. With 2f+1 nodes you tolerate f failures (3 nodes tolerate 1, 5 tolerate 2). Uses: leader election, distributed locks, configuration, metadata of databases, strongly consistent replication.</p>
+<h3>Raft</h3>
+<p>Designed to be understandable. Each node is a <strong>follower</strong>, <strong>candidate</strong> or <strong>leader</strong>. Time is divided into <strong>terms</strong> (monotonic numbers); each term has at most one leader.</p>
+<pre class="mermaid">stateDiagram-v2
+  [*] --> Follower
+  Follower --> Candidate: election timeout (no heartbeat)
+  Candidate --> Leader: votes from majority
+  Candidate --> Follower: sees higher term / another leader
+  Candidate --> Candidate: split vote, new term
+  Leader --> Follower: sees higher term</pre>
+<h4>Leader election</h4>
+<ul>
+<li>Followers expect periodic heartbeats. If none arrive within a randomised timeout (e.g. 150 to 300 ms), a follower increments the term, becomes candidate, votes for itself, and requests votes.</li>
+<li>A node grants at most one vote per term, and only to a candidate whose log is <strong>at least as up to date</strong> as its own (this guarantees the new leader has every committed entry).</li>
+<li>Randomised timeouts make split votes rare.</li>
+</ul>
+<h4>Log replication</h4>
+<ol>
+<li>Clients send commands to the leader; it appends to its log.</li>
+<li>Leader sends <code>AppendEntries</code> to followers with the previous entry's index and term (consistency check).</li>
+<li>Once a majority have stored the entry, it is <strong>committed</strong>; the leader applies it to its state machine and replies to the client; followers apply it when they learn the commit index.</li>
+<li>Followers with divergent logs are corrected: the leader walks back to the last matching entry and overwrites the rest.</li>
+</ol>
+<h4>Linearizable reads</h4>
+<p>A leader may have been deposed without knowing. For linearizable reads it either commits a no-op/read-index round with a majority, or relies on a <strong>leader lease</strong> (bounded-clock assumption).</p>
+<h3>Paxos</h3>
+<p>The original consensus algorithm (Lamport). Single-decree Paxos agrees on one value in two phases: <strong>Prepare/Promise</strong> (a proposer picks proposal number n; acceptors promise to ignore lower numbers and report any value already accepted) and <strong>Accept/Accepted</strong> (the proposer asks acceptors to accept the value, which must be the highest-numbered previously accepted value if any). A value is chosen when a majority accepts it. <strong>Multi-Paxos</strong> elects a stable leader to skip phase 1 for successive log slots, making it similar to Raft in practice. Used in Chubby, Spanner; ZooKeeper uses the related ZAB protocol.</p>
+<h3>Coordination services</h3>
+<ul>
+<li><strong>ZooKeeper</strong>: hierarchical znodes; <strong>ephemeral</strong> nodes vanish when the client session dies; <strong>sequential</strong> nodes get increasing suffixes; <strong>watches</strong> notify on change. Recipes: leader election, locks, group membership, config.</li>
+<li><strong>etcd</strong>: Raft-replicated KV store with leases, watches, and transactions (compare-and-swap). Kubernetes stores all cluster state in it.</li>
+<li>Keep them small and for metadata only; they are not for high-volume data.</li>
+</ul>
+</section>
+
+<section id="locks" data-toc="Leases and fencing tokens"><h2><span class="num">§05</span>Distributed locks, leases and fencing tokens</h2>
+<label class="done-mark"><input type="checkbox" id="done-locks" data-sec="locks"> Mark as understood</label>
+<h3>Why distributed locks are hard</h3>
+<p>A client acquires a lock, then pauses (GC, network stall) for longer than the lock's expiry. The lock expires, another client acquires it, and now <strong>two clients believe they hold the lock</strong>. The first wakes up and writes, corrupting data. No timeout setting fixes this alone, because a pause can happen at any moment, including right after checking the lock.</p>
+<h3>Leases</h3>
+<p>A lease is a lock with an expiry. The holder must renew it before expiry; if it dies, the lease lapses and others can acquire it. Leases avoid locks held forever by dead clients, but by themselves do not prevent the pause problem.</p>
+<h3>Fencing tokens</h3>
+<p>Every time the lock service grants the lock, it returns a <strong>monotonically increasing token</strong> (e.g. the ZooKeeper zxid or an etcd revision). The client sends the token with every write to the protected resource, and the <strong>resource rejects any write with a token lower than the highest it has seen</strong>.</p>
+<pre class="mermaid">sequenceDiagram
+  participant A as Client A
+  participant L as Lock service
+  participant S as Storage
+  participant B as Client B
+  A->>L: acquire
+  L-->>A: granted, token 33
+  Note over A: long GC pause, lease expires
+  B->>L: acquire
+  L-->>B: granted, token 34
+  B->>S: write (token 34)
+  S-->>B: ok
+  A->>S: write (token 33)
+  S-->>A: rejected: 33 is lower than 34</pre>
+<h3>Redis locks (Redlock) debate</h3>
+<p><code>SET key value NX PX 30000</code> is a fine <strong>efficiency</strong> lock (preventing duplicate work where an occasional overlap is harmless). For <strong>correctness</strong> locks, use a consensus-backed service (etcd, ZooKeeper) plus fencing tokens, because Redis replication is async and Redlock relies on timing assumptions.</p>
+<h3>Leader election via a lock service</h3>
+<p>Candidates try to create the same ephemeral key (or the lowest sequential znode). The winner is leader while its session/lease lives; others watch the key and retry when it disappears. The leader's term/token fences its actions.</p>
+</section>
+
+<section id="ledger" data-toc="Ledgers and payment correctness"><h2><span class="num">§06</span>Ledgers, double-entry bookkeeping and payment correctness</h2>
+<label class="done-mark"><input type="checkbox" id="done-ledger" data-sec="ledger"> Mark as understood</label>
+<h3>Double-entry ledger</h3>
+<p>Every money movement is a <strong>transaction</strong> with two or more <strong>entries</strong> (postings) whose amounts sum to zero: debits on some accounts, credits on others. Money is never created or destroyed, only moved, which makes errors detectable: if the ledger does not balance, something is wrong.</p>
+<pre><code>Alice pays Bob ₹500 through the wallet:
+txn 9001
+  account: alice_wallet    amount: −500
+  account: bob_wallet      amount: +500
+  SUM = 0 ✔
+
+Card top-up of ₹1,000 with ₹20 fee:
+  account: psp_receivable      +1000
+  account: alice_wallet         −980   (liability to Alice grows; sign conventions vary)
+  account: fee_revenue           −20</code></pre>
+<ul>
+<li><strong>Append-only and immutable</strong>: never update or delete entries. Corrections are new reversing transactions. Gives a complete audit trail.</li>
+<li><strong>Balances are derived</strong>: balance = sum of entries. For speed, keep a materialised balance per account updated in the same DB transaction as the entries, with a constraint that it cannot go negative (for accounts where that applies).</li>
+<li>Amounts as integers in minor units (paise, cents), never floats; always store currency.</li>
+<li>ACID database (Postgres, or Spanner/CockroachDB for scale). Shard by account; a transfer across shards needs a distributed transaction, or route both legs through a clearing account with a saga.</li>
+</ul>
+<h3>Exactly-once effects for payments</h3>
+<ul>
+<li><strong>Idempotency keys</strong> on every API that moves money; stored with a unique constraint along with the response. A retry returns the original outcome.</li>
+<li><strong>Payment state machine</strong>: <code>CREATED → AUTHORIZED → CAPTURED → SETTLED</code>, with <code>FAILED</code>, <code>REFUNDED</code>, <code>DISPUTED</code>. Transitions are conditional updates (<code>WHERE status='AUTHORIZED'</code>), so duplicates cannot advance a payment twice.</li>
+<li>Pass the idempotency key to the payment service provider (PSP) too; Stripe, Adyen and others dedupe on it.</li>
+<li><strong>Unknown outcomes</strong> (timeout calling the PSP): do not assume failure. Mark <code>PENDING_UNKNOWN</code>, then query the PSP status or wait for the webhook, retrying with the same key.</li>
+</ul>
+<h3>Reconciliation</h3>
+<p>Internal records and external reality (PSP reports, bank statements) will drift: missed webhooks, partial outages, manual operations. A daily (and often near-real-time) <strong>reconciliation</strong> job matches every internal transaction to the external settlement file by reference and amount, and flags mismatches (missing on either side, amount differs) for automatic correction or manual review. Reconciliation is what makes the system trustworthy, not the absence of bugs.</p>
+<h3>Fraud detection basics</h3>
+<ul>
+<li>Synchronous <strong>risk scoring</strong> before authorising: rules (velocity limits, amount thresholds, blocklists, geo mismatch) plus an ML model using features like device fingerprint, account age, historical behaviour.</li>
+<li>Decisions: approve, decline, or step-up (3-D Secure / OTP).</li>
+<li>Asynchronous analysis for patterns (fraud rings via graph analysis) and chargeback feedback loops.</li>
+</ul>
+</section>
+
+<section id="tsdb" data-toc="Time-series databases"><h2><span class="num">§07</span>Time-series databases</h2>
+<label class="done-mark"><input type="checkbox" id="done-tsdb" data-sec="tsdb"> Mark as understood</label>
+<h3>Data model</h3>
+<pre><code>metric name + tags (labels)              timestamp            value
+http_requests_total{service="api",       1764150000           18234
+                    region="ap-south-1",
+                    status="500"}</code></pre>
+<p>Each unique combination of name + tag values is a <strong>series</strong>. Writes are append-only, mostly in time order, at very high volume; reads are range scans over recent data aggregated across many series.</p>
+<h3>Storage techniques</h3>
+<ul>
+<li><strong>Columnar, per-series chunks</strong>: store each series' points together in blocks covering e.g. 2 hours.</li>
+<li><strong>Gorilla compression</strong> (Facebook): timestamps stored as <strong>delta-of-delta</strong> (regular intervals compress to ~1 bit); values XORed with the previous value (unchanged or slowly changing floats compress to a few bits). Average ~1.4 bytes per point instead of 16.</li>
+<li><strong>Time partitioning</strong>: one block/table per time window. Retention = delete whole old blocks. The head block (most recent) lives in memory with a WAL.</li>
+<li><strong>Inverted index</strong> from tag values to series IDs for queries like <code>status="500" AND service="api"</code>.</li>
+<li><strong>Downsampling / rollups</strong>: keep raw 10 s data for 15 days, 1-minute aggregates (min, max, sum, count) for 3 months, 1-hour aggregates for years. Store sum and count, not averages, so rollups can be re-aggregated correctly.</li>
+</ul>
+<h3>Cardinality</h3>
+<p>The number of distinct series is the main scaling risk. A tag like <code>user_id</code> or <code>request_id</code> creates millions of series, exploding memory and index size. Enforce limits per metric and keep high-cardinality data in logs or traces instead.</p>
+<h3>Push vs pull collection</h3>
+<ul>
+<li><strong>Pull</strong> (Prometheus): the server scrapes <code>/metrics</code> endpoints on a schedule. Knows when a target is down; needs service discovery.</li>
+<li><strong>Push</strong> (Datadog agent, StatsD, OpenTelemetry): agents send to collectors. Works for short-lived jobs and behind firewalls.</li>
+</ul>
+</section>
+
+<section id="streams" data-toc="Stream processing"><h2><span class="num">§08</span>Stream processing: windows, watermarks, exactly-once</h2>
+<label class="done-mark"><input type="checkbox" id="done-streams" data-sec="streams"> Mark as understood</label>
+<p>Stream processors (Flink, Kafka Streams, Spark Structured Streaming, Beam/Dataflow) compute continuously over unbounded event streams: counts per minute, joins between streams, anomaly detection.</p>
+<h3>Event time vs processing time</h3>
+<p><strong>Event time</strong> is when the event happened (set by the device). <strong>Processing time</strong> is when the system sees it. Mobile devices go offline and send events minutes or hours late, so correct results require aggregating by event time.</p>
+<h3>Windows</h3>
+<div class="tbl"><table>
+<thead><tr><th>Window</th><th>Shape</th><th>Example</th></tr></thead>
+<tbody>
+<tr><td>Tumbling</td><td>Fixed size, non-overlapping</td><td>Clicks per ad per minute</td></tr>
+<tr><td>Hopping / sliding</td><td>Fixed size, overlapping (size 5 min, slide 1 min)</td><td>Moving 5-minute average updated every minute</td></tr>
+<tr><td>Session</td><td>Gaps of inactivity close the window</td><td>User session analytics</td></tr>
+<tr><td>Global</td><td>One window, custom triggers</td><td>Running totals</td></tr>
+</tbody></table></div>
+<h3>Watermarks and late data</h3>
+<ul>
+<li>A <strong>watermark</strong> is the processor's assertion that "no more events with event time earlier than T are expected". Typically <code>max event time seen − allowed lateness</code>. When the watermark passes a window's end, the window fires and emits its result.</li>
+<li>Events arriving after the watermark are <strong>late</strong>. Options: drop them, send them to a side output, or allow <strong>allowed lateness</strong> during which the window updates and re-emits a corrected result (downstream must handle upserts).</li>
+<li>Trade-off: a generous watermark delay gives more complete results but higher latency.</li>
+</ul>
+<h3>State and exactly-once</h3>
+<ul>
+<li>Operators keep state (counts, join buffers) in local stores (RocksDB in Flink), partitioned by key.</li>
+<li><strong>Checkpointing</strong> (Flink's Chandy-Lamport-style barriers): periodically snapshot all operator state and the input offsets consistently to durable storage. On failure, restore state and rewind sources to the checkpointed offsets. Internal state is then exactly-once.</li>
+<li><strong>End-to-end exactly-once</strong> also needs the sink to cooperate: transactional sinks committed on checkpoint (two-phase commit sink, Kafka transactions) or idempotent upserts keyed by (window, key).</li>
+</ul>
+<h3>Lambda vs Kappa architecture</h3>
+<div class="grid2">
+<div><h4>Lambda</h4><p>A <strong>batch layer</strong> recomputes accurate results from all raw data (e.g. nightly Spark), a <strong>speed layer</strong> gives approximate real-time results, and a serving layer merges them. Robust and correctable, but two codebases computing the same thing.</p></div>
+<div><h4>Kappa</h4><p>Only a stream layer. To recompute (bug fix, new logic), replay the retained log (Kafka with long retention or tiered storage) through a new version of the job and switch over. One codebase; relies on replayable logs and a capable stream engine. The modern default.</p></div>
+</div>
+</section>
+
+<section id="multiregion" data-toc="Multi-region architecture"><h2><span class="num">§09</span>Multi-region architecture</h2>
+<label class="done-mark"><input type="checkbox" id="done-multiregion" data-sec="multiregion"> Mark as understood</label>
+<h3>Why multiple regions</h3>
+<ul>
+<li><strong>Latency</strong>: users far from your region pay 100 to 300 ms per round trip.</li>
+<li><strong>Disaster recovery</strong>: survive the loss of a whole region.</li>
+<li><strong>Data residency</strong>: laws (GDPR, India's DPDP Act, data localisation rules for payments) may require data about certain users to stay in certain countries.</li>
+</ul>
+<h3>Topologies</h3>
+<div class="tbl"><table>
+<thead><tr><th>Model</th><th>How</th><th>Pros</th><th>Cons</th></tr></thead>
+<tbody>
+<tr><td>Active-passive (warm standby)</td><td>One region serves; another receives async replication and takes over on failure</td><td>Simple, no write conflicts</td><td>Failover takes minutes; RPO &gt; 0 (lose unreplicated writes); idle capacity</td></tr>
+<tr><td>Active-active, partitioned (home region)</td><td>Each user/tenant has a home region that owns their writes; reads can be served anywhere</td><td>No conflicts, local latency for most users, natural for residency</td><td>Cross-region interactions (user A in EU messages user B in US) need routing; moving users is work</td></tr>
+<tr><td>Active-active, multi-master</td><td>Any region accepts any write; replicate both ways</td><td>Lowest write latency everywhere, highest availability</td><td>Write conflicts must be resolved (LWW, CRDTs, app merge)</td></tr>
+<tr><td>Globally consistent DB</td><td>Consensus across regions (Spanner, CockroachDB)</td><td>Strong consistency everywhere</td><td>Every write pays cross-region consensus latency (tens to 100+ ms)</td></tr>
+</tbody></table></div>
+<h3>Traffic routing and failover</h3>
+<ul>
+<li><strong>GeoDNS / latency-based DNS</strong> or <strong>anycast</strong> to send users to the nearest healthy region; global load balancers with health checks.</li>
+<li>Failover must be <strong>tested</strong> regularly (game days). Beware of capacity: the surviving regions must absorb the failed region's traffic (provision N+1).</li>
+<li>Avoid split brain: promotion of a passive region should be decided by a consensus-backed control plane or a human, with fencing of the old primary.</li>
+<li>Stateless tiers are easy to run everywhere; the data layer decides everything.</li>
+</ul>
+<h3>Conflict resolution in active-active</h3>
+<ul>
+<li><strong>Avoid</strong> conflicts by routing all writes of an entity to its home region.</li>
+<li><strong>LWW</strong> with HLC timestamps for low-value fields.</li>
+<li><strong>CRDTs</strong> for counters, sets, collaborative data.</li>
+<li><strong>Application merge</strong> (keep both, ask the user) for important data.</li>
+<li>Money, inventory and uniqueness constraints (usernames) should not be multi-master; route them to a single owner or a globally consistent store.</li>
+</ul>
+</section>
+
+<div class="part-label">Part B · Case studies</div>
+
+<section id="gdocs" data-toc="Design: Google Docs"><h2><span class="num">§10</span>Design Google Docs (collaborative editing)</h2>
+<label class="done-mark"><input type="checkbox" id="done-gdocs" data-sec="gdocs"> Mark as understood</label>
+<div class="case-head"><div class="skills"><span class="chip">OT / CRDTs</span><span class="chip">real-time sync</span><span class="chip">WebSockets</span><span class="chip">versioning</span><span class="chip">conflict resolution</span></div></div>
+<h3>1. Requirements</h3>
+<div class="grid2">
+<div><h4>Functional</h4><ul><li>Many users edit a document simultaneously and see each other's changes within ~100s of ms.</li><li>Cursors and selections of collaborators (presence).</li><li>Version history; restore; comments.</li><li>Offline edits merge on reconnect.</li><li>Sharing and permissions.</li></ul></div>
+<div><h4>Non-functional</h4><ul><li>All replicas converge; no lost keystrokes.</li><li>Local typing has zero latency (optimistic local apply).</li><li>Documents up to tens of MB; up to ~100 concurrent editors per doc.</li><li>Durable: acknowledged edits survive server failure.</li></ul></div>
+</div>
+<h3>2. High-level design</h3>
+<pre class="mermaid">flowchart LR
+  C1[Editor client] -- WebSocket --> GW[Gateway]
+  C2[Editor client] -- WebSocket --> GW
+  GW --> RT[Document session server: owns doc X]
+  RT --> OPLOG[(Operation log per doc)]
+  RT --> SNAP[(Snapshots in object storage)]
+  RT --> PRES[Presence: cursors, in memory]
+  RT --> META[(Doc metadata + ACLs)]
+  OPLOG --> HIST[Version history / search indexing]</pre>
+<h3>3. Deep dives</h3>
+<h4>One owner per document</h4>
+<p>All editors of a document connect (via gateways) to the <strong>same session server</strong>, chosen by consistent hashing on doc_id with a lease in a coordination service. That server holds the document in memory and serialises operations, giving a single total order (the OT server model). If it dies, another server acquires the lease, loads the latest snapshot plus the op log tail, and clients reconnect.</p>
+<h4>Edit flow (OT)</h4>
+<ol>
+<li>Client applies an edit locally, sends <code>{op, base_revision}</code>, and keeps it as pending (only one in-flight op batch at a time per client).</li>
+<li>Server transforms the op against all ops committed after <code>base_revision</code>, assigns revision r+1, appends to the durable op log, then broadcasts.</li>
+<li>Author receives an ack and clears pending; other clients transform the incoming op against their own pending ops and apply.</li>
+</ol>
+<p>With a CRDT (Yjs), the server instead relays and persists updates; merge order does not matter, which also enables offline and peer-to-peer.</p>
+<h4>Persistence and history</h4>
+<ul>
+<li>Op log is append-only (durable before ack). Every N ops or minutes, write a snapshot; loading = snapshot + subsequent ops.</li>
+<li>Version history groups ops into named revisions by time/author; restoring creates new ops that revert to an old state (history is never rewritten).</li>
+</ul>
+<h4>Presence and cursors</h4>
+<p>Cursor positions are ephemeral and high frequency: kept in memory on the session server, throttled (e.g. 10/s), and transformed along with ops so cursors stay in the right place. Never persisted.</p>
+<h4>Offline</h4>
+<p>Client queues ops locally with its last known revision; on reconnect it sends them and the server transforms them over a potentially long history. Very long offline sessions are where CRDTs shine.</p>
+</section>
+
+<section id="dyn-db" data-toc="Design: distributed database"><h2><span class="num">§11</span>Design a distributed key-value database (Dynamo / Cassandra)</h2>
+<label class="done-mark"><input type="checkbox" id="done-dyn-db" data-sec="dyn-db"> Mark as understood</label>
+<div class="case-head"><div class="skills"><span class="chip">CAP / PACELC</span><span class="chip">quorums</span><span class="chip">gossip</span><span class="chip">vector clocks</span><span class="chip">anti-entropy</span><span class="chip">LSM trees</span></div></div>
+<h3>1. Requirements</h3>
+<ul>
+<li><code>get(key)</code>, <code>put(key, value, context)</code>; petabytes of data, millions of ops/s.</li>
+<li>Always writable (shopping cart), even during node or network failures.</li>
+<li>Tunable consistency per request; eventual consistency by default.</li>
+<li>Incremental scalability: add nodes without downtime; symmetric nodes (no special master).</li>
+<li>Multi-datacenter replication.</li>
+</ul>
+<h3>2. Architecture</h3>
+<pre class="mermaid">flowchart LR
+  CL[Client] --> CO[Any node acts as coordinator]
+  CO --> R1[Replica 1]
+  CO --> R2[Replica 2]
+  CO --> R3[Replica 3]
+  R1 <-. gossip .-> R2 <-. gossip .-> R3
+  R1 <-. Merkle anti-entropy .-> R3</pre>
+<h3>3. Walkthrough</h3>
+<h4>Partitioning and replication</h4>
+<p>Consistent hashing ring with vnodes. Each key is stored on N=3 distinct nodes (the preference list), placed in different racks/AZs; with multiple datacenters, N per DC (e.g. 3 + 3).</p>
+<h4>Write path</h4>
+<ol>
+<li>Client (or a token-aware driver) sends the write to a coordinator node owning the key.</li>
+<li>Coordinator sends to all N replicas; succeeds after W acks (e.g. <code>LOCAL_QUORUM</code> = 2 of 3 in the local DC).</li>
+<li>Each replica: append to commit log → memtable → ack. Flushes to SSTables, compacts (LSM, Level 1).</li>
+<li>If a replica is down: hinted handoff to another node.</li>
+</ol>
+<h4>Read path</h4>
+<ol>
+<li>Coordinator queries R replicas (often full data from one, digests from others).</li>
+<li>If digests differ: fetch full values, resolve (LWW timestamp or return vector-clock siblings), return, and read-repair stale replicas.</li>
+</ol>
+<h4>Membership and failure</h4>
+<p>Gossip for membership and liveness (phi accrual detector). Temporary failures handled by hinted handoff; permanent ones by an operator removing the node and streaming its ranges to others. Periodic Merkle-tree anti-entropy repair catches anything missed.</p>
+<h4>Deletes</h4>
+<p>Tombstones with a grace period (Cassandra <code>gc_grace_seconds</code>, default 10 days). Removing tombstones before all replicas have seen them would let deleted data resurrect, so repairs must run within the grace period.</p>
+<h4>Trade-offs to state</h4>
+<ul>
+<li>LWW is simple but loses concurrent updates and depends on clocks; vector clocks preserve conflicts but push merging to clients.</li>
+<li>Lightweight transactions (Cassandra's Paxos-based <code>IF NOT EXISTS</code>) give compare-and-set when needed, at ~4 round trips.</li>
+<li>Data model must be query-first; no joins, limited secondary indexes.</li>
+</ul>
+</section>
+
+<section id="payments" data-toc="Design: payment system / wallet"><h2><span class="num">§12</span>Design a payment system / digital wallet</h2>
+<label class="done-mark"><input type="checkbox" id="done-payments" data-sec="payments"> Mark as understood</label>
+<div class="case-head"><div class="skills"><span class="chip">ACID</span><span class="chip">double-entry ledger</span><span class="chip">idempotency keys</span><span class="chip">reconciliation</span><span class="chip">exactly-once</span><span class="chip">fraud basics</span></div></div>
+<h3>1. Requirements</h3>
+<div class="grid2">
+<div><h4>Functional</h4><ul><li>Pay-ins: users pay merchants by card/UPI/bank through PSPs.</li><li>Wallet: top up, pay, peer-to-peer transfer, withdraw to bank.</li><li>Refunds, chargebacks.</li><li>Merchant payouts and statements.</li></ul></div>
+<div><h4>Non-functional</h4><ul><li>Correctness above all: no double charges, no lost money, balances never wrong.</li><li>Auditability: full immutable history.</li><li>High availability, but prefer rejecting a payment to processing it incorrectly (CP).</li><li>Scale: ~10k transactions/s peak; latency of seconds acceptable for pay-ins.</li><li>Compliance (PCI DSS: never store raw card numbers; use tokenisation).</li></ul></div>
+</div>
+<h3>2. High-level design</h3>
+<pre class="mermaid">flowchart LR
+  C[Client / merchant] --> API[Payment API: auth, idempotency]
+  API --> PS[Payment service: state machine]
+  PS --> RISK[Risk / fraud scoring]
+  PS --> PDB[(Payments DB)]
+  PS --> EXEC[PSP executor]
+  EXEC --> PSP[PSP: Stripe / Adyen / bank]
+  PSP -- webhooks --> WH[Webhook handler]
+  WH --> PS
+  PS --> OB[[Outbox → event stream]]
+  OB --> LED[Ledger service]
+  LED --> LDB[(Ledger DB: double-entry, ACID)]
+  OB --> WAL[Wallet service] --> LDB
+  REC[Reconciliation jobs] --> LDB
+  REC --> SETTLE[(PSP / bank settlement files)]</pre>
+<h3>3. Deep dives</h3>
+<h4>Pay-in flow</h4>
+<ol>
+<li>Client calls <code>POST /payments</code> with <code>Idempotency-Key</code>. API stores the key with status <code>IN_PROGRESS</code> (unique constraint). A duplicate request returns the stored result or "in progress".</li>
+<li>Payment record created <code>CREATED</code>; risk scoring; card details were already tokenised client-side by the PSP, so only a token reaches us.</li>
+<li>Executor calls the PSP with our payment ID as the PSP's idempotency key → <code>AUTHORIZED</code>/<code>CAPTURED</code>, or <code>FAILED</code>. On timeout: <code>UNKNOWN</code>, resolved by status query or webhook.</li>
+<li>On success, the same DB transaction writes an outbox event; the ledger service posts balanced entries (customer receivable, merchant payable, fees).</li>
+</ol>
+<h4>Wallet transfer</h4>
+<p>One ACID transaction: insert ledger transaction + two entries, update both materialised balances with <code>WHERE balance &gt;= amount</code> on the sender, insert the idempotency record. If the two wallets are on different shards, either use a distributed SQL DB, or do a saga via an internal clearing account (debit A → clearing, then clearing → B, with compensation).</p>
+<h4>Exactly-once in practice</h4>
+<p>Every hop is at-least-once with idempotent receivers: API (idempotency key), PSP calls (PSP idempotency key), webhook handling (dedupe on PSP event ID), ledger postings (unique constraint on <code>source_event_id</code>). The state machine's conditional transitions make replays harmless.</p>
+<h4>Reconciliation</h4>
+<p>Daily settlement files from each PSP/bank are matched against internal payments and ledger entries. Mismatches create exception records: auto-fix known patterns (late webhook), escalate others to finance ops. Also check internal invariants: sum of all entries is zero, each account's materialised balance equals the sum of its entries.</p>
+<h4>Payouts and holds</h4>
+<p>Merchant payable balances are paid out on a schedule by batch transfers, each recorded in the ledger; reserves held back for expected refunds/chargebacks.</p>
+</section>
+
+<section id="lock-service" data-toc="Design: lock / coordination service"><h2><span class="num">§13</span>Design a distributed lock / coordination service (ZooKeeper / etcd)</h2>
+<label class="done-mark"><input type="checkbox" id="done-lock-service" data-sec="lock-service"> Mark as understood</label>
+<div class="case-head"><div class="skills"><span class="chip">Raft / Paxos</span><span class="chip">leader election</span><span class="chip">leases</span><span class="chip">fencing tokens</span><span class="chip">watches</span></div></div>
+<h3>1. Requirements</h3>
+<ul>
+<li>Small, strongly consistent (linearizable) key-value store for coordination data.</li>
+<li>Primitives: compare-and-swap, leases/ephemeral keys bound to client sessions, watches on keys/prefixes, monotonically increasing revisions.</li>
+<li>Recipes on top: locks, leader election, service discovery, configuration.</li>
+<li>Tolerate the failure of a minority of servers; thousands of clients.</li>
+</ul>
+<h3>2. Architecture</h3>
+<pre class="mermaid">flowchart LR
+  CL1[Client] --> F1[Server: follower]
+  CL2[Client] --> L[Server: leader]
+  CL3[Client] --> F2[Server: follower]
+  F1 -- forward writes --> L
+  F2 -- forward writes --> L
+  L -- AppendEntries --> F1 & F2
+  L --> SM[(Replicated state machine: KV + revisions + leases)]</pre>
+<h3>3. Deep dives</h3>
+<h4>Replication</h4>
+<p>5 servers running Raft (tolerates 2 failures). All writes go through the leader and commit when a majority persists them. Every write increments a global <strong>revision</strong>, which doubles as a fencing token. State machine = MVCC key-value store (etcd keeps old revisions until compaction, enabling watches from a past revision).</p>
+<h4>Sessions and leases</h4>
+<p>Clients create a lease with a TTL (e.g. 10 s) and keep it alive with heartbeats. Keys attached to the lease are deleted when it expires. Lease expiry is decided by the leader and replicated through the log, so all servers agree.</p>
+<h4>Lock recipe (fair, no herd)</h4>
+<ol>
+<li>Client creates key <code>/locks/res/&lt;lease-id&gt;</code> attached to its lease; the key's creation revision orders waiters.</li>
+<li>If its key has the lowest revision under the prefix, it holds the lock; the revision is its <strong>fencing token</strong>.</li>
+<li>Otherwise it <strong>watches only the key immediately before it</strong> (not the whole prefix, avoiding a thundering herd when the lock frees).</li>
+<li>Release = delete the key; crash = lease expires and key is deleted automatically.</li>
+</ol>
+<h4>Reads</h4>
+<p>Linearizable reads go through the leader with a read-index check (confirm leadership with a majority heartbeat); serializable (possibly stale) reads can be served by any follower for scale.</p>
+<h4>Watches</h4>
+<p>Clients watch a key or prefix from a revision; the server streams every change after it. Because revisions are totally ordered, clients never miss or reorder events, even across reconnects.</p>
+<h4>Limits</h4>
+<p>Every write goes through one leader and fsyncs on a majority: thousands to tens of thousands of writes/s. Keep data small (etcd defaults to a few GB). Put bulk data elsewhere.</p>
+</section>
+
+<section id="metrics" data-toc="Design: metrics / monitoring"><h2><span class="num">§14</span>Design a metrics and monitoring system (Datadog / Prometheus)</h2>
+<label class="done-mark"><input type="checkbox" id="done-metrics" data-sec="metrics"> Mark as understood</label>
+<div class="case-head"><div class="skills"><span class="chip">time-series DB</span><span class="chip">downsampling</span><span class="chip">high write throughput</span><span class="chip">alerting</span><span class="chip">aggregation</span></div></div>
+<h3>1. Requirements</h3>
+<ul>
+<li>Collect metrics from ~1M hosts/containers, each emitting ~1,000 series every 10 s.</li>
+<li>Dashboards with queries over arbitrary tag filters and time ranges; recent data in &lt; 1 s.</li>
+<li>Alerting rules evaluated continuously with notifications within ~1 minute.</li>
+<li>Retention: raw 15 days, rollups up to 1 year+.</li>
+</ul>
+<h3>2. Estimation</h3>
+<pre><code>1M sources × 1,000 series = 1B active series
+Every 10 s → 100M points/s ingest
+At ~1.5 B/point compressed → 150 MB/s → ~13 TB/day raw (before replication)</code></pre>
+<h3>3. High-level design</h3>
+<pre class="mermaid">flowchart LR
+  AG[Agents on hosts: pre-aggregate, batch] --> ING[Ingestion gateways]
+  ING --> K[[Kafka partitioned by series hash]]
+  K --> W[TSDB writers: in-memory head + WAL]
+  W --> TS[(TSDB storage nodes: compressed blocks)]
+  TS --> OBJ[(Object storage: older blocks)]
+  K --> RU[Rollup / downsampling jobs]
+  RU --> TS
+  K --> AL[Streaming alert evaluator]
+  AL --> NOTIF[Notification system]
+  UI[Dashboards] --> Q[Query service: fan-out, merge]
+  Q --> TS
+  Q --> IDX[(Tag index: tag to series IDs)]</pre>
+<h3>4. Deep dives</h3>
+<ul>
+<li><strong>Ingestion</strong>: agents batch and compress; gateways validate, enforce per-customer cardinality limits, and write to Kafka keyed by series ID (so a series always goes to the same writer, preserving order and compression locality). Kafka absorbs spikes and allows replay.</li>
+<li><strong>Storage</strong>: writers keep 2-hour head blocks in memory with Gorilla compression and a WAL; finished blocks are flushed to storage nodes and later object storage. Shard by series hash; replicate ×2 to ×3.</li>
+<li><strong>Index</strong>: inverted index of tag key=value → posting list of series IDs, per time block, to resolve <code>service:api AND status:500</code>.</li>
+<li><strong>Query</strong>: resolve series via the index, fan out to shards holding those series for the time range, each shard aggregates locally (partial sums/counts), the query service merges. Choose the rollup resolution based on the time range (a 1-year graph reads hourly rollups).</li>
+<li><strong>Alerting</strong>: evaluate rules either by periodically querying the TSDB (simple; Prometheus style) or in a streaming evaluator consuming Kafka (lower latency, no query load). Alert states: OK → pending (condition held for N minutes) → firing → resolved; dedupe and group notifications; route by severity to paging vs chat.</li>
+<li><strong>Meta-monitoring</strong>: the monitoring system must be monitored by something independent of itself.</li>
+</ul>
+</section>
+
+<section id="ad-clicks" data-toc="Design: ad click aggregation"><h2><span class="num">§15</span>Design ad click aggregation / real-time analytics</h2>
+<label class="done-mark"><input type="checkbox" id="done-ad-clicks" data-sec="ad-clicks"> Mark as understood</label>
+<div class="case-head"><div class="skills"><span class="chip">stream processing</span><span class="chip">windowing</span><span class="chip">exactly-once</span><span class="chip">lambda / kappa</span><span class="chip">late data</span></div></div>
+<h3>1. Requirements</h3>
+<ul>
+<li>Ingest ad click (and impression) events: ~1B clicks/day, peaks of 50k/s.</li>
+<li>Query clicks per ad per minute for the last N minutes/hours, filterable by country, device; top-N ads per minute.</li>
+<li>Results within ~1 minute; accurate enough for billing (advertisers are charged per click), so no double counting and no loss.</li>
+<li>Filter invalid/fraudulent clicks.</li>
+</ul>
+<h3>2. High-level design</h3>
+<pre class="mermaid">flowchart LR
+  CLK[Click redirect servers] --> RAW[[Kafka: raw clicks, keyed by ad_id]]
+  RAW --> FR[Dedup + fraud filter]
+  FR --> AGG[Flink: tumbling 1-min windows by event time, per ad and dims]
+  AGG --> OUT[[Kafka: aggregated results]]
+  OUT --> OLAP[(OLAP store: Druid / ClickHouse / Pinot)]
+  OLAP --> DASH[Advertiser dashboards + billing]
+  RAW --> LAKE[(Raw data lake)]
+  LAKE --> BATCH[Daily batch recompute + reconciliation]
+  BATCH --> OLAP</pre>
+<h3>3. Deep dives</h3>
+<h4>Event capture</h4>
+<p>The click hits a redirect server that logs the event (click ID, ad ID, user/device, IP, timestamp) to Kafka asynchronously and redirects the user. Each click gets a unique ID at capture for deduplication.</p>
+<h4>Aggregation</h4>
+<ul>
+<li>Key by ad_id; tumbling 1-minute windows in <strong>event time</strong>; watermark = max event time − e.g. 2 minutes.</li>
+<li>Late events within allowed lateness update the window and re-emit (sink upserts by (ad_id, minute)); later events go to a side output and are fixed by the batch job.</li>
+<li>Top-N per minute: a second stage that keeps a heap of counts per window.</li>
+<li>Hot ads: two-phase aggregation (pre-aggregate on a random sub-key, then combine) to avoid one overloaded task.</li>
+</ul>
+<h4>Exactly-once</h4>
+<ul>
+<li>Dedup by click ID within a time window (keyed state with TTL) to drop client/network retries.</li>
+<li>Flink checkpoints state and Kafka offsets together; output via Kafka transactions or idempotent upserts keyed by (ad_id, window). A crash replays from the checkpoint without double counting.</li>
+</ul>
+<h4>Reconciliation (lambda-style safety net)</h4>
+<p>Raw events also land in the data lake; a daily batch job recomputes the exact counts and compares them with the streaming results. Billing uses the reconciled numbers. Many teams run this as Kappa (replay the stream with the same job) instead of a separate batch codebase.</p>
+<h4>Storage for queries</h4>
+<p>A columnar OLAP store (Druid/Pinot/ClickHouse) holds per-minute aggregates with dimension columns, rolled up to hourly/daily for older data, answering slice-and-dice queries in milliseconds.</p>
+</section>
+
+<section id="global" data-toc="Design: global multi-region system"><h2><span class="num">§16</span>Design a global multi-region system</h2>
+<label class="done-mark"><input type="checkbox" id="done-global" data-sec="global"> Mark as understood</label>
+<div class="case-head"><div class="skills"><span class="chip">geo-replication</span><span class="chip">data residency</span><span class="chip">active-active vs active-passive</span><span class="chip">conflict resolution</span><span class="chip">failover</span></div></div>
+<p>Typical prompt: "Take our single-region social/commerce app global: users in India, EU and US; low latency everywhere; survive a region outage; EU and Indian user data must stay in-region."</p>
+<h3>1. Clarify</h3>
+<ul>
+<li>Which data has residency constraints (profile, payments, messages)? Which is global (product catalog, public posts)?</li>
+<li>RPO/RTO targets per data class (payments RPO = 0; feed RPO = minutes OK).</li>
+<li>Which operations must be strongly consistent globally (username uniqueness, inventory, balances)?</li>
+</ul>
+<h3>2. Design</h3>
+<pre class="mermaid">flowchart TB
+  U[Users] --> GDNS[GeoDNS / anycast global LB]
+  GDNS --> IN[India region]
+  GDNS --> EU[EU region]
+  GDNS --> US[US region]
+  subgraph Each region
+    EDGE[Edge + API] --> SVC[Stateless services]
+    SVC --> HOME[(Home-region user data shards)]
+    SVC --> CACHE[(Regional cache)]
+    SVC --> GLOBALRO[(Read replicas of global data)]
+  end
+  IN <-. async replication of global data .-> EU <-. .-> US
+  CTRL[Global control plane: user-to-home-region directory, failover orchestration]</pre>
+<h3>3. Deep dives</h3>
+<h4>Data placement</h4>
+<ul>
+<li><strong>User-homed data</strong>: each user has a home region (chosen at signup by location/residency law), recorded in a small, globally replicated directory. All writes for that user go to their home region; this avoids conflicts and satisfies residency. Within the region, replicate across 3 AZs synchronously (RPO 0 for a zone loss).</li>
+<li><strong>Global reference data</strong> (catalog, public content): single writer region or multi-master with LWW, async replicated everywhere as read replicas, cached at the edge.</li>
+<li><strong>Globally unique/consistent data</strong> (usernames, global inventory): a globally consistent store (Spanner/CockroachDB-style consensus spanning regions) used only for these small, latency-tolerant operations.</li>
+</ul>
+<h4>Request routing</h4>
+<p>Users hit the nearest region (fast TLS, static content, reads of global data). Requests needing the user's home data are forwarded internally to the home region if the user is travelling (or the user is redirected/pinned there). Cross-region user interactions (EU user messages US user) go through asynchronous, durable, replicated queues between regions.</p>
+<h4>Failover</h4>
+<ul>
+<li>For residency-bound data you may not be allowed to fail over to another country: provision multiple AZs (or two regions within the same jurisdiction) instead.</li>
+<li>Active-passive for a region's home data: async replica in a secondary region within the same jurisdiction; promotion by the control plane with fencing (old primary is cut off from writing). Accept small RPO for most data; payments use synchronous cross-AZ replication and reconciliation after failover.</li>
+<li>Global LB health checks shift traffic away from a failed region; capacity is pre-provisioned to absorb it. Practise failovers regularly.</li>
+</ul>
+<h4>Consistency guarantees to state</h4>
+<p>Strong within a user's home region; eventual for cross-region reads of global data (seconds); read-your-writes for users by routing their reads to the home region (or tracking replication position) after writes.</p>
+</section>
+
+<section id="check4" data-toc="Self-check"><h2><span class="num">§17</span>Self-check: Level 4</h2>
+<label class="done-mark"><input type="checkbox" id="done-check4" data-sec="check4"> Mark as understood</label>
+<details class="q"><summary>Vector clocks [A:2,B:1] and [A:1,B:2]: which came first?</summary><div class="a"><p>Neither dominates the other, so they are concurrent: a conflict that must be resolved (siblings, merge, or LWW).</p></div></details>
+<details class="q"><summary>Why does Google Docs use a central server with OT instead of peer-to-peer?</summary><div class="a"><p>A central server imposes a single total order on operations, so each client only needs to transform against the server's sequence. Peer-to-peer OT needs transformation functions with properties (TP2) that are extremely hard to get right.</p></div></details>
+<details class="q"><summary>N=3, W=1, R=1. What consistency do you get, and how would you get read-your-writes?</summary><div class="a"><p>R + W = 2 ≤ N, so reads may miss the latest write: eventual consistency only. Use R + W &gt; N (e.g. W=2, R=2), or route a client's reads to the replica it wrote to.</p></div></details>
+<details class="q"><summary>Why does a Raft voter refuse candidates with a less up-to-date log?</summary><div class="a"><p>A committed entry is stored on a majority; any winning candidate needs votes from a majority, which overlaps it. Refusing less up-to-date candidates guarantees the new leader already has every committed entry, so committed data is never lost.</p></div></details>
+<details class="q"><summary>Explain the problem fencing tokens solve with an example.</summary><div class="a"><p>A lock holder pauses past its lease; another client gets the lock and writes; the first wakes up and writes stale data. With fencing, each grant has an increasing token and the storage rejects writes with tokens lower than the highest it has seen, so the paused client's write is rejected.</p></div></details>
+<details class="q"><summary>Why must ledgers be append-only and double-entry?</summary><div class="a"><p>Double-entry makes every transaction balance to zero, so errors show up as imbalances. Append-only gives an auditable history; corrections are reversing entries, never edits, so you can always explain how any balance came to be.</p></div></details>
+<details class="q"><summary>The PSP call timed out. Did the payment happen? What do you do?</summary><div class="a"><p>Unknown. Mark the payment as unknown/pending, then query the PSP using the same idempotency key or wait for the webhook. Retry with the same key if needed; never create a new charge. Reconciliation catches anything still unresolved.</p></div></details>
+<details class="q"><summary>What is a watermark and what happens to an event that arrives after it?</summary><div class="a"><p>A watermark asserts that no events older than time T are expected; when it passes a window's end, the window fires. Later events are late: drop, side-output, or update the window within allowed lateness and re-emit a corrected result.</p></div></details>
+<details class="q"><summary>Why does Gorilla compression work so well on metrics?</summary><div class="a"><p>Timestamps arrive at regular intervals, so delta-of-delta is usually zero (about 1 bit). Values change slowly, so XOR with the previous value has many leading/trailing zeros that need few bits. Average ~1.4 bytes per point.</p></div></details>
+<details class="q"><summary>Lambda vs kappa: what is the main argument for kappa?</summary><div class="a"><p>One codebase: recomputation is done by replaying the retained log through the same streaming job, instead of maintaining a separate batch implementation that must produce identical results.</p></div></details>
+<details class="q"><summary>How do you serve EU users with low latency, survive region loss, and keep EU data in the EU?</summary><div class="a"><p>Home-region model: EU users' data lives in an EU region with synchronous multi-AZ replication and an async standby in a second EU region; a global directory routes requests; global non-personal data is replicated everywhere; failover stays within the jurisdiction.</p></div></details>
+</section>
+
+  </article>
+</div>
+<footer class="foot">System Design Course · Level 4 of 4 · Tick "Mark as understood" as you go; progress is saved in this browser only.</footer>
+<script>(function () {
+  var KEY = "sd-progress:" + document.title;
+  var state = {};
+  try { state = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { state = {}; }
+  var boxes = Array.prototype.slice.call(document.querySelectorAll(".done-mark input"));
+  function render() {
+    var done = 0;
+    boxes.forEach(function (b) {
+      var on = !!state[b.dataset.sec];
+      b.checked = on; if (on) done++;
+      var link = document.querySelector('.toc a[data-sec="' + b.dataset.sec + '"]');
+      if (link) link.classList.toggle("done", on);
+    });
+    var pct = boxes.length ? Math.round(done / boxes.length * 100) : 0;
+    document.getElementById("pbar").style.width = pct + "%";
+    document.getElementById("ptext").textContent = done + " of " + boxes.length + " sections understood";
+  }
+  boxes.forEach(function (b) {
+    b.addEventListener("change", function () {
+      state[b.dataset.sec] = b.checked;
+      try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+      render();
+    });
+  });
+  render();
+  // collapse contents on small screens
+  if (window.matchMedia("(max-width: 900px)").matches) { var d = document.getElementById("toc-details"); if (d) d.open = false; }
+  // scroll spy
+  var links = {};
+  document.querySelectorAll(".toc a[data-sec]").forEach(function (a) { links[a.dataset.sec] = a; });
+  if ("IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting) {
+          Object.keys(links).forEach(function (k) { links[k].classList.remove("active"); });
+          var l = links[e.target.id]; if (l) l.classList.add("active");
+        }
+      });
+    }, { rootMargin: "-10% 0px -80% 0px" });
+    document.querySelectorAll("article > section[id]").forEach(function (s) { io.observe(s); });
+  }
+})();
+</script>

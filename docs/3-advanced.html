@@ -1,0 +1,753 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>System Design Advanced</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>/* Layout: header band, then a sticky contents rail beside a single 46rem reading column. Engineering-notebook feel. */
+:root {
+  --bg: #F4F5F8;
+  --surface: #FFFFFF;
+  --fg: #151A22;
+  --muted: #586273;
+  --line: #DCE0E8;
+  --accent: #2F4BD0;
+  --accent-soft: #E7EBFC;
+  --key: #0E6B59;
+  --key-soft: #E1F3EE;
+  --tip: #8F5500;
+  --tip-soft: #FFF2DC;
+  --warn: #B3261E;
+  --warn-soft: #FCE8E6;
+  --code-bg: #ECEFF4;
+  --f-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0E1116; --surface: #161A21; --fg: #E5E8EE; --muted: #98A1B0; --line: #29303B;
+    --accent: #93A6FF; --accent-soft: #1D2646; --key: #5FD0B5; --key-soft: #112C26;
+    --tip: #F0B458; --tip-soft: #2D2313; --warn: #FF8D84; --warn-soft: #321A18; --code-bg: #1B2029;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0E1116; --surface: #161A21; --fg: #E5E8EE; --muted: #98A1B0; --line: #29303B;
+  --accent: #93A6FF; --accent-soft: #1D2646; --key: #5FD0B5; --key-soft: #112C26;
+  --tip: #F0B458; --tip-soft: #2D2313; --warn: #FF8D84; --warn-soft: #321A18; --code-bg: #1B2029;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  background: var(--bg); color: var(--fg);
+  font-family: var(--f-body); font-size: 16px; line-height: 1.65;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+a { color: var(--accent); text-underline-offset: 2px; }
+a:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+
+.masthead { max-width: 76rem; margin: 0 auto; padding-block: 2.5rem 1.75rem; border-bottom: 1px solid var(--line); }
+.crumbs { font-family: var(--f-mono); font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); display: flex; gap: 0.75rem; flex-wrap: wrap; }
+.crumbs .lvl { color: var(--accent); font-weight: 600; }
+.masthead h1 { font-family: var(--f-display); font-size: clamp(2rem, 5vw, 3.1rem); line-height: 1.08; margin: 0.6rem 0 0.8rem; letter-spacing: -0.02em; text-wrap: balance; }
+.masthead .lede { max-width: 46rem; color: var(--muted); font-size: 1.08rem; margin: 0; }
+.meta-row { display: flex; flex-wrap: wrap; gap: 1.5rem 2.5rem; margin-top: 1.5rem; }
+.meta-row div { min-width: 0; }
+.meta-row dt { font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.meta-row dd { margin: 0.15rem 0 0; font-weight: 500; }
+.progress { margin-top: 1.5rem; display: flex; align-items: center; gap: 0.9rem; font-family: var(--f-mono); font-size: 0.82rem; color: var(--muted); }
+.progress .bar { flex: 0 1 16rem; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.progress .bar i { display: block; height: 100%; width: 0; background: var(--key); transition: width .3s; }
+
+.layout { max-width: 76rem; margin: 0 auto; display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 3rem; padding-block: 2rem 5rem; }
+@media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; } }
+.toc { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 1rem); align-self: start; max-height: calc(100vh - 2rem); overflow-y: auto; font-size: 0.88rem; }
+@media (max-width: 900px) { .toc { position: static; max-height: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0.75rem 1rem; } }
+.toc summary { font-family: var(--f-mono); font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); cursor: pointer; padding-block: 0.25rem; }
+.toc ol { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.1rem; }
+.toc a { display: flex; gap: 0.55rem; text-decoration: none; color: var(--muted); padding: 0.28rem 0.5rem; border-radius: 5px; line-height: 1.35; }
+.toc a:hover { color: var(--fg); background: var(--accent-soft); }
+.toc a.active { color: var(--accent); background: var(--accent-soft); font-weight: 500; }
+.toc a .n { font-family: var(--f-mono); font-size: 0.75rem; min-width: 1.4rem; padding-top: 0.1rem; }
+.toc a.done .n::after { content: " ✓"; color: var(--key); }
+.toc .grp { font-family: var(--f-mono); font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 0.9rem 0.5rem 0.2rem; opacity: 0.8; }
+
+article { max-width: 48rem; min-width: 0; }
+article > section { padding-block: 0.5rem 2.5rem; border-bottom: 1px solid var(--line); margin-bottom: 2rem; scroll-margin-top: 1rem; }
+article > section:last-child { border-bottom: 0; }
+.part-label { font-family: var(--f-mono); font-size: 0.74rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); margin: 3rem 0 1rem; padding-top: 1rem; border-top: 2px solid var(--accent); }
+h2 { font-family: var(--f-display); font-size: 1.85rem; line-height: 1.15; letter-spacing: -0.015em; margin: 0.5rem 0 0.4rem; text-wrap: balance; }
+h2 .num { font-family: var(--f-mono); font-size: 0.95rem; color: var(--muted); font-weight: 500; display: block; margin-bottom: 0.3rem; letter-spacing: 0; }
+h3 { font-family: var(--f-display); font-size: 1.28rem; margin: 2rem 0 0.5rem; letter-spacing: -0.01em; text-wrap: balance; }
+h4 { font-size: 1rem; margin: 1.5rem 0 0.4rem; }
+p, li { max-width: 68ch; }
+ul, ol { padding-left: 1.3rem; }
+li { margin-block: 0.25rem; }
+li::marker { color: var(--muted); }
+strong { font-weight: 600; }
+code { font-family: var(--f-mono); font-size: 0.86em; background: var(--code-bg); padding: 0.1em 0.35em; border-radius: 4px; }
+pre { background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.1rem; overflow-x: auto; font-size: 0.84rem; line-height: 1.55; }
+pre code { background: none; padding: 0; font-size: inherit; }
+pre.mermaid { background: var(--surface); text-align: center; }
+.done-mark { display: inline-flex; align-items: center; gap: 0.45rem; font-family: var(--f-mono); font-size: 0.76rem; color: var(--muted); cursor: pointer; margin-bottom: 0.75rem; user-select: none; }
+.done-mark input { accent-color: var(--key); width: 1rem; height: 1rem; }
+
+.tbl { overflow-x: auto; margin: 1rem 0 1.25rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+th, td { text-align: left; padding: 0.55rem 0.8rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 500; background: var(--bg); }
+tr:last-child td { border-bottom: 0; }
+td.num, .tabnum { font-variant-numeric: tabular-nums; font-family: var(--f-mono); font-size: 0.85rem; white-space: nowrap; }
+
+.callout { border-radius: 8px; padding: 0.85rem 1.1rem; margin: 1.25rem 0; border: 1px solid; }
+.callout > :first-child { margin-top: 0; } .callout > :last-child { margin-bottom: 0; }
+.callout .lbl { display: block; font-family: var(--f-mono); font-size: 0.7rem; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 600; margin-bottom: 0.3rem; }
+.callout.key { background: var(--key-soft); border-color: color-mix(in srgb, var(--key) 30%, transparent); }
+.callout.key .lbl { color: var(--key); }
+.callout.tip { background: var(--tip-soft); border-color: color-mix(in srgb, var(--tip) 30%, transparent); }
+.callout.tip .lbl { color: var(--tip); }
+.callout.warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
+.callout.warn .lbl { color: var(--warn); }
+
+.case-head { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.2rem; margin: 1rem 0 1.5rem; display: grid; gap: 0.4rem; }
+.case-head .skills { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.chip { font-family: var(--f-mono); font-size: 0.72rem; padding: 0.15rem 0.5rem; border-radius: 999px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; margin: 1rem 0; }
+.grid2 > div { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0.9rem 1rem; min-width: 0; }
+.grid2 > div h4 { margin-top: 0; }
+.grid2 > div > :last-child { margin-bottom: 0; }
+
+details.q { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; margin: 0.6rem 0; }
+details.q summary { cursor: pointer; padding: 0.7rem 1rem; font-weight: 500; }
+details.q[open] summary { border-bottom: 1px solid var(--line); }
+details.q .a { padding: 0.6rem 1rem 0.9rem; }
+details.q .a > :first-child { margin-top: 0; } details.q .a > :last-child { margin-bottom: 0; }
+.foot { max-width: 76rem; margin: 0 auto; padding-block: 2rem 3rem; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.88rem; }
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <div class="crumbs"><a href="index.html">System Design Course</a><span class="lvl">Level 3 of 4</span><span>Advanced</span></div>
+  <h1>System Design Advanced</h1>
+  <p class="lede">Video pipelines and CDNs, geospatial indexing, search internals, transactions and concurrency control, consistent hashing and cache internals, and log-based messaging, then six designs: YouTube, Uber, a search engine, ticket booking, a distributed cache and Kafka.</p>
+  <dl class="meta-row"><div><dt>Prerequisites</dt><dd>Levels 0 to 2</dd></div><div><dt>Time</dt><dd>15 to 20 hours</dd></div><div><dt>Next</dt><dd>Level 4: Expert</dd></div><div><dt>Sections</dt><dd>14</dd></div></dl>
+  <div class="progress"><div class="bar"><i id="pbar"></i></div><span id="ptext">0 of 14 sections understood</span></div>
+</header>
+<div class="layout">
+  <nav class="toc" aria-label="Contents"><details open id="toc-details"><summary>Contents</summary><ol><li class="grp">Part A · Concepts</li><li><a href="#video" data-sec="video"><span class="n">01</span><span>Video pipelines and streaming</span></a></li><li><a href="#geo" data-sec="geo"><span class="n">02</span><span>Geospatial indexing</span></a></li><li><a href="#search" data-sec="search"><span class="n">03</span><span>Search: inverted index and BM25</span></a></li><li><a href="#transactions" data-sec="transactions"><span class="n">04</span><span>Transactions and concurrency</span></a></li><li><a href="#consistent-hashing" data-sec="consistent-hashing"><span class="n">05</span><span>Consistent hashing</span></a></li><li><a href="#cache-internals" data-sec="cache-internals"><span class="n">06</span><span>Cache internals at scale</span></a></li><li><a href="#kafka-internals" data-sec="kafka-internals"><span class="n">07</span><span>Log-based messaging internals</span></a></li><li class="grp">Part B · Case studies</li><li><a href="#youtube" data-sec="youtube"><span class="n">08</span><span>Design: YouTube / Netflix</span></a></li><li><a href="#uber" data-sec="uber"><span class="n">09</span><span>Design: Uber / ride sharing</span></a></li><li><a href="#search-engine" data-sec="search-engine"><span class="n">10</span><span>Design: search engine</span></a></li><li><a href="#booking" data-sec="booking"><span class="n">11</span><span>Design: ticket booking / e-commerce</span></a></li><li><a href="#dist-cache" data-sec="dist-cache"><span class="n">12</span><span>Design: distributed cache</span></a></li><li><a href="#kafka" data-sec="kafka"><span class="n">13</span><span>Design: distributed message queue</span></a></li><li><a href="#check3" data-sec="check3"><span class="n">14</span><span>Self-check</span></a></li></ol></details></nav>
+  <article>
+<div class="callout key"><span class="lbl">What changes at this level</span>
+<p>Advanced problems are built around one hard, specialised subsystem: a media pipeline, a spatial index, an inverted index, a transaction protocol, a cache cluster, a replicated log. Interviewers expect you to explain the internals of that subsystem, not just draw a box labelled with its name.</p></div>
+
+<div class="part-label">Part A · Concepts</div>
+
+<section id="video" data-toc="Video pipelines and streaming"><h2><span class="num">§01</span>Video encoding, transcoding and adaptive streaming</h2>
+<label class="done-mark"><input type="checkbox" id="done-video" data-sec="video"> Mark as understood</label>
+<h3>Vocabulary</h3>
+<ul>
+<li><strong>Codec</strong>: the compression algorithm (H.264/AVC, H.265/HEVC, VP9, AV1 for video; AAC, Opus for audio). Newer codecs give the same quality at 30 to 50% lower bitrate, but cost far more CPU to encode and need device support.</li>
+<li><strong>Container</strong>: the file format wrapping streams (MP4, WebM, MKV, MPEG-TS).</li>
+<li><strong>Bitrate</strong>: bits per second of video. 1080p ≈ 4 to 8 Mbps (H.264); 4K ≈ 15 to 25 Mbps.</li>
+<li><strong>Keyframes (I-frames)</strong>: full images; P/B frames store differences. Segments must start on a keyframe so players can switch between them.</li>
+<li><strong>Transcoding</strong>: decode the upload and re-encode into many renditions (resolution × bitrate × codec), the <strong>bitrate ladder</strong>.</li>
+</ul>
+<h3>Adaptive bitrate streaming (ABR)</h3>
+<p>Each rendition is cut into short <strong>segments</strong> (2 to 10 seconds). A <strong>manifest</strong> lists renditions and their segment URLs. The player measures throughput and buffer level and requests each next segment from the best rendition it can sustain, switching up or down mid-video.</p>
+<ul>
+<li><strong>HLS</strong> (Apple): <code>.m3u8</code> playlists, MPEG-TS or fMP4 segments. Universal on Apple devices.</li>
+<li><strong>MPEG-DASH</strong>: <code>.mpd</code> XML manifests, codec-agnostic.</li>
+<li><strong>CMAF</strong>: common fMP4 segment format usable by both, so you store segments once.</li>
+<li>Low-latency variants (LL-HLS, chunked CMAF) cut live latency from ~20 s to ~2 to 5 s.</li>
+</ul>
+<pre><code>#EXTM3U                                   master.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360
+360p/index.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=2800000,RESOLUTION=1280x720
+720p/index.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x1080
+1080p/index.m3u8</code></pre>
+<h3>Transcoding as a DAG</h3>
+<p>A transcoding job is a directed acyclic graph of tasks: validate → split into chunks (by GOP/scene) → encode each chunk × each rendition <strong>in parallel</strong> → merge → package (HLS/DASH) → generate thumbnails → DRM encrypt → publish. Splitting a 2-hour film into 1-minute chunks lets thousands of workers encode it in minutes. Netflix goes further with <strong>per-title / per-shot encoding</strong>: choose the ladder based on content complexity (a cartoon needs far fewer bits than a sports match).</p>
+<h3>CDN for video</h3>
+<ul>
+<li>Video is the majority of internet traffic; serving from origin is impossible. Segments are immutable and highly cacheable.</li>
+<li>Popular content is <strong>pre-positioned</strong> in edge caches (Netflix Open Connect puts appliances inside ISPs and fills them overnight). Long tail is pulled on demand from regional mid-tier caches (origin shield) to protect the origin.</li>
+<li>Signed URLs/tokens and DRM (Widevine, FairPlay, PlayReady) protect content.</li>
+</ul>
+</section>
+
+<section id="geo" data-toc="Geospatial indexing"><h2><span class="num">§02</span>Geospatial indexing: geohash, quadtree, S2, H3</h2>
+<label class="done-mark"><input type="checkbox" id="done-geo" data-sec="geo"> Mark as understood</label>
+<p>"Find drivers within 2 km" cannot use a normal B-tree on (lat, lng): an index on two independent columns does not answer 2-D proximity efficiently. Spatial indexes map 2-D space to cells.</p>
+<h3>Geohash</h3>
+<p>Recursively split the world in halves, alternating longitude and latitude, emitting a bit each time; encode bits in base32. Each extra character narrows the cell ~32x.</p>
+<div class="tbl"><table>
+<thead><tr><th>Length</th><th>Cell size (approx)</th></tr></thead>
+<tbody>
+<tr><td class="num">4</td><td>39 km × 19.5 km</td></tr>
+<tr><td class="num">5</td><td>4.9 km × 4.9 km</td></tr>
+<tr><td class="num">6</td><td>1.2 km × 0.61 km</td></tr>
+<tr><td class="num">7</td><td>153 m × 153 m</td></tr>
+<tr><td class="num">8</td><td>38 m × 19 m</td></tr>
+</tbody></table></div>
+<ul>
+<li>Points sharing a prefix are near each other, so a prefix query on a normal string index finds a cell's points.</li>
+<li><strong>Edge problem</strong>: two points metres apart can sit on opposite sides of a cell boundary with entirely different hashes. Always query the target cell <strong>plus its 8 neighbours</strong>, then filter by exact distance.</li>
+<li>Simple and works with any KV store or Redis (<code>GEOSEARCH</code> uses a 52-bit geohash in a sorted set).</li>
+</ul>
+<h3>Quadtree</h3>
+<p>A tree where each node covers a rectangle and splits into four children when it holds more than N points (e.g. 100). Dense cities get deep, small cells; oceans stay one big cell. Adapts to density, which geohash does not. Usually built in memory; updates for moving objects require re-inserting, which is fine for slow-changing data (businesses) but costly for millions of moving drivers.</p>
+<h3>Google S2 and Uber H3</h3>
+<ul>
+<li><strong>S2</strong> projects the sphere onto a cube and orders cells along a <strong>Hilbert curve</strong>, which preserves locality better than geohash's Z-order. Cells have 64-bit IDs at 30 levels; any region can be covered by a set of cell ID ranges. Used by Google Maps, Foursquare, MongoDB.</li>
+<li><strong>H3</strong> tiles the earth with <strong>hexagons</strong> at 16 resolutions. Every neighbour of a hexagon is equidistant (squares have diagonal neighbours farther away), which makes "k-ring" neighbourhood queries and surge-pricing zones natural. Used by Uber.</li>
+</ul>
+<div class="tbl"><table>
+<thead><tr><th></th><th>Geohash</th><th>Quadtree</th><th>S2</th><th>H3</th></tr></thead>
+<tbody>
+<tr><td>Cell shape</td><td>Rectangles</td><td>Rectangles, variable size</td><td>Spherical quads</td><td>Hexagons</td></tr>
+<tr><td>Density adaptive</td><td>No</td><td>Yes</td><td>Via cell levels</td><td>Via resolutions</td></tr>
+<tr><td>Storage</td><td>Any string index</td><td>In-memory tree</td><td>64-bit IDs, range scans</td><td>64-bit IDs</td></tr>
+<tr><td>Best for</td><td>Simple proximity search</td><td>Static POIs with uneven density</td><td>Region coverage, precise geometry</td><td>Aggregation, neighbourhoods, pricing zones</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="search" data-toc="Search: inverted index and BM25"><h2><span class="num">§03</span>Search internals: inverted index, ranking, sharding</h2>
+<label class="done-mark"><input type="checkbox" id="done-search" data-sec="search"> Mark as understood</label>
+<h3>Inverted index</h3>
+<p>Maps each <strong>term</strong> to a <strong>posting list</strong>: the sorted list of document IDs containing it, often with term frequency and positions (for phrase queries).</p>
+<pre><code>doc1: "the quick brown fox"     doc2: "the lazy brown dog"
+"brown" → [1, 2]   "fox" → [1]   "lazy" → [2]   "quick" → [1]   "dog" → [2]
+Query "brown AND fox" = intersect [1,2] ∩ [1] = [1]</code></pre>
+<ul>
+<li><strong>Analysis pipeline</strong> at index and query time: tokenise → lowercase → remove stop words → stem/lemmatise ("running" → "run") → synonyms. The same analysis must run on both sides.</li>
+<li>Posting lists are compressed (delta encoding of sorted IDs + variable-byte or bit-packing) and intersected efficiently with skip lists.</li>
+</ul>
+<h3>Ranking</h3>
+<ul>
+<li><strong>TF-IDF</strong>: score = term frequency in the document × log(N / documents containing the term). Rare terms count more.</li>
+<li><strong>BM25</strong> (the default in Lucene/Elasticsearch): like TF-IDF but term frequency <strong>saturates</strong> (the 20th occurrence adds little) and scores are normalised by document length.</li>
+</ul>
+<pre><code>BM25(D, Q) = Σ over q in Q of  IDF(q) · tf(q,D)·(k1+1) / ( tf(q,D) + k1·(1 − b + b·|D|/avgdl) )
+            typical k1 ≈ 1.2, b ≈ 0.75</code></pre>
+<ul>
+<li>Production search adds more signals: freshness, popularity, personalisation, PageRank-like authority, and a learning-to-rank model that re-ranks the top few hundred candidates. Semantic search adds vector embeddings with approximate nearest-neighbour indexes (HNSW) and blends the scores (hybrid search).</li>
+</ul>
+<h3>Segments and near-real-time indexing (Lucene model)</h3>
+<p>New documents go into an in-memory buffer (and a translog for durability). Every ~1 second a <strong>refresh</strong> writes the buffer as a new immutable <strong>segment</strong>, which becomes searchable. Segments are periodically <strong>merged</strong> (just like LSM compaction). Deletes are bitmaps that hide documents until merge; updates are delete + add. This is why Elasticsearch is "near real-time": ~1 s between indexing and visibility.</p>
+<h3>Distributing the index</h3>
+<div class="grid2">
+<div><h4>Document partitioning (standard)</h4><p>Each shard holds a full index over a subset of documents. Queries go to <strong>all</strong> shards (scatter-gather); each returns its local top-K; a coordinator merges. Easy to add documents; every query touches every shard.</p></div>
+<div><h4>Term partitioning</h4><p>Each shard holds the full posting lists for a subset of terms. A query only touches the shards for its terms, but multi-term queries must ship large posting lists across the network, and hot terms create hot shards. Rarely used.</p></div>
+</div>
+<ul>
+<li>Replicas of each shard serve reads and add availability. Tail latency matters: send to the fastest replica, use hedged requests, and return partial results on timeout.</li>
+<li>Two-phase query: <em>query</em> phase returns IDs and scores from each shard; <em>fetch</em> phase retrieves full documents only for the final top-K.</li>
+</ul>
+</section>
+
+<section id="transactions" data-toc="Transactions and concurrency"><h2><span class="num">§04</span>Transactions, isolation and concurrency control</h2>
+<label class="done-mark"><input type="checkbox" id="done-transactions" data-sec="transactions"> Mark as understood</label>
+<h3>Isolation levels and anomalies</h3>
+<div class="tbl"><table>
+<thead><tr><th>Anomaly</th><th>What happens</th></tr></thead>
+<tbody>
+<tr><td>Dirty read</td><td>Read another transaction's uncommitted write.</td></tr>
+<tr><td>Non-repeatable read</td><td>Read the same row twice in one transaction and get different values.</td></tr>
+<tr><td>Phantom</td><td>Re-run a range query and new rows appear.</td></tr>
+<tr><td>Lost update</td><td>Two read-modify-write cycles interleave; one overwrites the other.</td></tr>
+<tr><td>Write skew</td><td>Two transactions read the same condition, each writes a different row, together violating an invariant (two doctors both go off call because each saw the other on call).</td></tr>
+</tbody></table></div>
+<div class="tbl"><table>
+<thead><tr><th>Level</th><th>Prevents</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>Read uncommitted</td><td>Nothing much</td><td>Rarely used</td></tr>
+<tr><td>Read committed</td><td>Dirty reads</td><td>Postgres default</td></tr>
+<tr><td>Repeatable read / snapshot isolation</td><td>+ non-repeatable reads (via MVCC snapshots)</td><td>MySQL InnoDB default; snapshot isolation still allows write skew</td></tr>
+<tr><td>Serializable</td><td>Everything: equivalent to some serial order</td><td>Via 2PL, or SSI (Postgres), or actual serial execution</td></tr>
+</tbody></table></div>
+<p><strong>MVCC</strong> (multi-version concurrency control): writers create new row versions; readers see a consistent snapshot as of their start time without blocking writers.</p>
+<h3>Pessimistic vs optimistic locking</h3>
+<div class="grid2">
+<div><h4>Pessimistic</h4><pre><code>BEGIN;
+SELECT * FROM seats WHERE id=42 FOR UPDATE;
+-- row locked until commit
+UPDATE seats SET status='HELD', user=7 WHERE id=42;
+COMMIT;</code></pre><p>Correct under heavy contention; blocks others; risk of deadlocks (lock in consistent order, use timeouts).</p></div>
+<div><h4>Optimistic</h4><pre><code>UPDATE seats
+SET status='HELD', user=7, version=version+1
+WHERE id=42 AND status='AVAILABLE' AND version=5;
+-- 0 rows updated → someone beat you; retry or fail</code></pre><p>No locks held; great when conflicts are rare; many retries under heavy contention.</p></div>
+</div>
+<p>Atomic conditional updates (the second form) are the single most useful tool against race conditions such as double booking and overselling.</p>
+<h3>Distributed transactions</h3>
+<h4>Two-phase commit (2PC)</h4>
+<ol>
+<li><strong>Prepare</strong>: coordinator asks every participant to prepare; each durably records it can commit, holds locks, votes yes/no.</li>
+<li><strong>Commit</strong>: if all voted yes, coordinator logs the decision and tells everyone to commit; otherwise abort.</li>
+</ol>
+<p>Atomic across services/databases, but <strong>blocking</strong>: if the coordinator dies after prepare, participants hold locks until it recovers. Latency of two round trips with locks held. Used inside databases (Spanner combines 2PC with Paxos-replicated participants) but avoided across microservices.</p>
+<h4>Sagas</h4>
+<p>A sequence of local transactions, each with a <strong>compensating action</strong> that semantically undoes it. If step 3 fails, run compensations for steps 2 and 1.</p>
+<pre class="mermaid">flowchart LR
+  A[Reserve seat] --> B[Charge payment] --> C[Issue ticket]
+  C -- fails --> CB[Refund payment] --> CA[Release seat]</pre>
+<ul>
+<li><strong>Orchestration</strong>: a central orchestrator (a state machine, e.g. Temporal or Step Functions) calls each step and decides compensations. Easier to reason about and monitor.</li>
+<li><strong>Choreography</strong>: each service reacts to events and emits the next. Loosely coupled but harder to follow.</li>
+<li>Sagas give up isolation: intermediate states are visible. Mitigate with "pending" states and semantic locks.</li>
+</ul>
+<h4>Transactional outbox</h4>
+<p>The dual-write problem: you update your DB and publish an event; if one succeeds and the other fails, systems diverge. Fix: in the same local DB transaction, write the business change <strong>and</strong> an <code>outbox</code> row. A relay (poller or CDC from the log) publishes outbox rows to the broker and marks them sent. At-least-once publication; consumers dedupe.</p>
+</section>
+
+<section id="consistent-hashing" data-toc="Consistent hashing"><h2><span class="num">§05</span>Consistent hashing</h2>
+<label class="done-mark"><input type="checkbox" id="done-consistent-hashing" data-sec="consistent-hashing"> Mark as understood</label>
+<p>With <code>node = hash(key) mod N</code>, changing N from 10 to 11 moves ~91% of keys, which wipes a cache or forces massive data movement. Consistent hashing moves only ~1/N.</p>
+<h3>The ring</h3>
+<ol>
+<li>Hash both nodes and keys onto the same circular space (e.g. 0 to 2^32 − 1).</li>
+<li>A key belongs to the first node found walking clockwise from the key's position.</li>
+<li>Adding a node takes over keys only from its clockwise successor; removing one hands its keys to its successor.</li>
+</ol>
+<pre class="mermaid">flowchart LR
+  K1((key a)) --> NB[Node B]
+  K2((key b)) --> NC[Node C]
+  K3((key c)) --> NA[Node A]
+  NA -. clockwise .-> NB -. clockwise .-> NC -. clockwise .-> NA</pre>
+<h3>Virtual nodes</h3>
+<p>With few physical nodes, ring positions are uneven, so some nodes get far more keys. Give each physical node 100 to 256 <strong>virtual nodes</strong> spread around the ring. Load evens out, a removed node's load is spread over many successors instead of one, and bigger machines can get more vnodes. Replication: store each key on the next R <em>distinct physical</em> nodes clockwise (the preference list).</p>
+<h3>Alternatives</h3>
+<ul>
+<li><strong>Rendezvous (highest random weight) hashing</strong>: for each key, compute <code>hash(key, node)</code> for every node and pick the highest. Minimal movement, no ring, O(N) per lookup.</li>
+<li><strong>Jump consistent hash</strong>: O(1) memory, very even, but nodes can only be added/removed at the end (good for numbered shards).</li>
+<li><strong>Fixed hash slots</strong> (Redis Cluster: 16,384 slots): keys map to slots, slots are assigned to nodes; rebalancing moves whole slots. Simple and explicit.</li>
+</ul>
+</section>
+
+<section id="cache-internals" data-toc="Cache internals at scale"><h2><span class="num">§06</span>Cache internals at scale: eviction, replication, invalidation, hot keys</h2>
+<label class="done-mark"><input type="checkbox" id="done-cache-internals" data-sec="cache-internals"> Mark as understood</label>
+<h3>Eviction policies in depth</h3>
+<ul>
+<li><strong>LRU</strong>: hash map + doubly linked list; O(1). Vulnerable to <em>scan pollution</em> (one big scan evicts the hot set).</li>
+<li><strong>Approximated LRU</strong> (Redis): sample 5 random keys, evict the oldest. Saves the linked-list memory.</li>
+<li><strong>LFU with decay</strong> (Redis <code>allkeys-lfu</code>): small logarithmic counters that decay over time, so formerly popular keys age out.</li>
+<li><strong>Segmented LRU / 2Q / ARC</strong>: separate "seen once" and "seen many" lists so scans do not evict the hot set.</li>
+<li><strong>W-TinyLFU</strong> (Caffeine): admission filter using a Count-Min Sketch decides whether a new item is worth evicting an existing one. Near-optimal hit rates.</li>
+<li>Redis policies also include <code>volatile-*</code> (only keys with TTL) and <code>noeviction</code> (error on full: for when the cache is actually a datastore).</li>
+</ul>
+<h3>Replication and availability</h3>
+<ul>
+<li>Primary-replica per shard with async replication; automatic failover (Redis Sentinel/Cluster). A failover can lose the last few writes, acceptable for a cache.</li>
+<li>Reads from replicas multiply read capacity but may be slightly stale.</li>
+<li>Cross-AZ replicas; for a pure cache, losing a node just means misses, so plan DB capacity for a partial cold cache.</li>
+</ul>
+<h3>Invalidation at scale</h3>
+<ul>
+<li>Delete-on-write from the service, or CDC-driven invalidation from the DB log (catches all writers).</li>
+<li>Multi-region: broadcast invalidations via a replicated stream; Facebook's memcache paper uses <code>mcsqueal</code> reading the MySQL log to delete keys in every region.</li>
+<li><strong>Leases</strong> (Facebook): on a miss, the cache hands out a lease token; only the lease holder may fill the key, and a delete invalidates outstanding leases. Prevents stale sets and thundering herds.</li>
+</ul>
+<h3>Hot keys</h3>
+<ul>
+<li><strong>Detect</strong>: client-side sampling, per-key counters, Count-Min Sketch heavy-hitter detection on proxies.</li>
+<li><strong>Local L1 cache</strong>: each app server caches hot keys in-process for a second or two. Huge reduction in remote calls.</li>
+<li><strong>Replicate the key</strong>: store copies under <code>key#1 ... key#N</code> on different nodes; readers pick one at random; writers update all.</li>
+<li><strong>Request coalescing</strong>: one in-flight fetch per key per server.</li>
+<li><strong>Big keys</strong> (a 50 MB value or a list with millions of entries) are a related problem: split them into smaller keys.</li>
+</ul>
+</section>
+
+<section id="kafka-internals" data-toc="Log-based messaging internals"><h2><span class="num">§07</span>Log-based messaging internals (Kafka)</h2>
+<label class="done-mark"><input type="checkbox" id="done-kafka-internals" data-sec="kafka-internals"> Mark as understood</label>
+<h3>Core model</h3>
+<ul>
+<li>A <strong>topic</strong> is split into <strong>partitions</strong>. Each partition is an append-only, ordered, immutable log. Each record gets an increasing <strong>offset</strong>.</li>
+<li>Producers choose the partition by key hash (same key → same partition → ordered) or round robin.</li>
+<li>Records are retained by time or size (e.g. 7 days), regardless of consumption. <strong>Log compaction</strong> mode keeps only the latest record per key (a changelog/table).</li>
+<li>On disk: partitions are stored as segment files with an offset index. Writes are sequential appends; reads use the OS page cache and <code>sendfile</code> zero-copy. This is why Kafka is so fast.</li>
+</ul>
+<h3>Consumer groups and offsets</h3>
+<ul>
+<li>A <strong>consumer group</strong> divides a topic's partitions among its members; each partition is consumed by exactly one member of the group. Parallelism is capped by the partition count.</li>
+<li>Different groups each read the full stream independently (pub/sub).</li>
+<li>Consumers <strong>commit offsets</strong> (stored in the internal <code>__consumer_offsets</code> topic). On restart they resume from the last committed offset. Committing before vs after processing determines at-most-once vs at-least-once.</li>
+<li><strong>Rebalancing</strong>: when members join/leave, partitions are reassigned. Cooperative/incremental rebalancing avoids stopping the whole group.</li>
+<li><strong>Consumer lag</strong> (latest offset − committed offset) is the key health metric.</li>
+</ul>
+<h3>Replication</h3>
+<ul>
+<li>Each partition has one <strong>leader</strong> and followers on other brokers (replication factor typically 3). Producers and (by default) consumers talk to the leader.</li>
+<li><strong>ISR (in-sync replicas)</strong>: followers caught up within a time threshold. The <strong>high watermark</strong> is the offset replicated to all ISR; consumers only see records below it.</li>
+<li>Producer <code>acks</code>: <code>0</code> (fire and forget), <code>1</code> (leader wrote it), <code>all</code> (all ISR have it). With <code>acks=all</code> and <code>min.insync.replicas=2</code>, an acknowledged write survives the loss of one broker.</li>
+<li><code>unclean.leader.election=false</code> prevents an out-of-sync replica becoming leader (which would lose data) at the cost of availability.</li>
+<li>Cluster metadata and controller election: ZooKeeper historically, now <strong>KRaft</strong> (a Raft-based quorum inside Kafka).</li>
+</ul>
+<h3>Delivery guarantees</h3>
+<div class="tbl"><table>
+<thead><tr><th>Guarantee</th><th>How in Kafka</th></tr></thead>
+<tbody>
+<tr><td>At-most-once</td><td>Commit offset, then process.</td></tr>
+<tr><td>At-least-once</td><td>Process, then commit. Producer retries with <code>acks=all</code>.</td></tr>
+<tr><td>Exactly-once (within Kafka)</td><td><strong>Idempotent producer</strong> (producer ID + per-partition sequence numbers let the broker drop duplicate retries) + <strong>transactions</strong> (atomically write output records and consumer offsets across partitions; consumers use <code>read_committed</code>).</td></tr>
+<tr><td>Exactly-once (to external systems)</td><td>At-least-once + idempotent sink (upserts keyed by event ID), or store offsets in the same DB transaction as the results.</td></tr>
+</tbody></table></div>
+</section>
+
+<div class="part-label">Part B · Case studies</div>
+
+<section id="youtube" data-toc="Design: YouTube / Netflix"><h2><span class="num">§08</span>Design YouTube / Netflix</h2>
+<label class="done-mark"><input type="checkbox" id="done-youtube" data-sec="youtube"> Mark as understood</label>
+<div class="case-head"><div class="skills"><span class="chip">transcoding pipeline</span><span class="chip">CDN</span><span class="chip">ABR streaming</span><span class="chip">blob storage</span><span class="chip">recommendations</span></div></div>
+<h3>1. Requirements</h3>
+<div class="grid2">
+<div><h4>Functional</h4><ul><li>Upload videos (up to several GB).</li><li>Watch videos smoothly on any device and network.</li><li>Search, home page recommendations.</li><li>View counts, likes, comments.</li></ul></div>
+<div><h4>Non-functional</h4><ul><li>Playback starts fast (&lt; 2 s) and rarely rebuffers.</li><li>Highly available streaming; uploads can take minutes to process.</li><li>Massive scale: billions of views/day, 500+ hours uploaded per minute.</li><li>Cost efficiency (bandwidth and storage dominate).</li></ul></div>
+</div>
+<h3>2. Estimation</h3>
+<pre><code>Uploads: 500 h/min ≈ 720k hours/day
+Storage per hour of source ≈ 1 GB × ~5 renditions/codecs ≈ 3-5 GB → ~3 PB/day of new encoded video
+Views: 5B/day, avg 5 min at ~3 Mbps → 5B × 300 s × 3 Mb ≈ 4.5 × 10^18 bits/day
+       ≈ 50 Tbps average egress → only feasible through CDNs and ISP-embedded caches</code></pre>
+<h3>3. High-level design</h3>
+<pre class="mermaid">flowchart LR
+  U[Uploader] -- presigned multipart --> RAW[(Raw video store)]
+  U --> API[Video API]
+  API --> MDB[(Video metadata DB)]
+  RAW -- upload complete event --> Q[[Transcode job queue]]
+  Q --> ORCH[DAG orchestrator]
+  ORCH --> TW[Transcoding workers: split, encode, merge]
+  TW --> ENC[(Encoded segments + manifests)]
+  ENC --> CDN[CDN / edge caches]
+  ORCH --> MDB
+  V[Viewer] --> API
+  V -- manifest + segments --> CDN
+  V -. playback events .-> K[[Event stream]] --> AN[Views, QoE analytics, recs]</pre>
+<h3>4. Deep dives</h3>
+<h4>Upload</h4>
+<p>Client requests an upload session; uploads chunks directly to object storage via presigned multipart URLs (resumable). Metadata row is created as <code>PROCESSING</code>. The storage event enqueues a transcoding job.</p>
+<h4>Transcoding pipeline</h4>
+<ul>
+<li>Orchestrator builds a DAG: inspect → split by GOP into chunks → encode each chunk into each rendition (parallel) → assemble → package HLS/DASH (CMAF) → thumbnails → content moderation/copyright fingerprinting → mark <code>READY</code>.</li>
+<li>Workers are stateless and pull tasks; failures retry per task, not per video. Priority lanes: popular creators or short videos first.</li>
+<li>Encode popular videos into expensive codecs (AV1) later, once views justify the CPU.</li>
+</ul>
+<h4>Playback</h4>
+<p>Player fetches metadata + manifest URL (signed), then segments from the nearest CDN edge. The ABR algorithm picks renditions based on throughput and buffer. Start with a low rendition for fast start, then step up.</p>
+<h4>CDN strategy</h4>
+<p>Head content (most-watched few percent of videos, which get most views) is proactively pushed to edges; the long tail is served from regional caches or origin. Popularity prediction drives prefetching (a new episode of a hit series is pushed before release).</p>
+<h4>View counts and metadata</h4>
+<p>View events go to a stream; aggregated counts are written periodically (exact counts are not needed in real time; dedupe/fraud filtering applies). Metadata DB is sharded by video_id and heavily cached.</p>
+<h4>Recommendations (basics)</h4>
+<p>Two stages: <strong>candidate generation</strong> (collaborative filtering / embeddings retrieve a few hundred candidates out of millions) and <strong>ranking</strong> (a model predicts watch time per candidate using user and video features). Computed partly offline (embeddings, candidate lists) and partly online (final ranking).</p>
+</section>
+
+<section id="uber" data-toc="Design: Uber / ride sharing"><h2><span class="num">§09</span>Design Uber (ride sharing)</h2>
+<label class="done-mark"><input type="checkbox" id="done-uber" data-sec="uber"> Mark as understood</label>
+<div class="case-head"><div class="skills"><span class="chip">geospatial index</span><span class="chip">real-time location</span><span class="chip">matching</span><span class="chip">WebSockets</span><span class="chip">surge pricing</span></div></div>
+<h3>1. Requirements</h3>
+<div class="grid2">
+<div><h4>Functional</h4><ul><li>Drivers continuously report location.</li><li>Rider requests a ride; sees fare estimate and ETA.</li><li>System matches the rider to a nearby driver who accepts.</li><li>Live tracking during the trip; payment at end.</li><li>Surge pricing in high-demand areas.</li></ul></div>
+<div><h4>Non-functional</h4><ul><li>Matching in a few seconds.</li><li>A driver must never be assigned to two rides (consistency for dispatch).</li><li>Location updates high volume, freshness matters more than durability.</li><li>Highly available, region by region.</li></ul></div>
+</div>
+<h3>2. Estimation</h3>
+<pre><code>5M active drivers at peak, update every 4 s → 1.25M location writes/s
+Rides: 20M/day ≈ 230/s avg, ~1k/s peak ride requests
+Each location update ~100 B → 125 MB/s ingress; keep only latest in the hot index</code></pre>
+<h3>3. High-level design</h3>
+<pre class="mermaid">flowchart LR
+  D[Driver app] -- location every 4s / WebSocket --> LG[Location gateway]
+  LG --> LS[Location service]
+  LS --> GI[(In-memory geo index: H3 cell to drivers, sharded by region)]
+  LS --> K[[Location stream]]
+  K --> SURGE[Surge pricing: supply/demand per cell]
+  K --> TRIP[Trip tracking + history store]
+  R[Rider app] --> API[Ride API]
+  API --> PR[Pricing / ETA]
+  API --> M[Matching / dispatch service]
+  M --> GI
+  M --> DS[(Driver state: available / offered / on-trip)]
+  M -- offer --> D
+  API --> TDB[(Trips DB)]</pre>
+<h3>4. Deep dives</h3>
+<h4>Location ingestion and index</h4>
+<ul>
+<li>Drivers send updates over a persistent connection (WebSocket/gRPC stream) to a gateway. Writes are fire-and-forget; losing one update is harmless because another comes in 4 s.</li>
+<li>The geo index lives in memory: map from H3 cell (or geohash) to the set of available drivers, plus driver → (cell, lat, lng, timestamp). On each update, if the driver moved cells, remove from the old cell and add to the new. Redis <code>GEOADD</code> also works at moderate scale.</li>
+<li>Shard by geography (city/region), because queries are local. Very dense cities may need finer shards.</li>
+<li>Stale entries expire if no update in ~30 s.</li>
+</ul>
+<h4>Matching</h4>
+<ol>
+<li>Rider requests a ride from location L. Matching service gets L's cell plus its k-ring neighbours and lists available drivers.</li>
+<li>Rank candidates by <strong>ETA</strong> (routing engine on the road graph, not straight-line distance), driver rating, vehicle type.</li>
+<li>Atomically mark the best driver <code>OFFERED</code> (conditional update: <code>WHERE status='AVAILABLE'</code>) so no one else can offer them; send the offer; wait ~10 to 15 s.</li>
+<li>Accept → <code>ON_TRIP</code>; decline/timeout → release and try the next. Batch matching (collect requests for a second or two and solve an assignment problem across them) gives better global outcomes than greedy matching.</li>
+</ol>
+<h4>Consistency</h4>
+<p>Location is AP and approximate. Driver state and trip records are CP: use conditional writes or a per-driver lock in a strongly consistent store so one driver is never double-assigned.</p>
+<h4>Surge pricing</h4>
+<p>A stream processor counts open requests (demand) and available drivers (supply) per H3 cell per minute; multiplier = f(demand/supply), smoothed over neighbouring cells and time. Pricing service reads the current multiplier when quoting.</p>
+<h4>Trip tracking</h4>
+<p>During a trip, driver locations are forwarded to the rider over their connection and appended to a trip history store (for fare calculation and disputes). Fare = base + per-km + per-minute, × surge.</p>
+</section>
+
+<section id="search-engine" data-toc="Design: search engine"><h2><span class="num">§10</span>Design a search engine (Elasticsearch-style)</h2>
+<label class="done-mark"><input type="checkbox" id="done-search-engine" data-sec="search-engine"> Mark as understood</label>
+<div class="case-head"><div class="skills"><span class="chip">inverted index</span><span class="chip">BM25</span><span class="chip">index sharding</span><span class="chip">near-real-time indexing</span><span class="chip">query routing</span></div></div>
+<h3>1. Requirements</h3>
+<ul>
+<li>Index documents (e.g. product catalog of 1B items or tweets) and support full-text queries with filters, sorting and pagination.</li>
+<li>New/updated documents searchable within a few seconds.</li>
+<li>Query latency &lt; 200 ms p99 at ~50k QPS.</li>
+<li>Relevance ranking; typo tolerance and autocomplete as stretch.</li>
+</ul>
+<h3>2. High-level design</h3>
+<pre class="mermaid">flowchart LR
+  SRC[(Source of truth DB)] -- CDC --> K[[Change stream]]
+  K --> IDXW[Indexing workers: analyse, enrich]
+  IDXW --> SH1[Shard 1 primary + replicas]
+  IDXW --> SH2[Shard 2 primary + replicas]
+  IDXW --> SHN[Shard N primary + replicas]
+  Q[Client] --> QS[Query service / coordinator]
+  QS --> SH1 & SH2 & SHN
+  QS --> QC[(Query result cache)]</pre>
+<h3>3. Deep dives</h3>
+<h4>Indexing</h4>
+<ul>
+<li>The database stays the source of truth. Changes flow via CDC or an outbox into a stream; indexing workers transform them into search documents (denormalised: product + seller name + category path), analyse text, and index.</li>
+<li>Route each document to a shard by <code>hash(doc_id) mod shards</code> (fixed number of primary shards; oversharding lets you scale nodes later).</li>
+<li>Per shard: buffer + translog → refresh every ~1 s into a new segment → background merges. Updates are delete + re-add.</li>
+<li>Full reindex (analyser change, new fields): build a new index in the background from a snapshot + stream catch-up, then switch an <strong>alias</strong> atomically.</li>
+</ul>
+<h4>Querying</h4>
+<ol>
+<li>Coordinator parses and analyses the query (same analyser as indexing), applies spelling correction/synonyms.</li>
+<li>Scatter to one replica of every shard. Each shard evaluates filters (cached bitsets), intersects posting lists, scores with BM25, returns its top K (IDs + scores).</li>
+<li>Coordinator merges into a global top K, then fetches stored fields for just those docs.</li>
+<li>Optional re-ranking by a learning-to-rank model with business signals.</li>
+</ol>
+<h4>Scaling and latency</h4>
+<ul>
+<li>Replicas increase QPS capacity; shards increase index size capacity and parallelism.</li>
+<li>Deep pagination is expensive (each shard must return offset + K); use <code>search_after</code> cursors.</li>
+<li>Route by tenant/category if most queries are scoped, so they hit one shard (custom routing).</li>
+<li>Cache filter bitsets and popular query results; use hedged requests against slow replicas; time-box and return partial results.</li>
+<li>Time-based indices for logs (one index per day) make retention a matter of deleting old indices.</li>
+</ul>
+</section>
+
+<section id="booking" data-toc="Design: ticket booking / e-commerce"><h2><span class="num">§11</span>Design ticket booking / e-commerce checkout</h2>
+<label class="done-mark"><input type="checkbox" id="done-booking" data-sec="booking"> Mark as understood</label>
+<div class="case-head"><div class="skills"><span class="chip">inventory consistency</span><span class="chip">race conditions</span><span class="chip">sagas</span><span class="chip">idempotency</span><span class="chip">payment flows</span><span class="chip">double-booking prevention</span></div></div>
+<h3>1. Requirements</h3>
+<div class="grid2">
+<div><h4>Functional</h4><ul><li>Browse events and seat maps (or products).</li><li>Select seats and hold them for ~10 minutes while paying.</li><li>Pay; on success, confirm tickets; on failure/timeout, release seats.</li><li>Handle flash sales (100k users at once for 20k seats).</li></ul></div>
+<div><h4>Non-functional</h4><ul><li><strong>No double booking / no overselling</strong>, ever.</li><li>No double charging.</li><li>Browsing can be eventually consistent and cached; booking must be strongly consistent.</li><li>Fair and stable under extreme spikes.</li></ul></div>
+</div>
+<h3>2. Data model</h3>
+<pre><code>events   (event_id, venue, starts_at, ...)
+seats    (event_id, seat_id, status [AVAILABLE|HELD|BOOKED], hold_id, hold_expires_at, version)
+holds    (hold_id, user_id, event_id, seat_ids[], expires_at, status)
+orders   (order_id, hold_id, user_id, amount, status, idempotency_key UNIQUE)
+payments (payment_id, order_id, psp_reference, status)</code></pre>
+<p>Seats for one event live on one shard (shard by event_id) so a multi-seat hold is a single-shard transaction.</p>
+<h3>3. High-level design</h3>
+<pre class="mermaid">flowchart LR
+  U[User] --> CDN[CDN: event pages, seat map snapshot]
+  U --> WR[Virtual waiting room]
+  WR --> BS[Booking service]
+  BS --> SDB[(Inventory DB: strongly consistent, sharded by event)]
+  BS --> OS[Order / checkout orchestrator]
+  OS --> PAY[Payment service] --> PSP[Payment provider]
+  OS --> TK[Ticket issuance]
+  EXP[Hold expiry worker] --> SDB
+  SDB -- seat changes --> PUB[[Seat-status stream]] --> U</pre>
+<h3>4. Deep dives</h3>
+<h4>Preventing double booking</h4>
+<p>Hold seats with an atomic conditional update in one transaction:</p>
+<pre><code>UPDATE seats
+SET status='HELD', hold_id=:h, hold_expires_at=now()+interval '10 min'
+WHERE event_id=:e AND seat_id IN (:s1,:s2)
+  AND (status='AVAILABLE' OR (status='HELD' AND hold_expires_at &lt; now()));
+-- rows_updated must equal 2, otherwise ROLLBACK and tell the user a seat was taken</code></pre>
+<p>Alternatives: <code>SELECT ... FOR UPDATE</code> (pessimistic), or a Redis lock per seat with TTL as a fast pre-filter (the DB constraint remains the source of truth). For general admission / product stock, use a counter: <code>UPDATE stock SET qty=qty-1 WHERE sku=? AND qty &gt;= 1</code>.</p>
+<h4>Hold expiry</h4>
+<p>Holds carry <code>expires_at</code>. The conditional update above already treats expired holds as available (lazy), and a worker sweeps expired holds to update status and notify. No seat stays stuck if a user abandons checkout.</p>
+<h4>Checkout saga</h4>
+<ol>
+<li>Create order (idempotency key from the client) → status <code>PENDING</code>.</li>
+<li>Charge payment via PSP with the same idempotency key.</li>
+<li>On success: mark seats <code>BOOKED</code> (conditional on the hold still being ours), order <code>CONFIRMED</code>, issue tickets.</li>
+<li>On failure: release hold, order <code>FAILED</code>.</li>
+<li>Edge case: payment succeeds but the hold expired a moment earlier and the seat was resold → compensate with an automatic refund. Minimise by extending holds while a payment is in flight.</li>
+</ol>
+<p>Payment results often arrive by webhook; handle webhooks idempotently and reconcile periodically against the PSP.</p>
+<h4>Flash sales</h4>
+<ul>
+<li><strong>Virtual waiting room</strong>: admit users in batches at a rate the booking service can handle; others see their queue position. Protects the core DB and gives fairness.</li>
+<li>Serve event pages and seat maps from CDN/cache; push seat status changes via SSE/WebSocket rather than having everyone poll.</li>
+<li>Pre-load hot inventory counters into Redis and decrement atomically (Lua) to reject sold-out requests early, while the DB still makes the final decision.</li>
+<li>Rate limit per user; bot detection.</li>
+</ul>
+</section>
+
+<section id="dist-cache" data-toc="Design: distributed cache"><h2><span class="num">§12</span>Design a distributed cache (Redis / Memcached cluster)</h2>
+<label class="done-mark"><input type="checkbox" id="done-dist-cache" data-sec="dist-cache"> Mark as understood</label>
+<div class="case-head"><div class="skills"><span class="chip">consistent hashing</span><span class="chip">eviction</span><span class="chip">replication</span><span class="chip">invalidation</span><span class="chip">hot keys</span></div></div>
+<h3>1. Requirements</h3>
+<ul>
+<li><code>get</code>, <code>set</code> with TTL, <code>delete</code>; values up to 1 MB.</li>
+<li>Sub-millisecond latency, millions of ops/s, tens of TB of memory across hundreds of nodes.</li>
+<li>Add/remove nodes with minimal disruption; survive node failure.</li>
+<li>Eventual consistency acceptable; it is a cache, the DB is the source of truth.</li>
+</ul>
+<h3>2. Architecture choices</h3>
+<div class="grid2">
+<div><h4>Client-side routing</h4><p>A smart client library holds the ring/slot map and talks to the right node directly. Lowest latency, but every client must update its map.</p></div>
+<div><h4>Proxy routing</h4><p>Clients talk to a proxy tier (Twemproxy, mcrouter, Envoy) that routes. Simpler clients, central control of routing, replication and failover; one extra hop.</p></div>
+</div>
+<pre class="mermaid">flowchart LR
+  APP[App servers + client library] --> CFG[Config service: ring / slot map via etcd]
+  APP --> N1[Node 1 primary] --> N1R[Replica]
+  APP --> N2[Node 2 primary] --> N2R[Replica]
+  APP --> N3[Node N primary] --> N3R[Replica]
+  CFG -. health checks / failover .- N1 & N2 & N3</pre>
+<h3>3. Deep dives</h3>
+<h4>Partitioning</h4>
+<p>Consistent hashing with virtual nodes, or fixed hash slots. Membership and slot assignments live in a coordination service (etcd/ZooKeeper) or are gossiped between nodes (Redis Cluster). Adding a node migrates a share of slots; during migration, a node redirects requests for moving keys (Redis <code>ASK</code>/<code>MOVED</code>).</p>
+<h4>Single node internals</h4>
+<ul>
+<li>Hash table with incremental rehashing (avoid long pauses when resizing).</li>
+<li>Memory management: slab allocator with size classes (Memcached) to avoid fragmentation.</li>
+<li>Eviction: approximated LRU/LFU when memory is full; TTL expiry lazily on access plus active sampling.</li>
+<li>Event loop (epoll) with non-blocking I/O; Memcached is multithreaded, Redis single-threaded execution with I/O threads.</li>
+</ul>
+<h4>Replication and failure</h4>
+<p>Each primary has 1 to 2 async replicas in other AZs. Failure detection by heartbeats; a replica is promoted. For pure caching you may skip replicas and accept misses, but then a node failure shifts load to the DB; size for it, and warm replacement nodes.</p>
+<h4>Consistency with the DB</h4>
+<p>Cache-aside with delete-on-write, TTLs as a safety net, CDC-based invalidation for completeness, leases to prevent stale sets after concurrent read/delete races.</p>
+<h4>Hot keys and big keys</h4>
+<p>Detect via sampling, then local L1 caches, replicated hot keys, and splitting big values. Rate limit abusive clients.</p>
+</section>
+
+<section id="kafka" data-toc="Design: distributed message queue"><h2><span class="num">§13</span>Design a distributed message queue (Kafka)</h2>
+<label class="done-mark"><input type="checkbox" id="done-kafka" data-sec="kafka"> Mark as understood</label>
+<div class="case-head"><div class="skills"><span class="chip">partitioning</span><span class="chip">consumer groups</span><span class="chip">offsets</span><span class="chip">replication</span><span class="chip">delivery guarantees</span></div></div>
+<h3>1. Requirements</h3>
+<ul>
+<li>Producers publish to named topics; consumers subscribe in groups.</li>
+<li>Ordered within a partition; durable (survive broker loss); configurable retention; replay from any offset.</li>
+<li>Throughput of GB/s cluster-wide; latency of milliseconds.</li>
+<li>At-least-once by default; exactly-once option.</li>
+</ul>
+<h3>2. High-level design</h3>
+<pre class="mermaid">flowchart LR
+  P1[Producer] --> B1[Broker 1: leader P0, follower P1]
+  P2[Producer] --> B2[Broker 2: leader P1, follower P2]
+  B3[Broker 3: leader P2, follower P0]
+  B1 <--> B2 <--> B3
+  CTRL[Controller quorum: Raft metadata] -.- B1 & B2 & B3
+  B1 & B2 & B3 --> CG1[Consumer group A]
+  B1 & B2 & B3 --> CG2[Consumer group B]</pre>
+<h3>3. Deep dives</h3>
+<h4>Storage</h4>
+<p>Each partition is a directory of segment files (e.g. 1 GB each) plus sparse offset and time indexes. Appends are sequential; old segments are deleted or compacted whole. Batching on the producer (linger.ms, batch.size) and compression of batches give huge throughput. Reads served from page cache via zero-copy.</p>
+<h4>Write path</h4>
+<ol>
+<li>Producer fetches metadata (which broker leads each partition), picks the partition by key hash.</li>
+<li>Sends a batch to the leader; leader appends to its log.</li>
+<li>Followers fetch from the leader; once all ISR have it, the high watermark advances.</li>
+<li>Leader acks per the <code>acks</code> setting.</li>
+</ol>
+<h4>Read path and consumer groups</h4>
+<p>A group coordinator broker assigns partitions to group members, tracks heartbeats, and triggers rebalances. Consumers pull (long-poll fetch) from leaders, process, and commit offsets. Pull lets slow consumers go at their own pace and enables batching.</p>
+<h4>Failure handling</h4>
+<p>If a leader dies, the controller elects a new leader from the ISR. Producers retry against the new leader; idempotent producer sequence numbers drop duplicates. A consumer crash triggers rebalance; its partitions resume from the last committed offset (so at-least-once).</p>
+<h4>Design trade-offs to state</h4>
+<ul>
+<li>More partitions = more parallelism but more open files, longer failover and rebalance.</li>
+<li>Ordering only per partition; choose keys carefully (all events of one order on one partition).</li>
+<li>Retention by time vs compaction by key; tiered storage moves old segments to object storage.</li>
+<li>Push vs pull consumers; Kafka chose pull for back pressure and batching.</li>
+</ul>
+</section>
+
+<section id="check3" data-toc="Self-check"><h2><span class="num">§14</span>Self-check: Level 3</h2>
+<label class="done-mark"><input type="checkbox" id="done-check3" data-sec="check3"> Mark as understood</label>
+<details class="q"><summary>Why must segments in ABR streaming start with keyframes?</summary><div class="a"><p>A player switching renditions starts decoding a new segment from a different encoding; it needs a full frame to begin, since P/B frames depend on previous frames of the same encoding.</p></div></details>
+<details class="q"><summary>Why do geohash proximity queries check 9 cells?</summary><div class="a"><p>A nearby point can lie just across a cell boundary with a completely different prefix. Querying the cell and its eight neighbours, then filtering by exact distance, avoids missing them.</p></div></details>
+<details class="q"><summary>How does BM25 improve on TF-IDF?</summary><div class="a"><p>Term frequency saturates (via k1), so repeating a word many times has diminishing returns, and scores are normalised by document length (via b) so long documents are not unfairly favoured.</p></div></details>
+<details class="q"><summary>Why is Elasticsearch "near real-time"?</summary><div class="a"><p>Indexed documents sit in an in-memory buffer until a refresh (default ~1 s) writes them into a new searchable segment.</p></div></details>
+<details class="q"><summary>Give the SQL that prevents double booking without explicit locks.</summary><div class="a"><p>An atomic conditional update: <code>UPDATE seats SET status='HELD', hold_id=? WHERE seat_id=? AND status='AVAILABLE'</code>, and check that exactly the expected number of rows changed; otherwise roll back.</p></div></details>
+<details class="q"><summary>2PC vs saga: when would you use each?</summary><div class="a"><p>2PC for atomicity inside one database system or tightly coupled participants with short transactions (it blocks if the coordinator fails). Sagas across microservices and long-running flows: local transactions with compensations, giving up isolation.</p></div></details>
+<details class="q"><summary>What problem does the transactional outbox solve?</summary><div class="a"><p>The dual-write problem: updating a DB and publishing an event are not atomic. Writing the event to an outbox table in the same transaction, then relaying it, guarantees the event is published if and only if the change committed (at least once).</p></div></details>
+<details class="q"><summary>Why use virtual nodes in consistent hashing?</summary><div class="a"><p>To spread load evenly (few random positions are uneven), to spread a failed node's load across many nodes instead of one successor, and to weight bigger machines with more vnodes.</p></div></details>
+<details class="q"><summary>With acks=all and min.insync.replicas=2 on RF=3, what failures can Kafka survive without losing acknowledged writes?</summary><div class="a"><p>Loss of any one broker. Every acked write is on at least two in-sync replicas; with unclean leader election disabled, a new leader is chosen only from the ISR.</p></div></details>
+<details class="q"><summary>Describe four techniques for a hot key in a cache.</summary><div class="a"><p>In-process L1 cache with short TTL, replicating the key across N nodes with random read selection, request coalescing per key, and detecting heavy hitters to apply these automatically. Also split big values.</p></div></details>
+</section>
+
+  </article>
+</div>
+<footer class="foot">System Design Course · Level 3 of 4 · Tick "Mark as understood" as you go; progress is saved in this browser only.</footer>
+<script>(function () {
+  var KEY = "sd-progress:" + document.title;
+  var state = {};
+  try { state = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { state = {}; }
+  var boxes = Array.prototype.slice.call(document.querySelectorAll(".done-mark input"));
+  function render() {
+    var done = 0;
+    boxes.forEach(function (b) {
+      var on = !!state[b.dataset.sec];
+      b.checked = on; if (on) done++;
+      var link = document.querySelector('.toc a[data-sec="' + b.dataset.sec + '"]');
+      if (link) link.classList.toggle("done", on);
+    });
+    var pct = boxes.length ? Math.round(done / boxes.length * 100) : 0;
+    document.getElementById("pbar").style.width = pct + "%";
+    document.getElementById("ptext").textContent = done + " of " + boxes.length + " sections understood";
+  }
+  boxes.forEach(function (b) {
+    b.addEventListener("change", function () {
+      state[b.dataset.sec] = b.checked;
+      try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+      render();
+    });
+  });
+  render();
+  // collapse contents on small screens
+  if (window.matchMedia("(max-width: 900px)").matches) { var d = document.getElementById("toc-details"); if (d) d.open = false; }
+  // scroll spy
+  var links = {};
+  document.querySelectorAll(".toc a[data-sec]").forEach(function (a) { links[a.dataset.sec] = a; });
+  if ("IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting) {
+          Object.keys(links).forEach(function (k) { links[k].classList.remove("active"); });
+          var l = links[e.target.id]; if (l) l.classList.add("active");
+        }
+      });
+    }, { rootMargin: "-10% 0px -80% 0px" });
+    document.querySelectorAll("article > section[id]").forEach(function (s) { io.observe(s); });
+  }
+})();
+</script>
+
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script>
+(function () {
+  var dark = document.documentElement.dataset.theme === "dark" ||
+    (!document.documentElement.dataset.theme && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  mermaid.initialize({ startOnLoad: true, theme: dark ? "dark" : "default", securityLevel: "strict" });
+})();
+</script>
+</body>
+</html>

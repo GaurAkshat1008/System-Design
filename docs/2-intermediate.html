@@ -1,0 +1,742 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>System Design Intermediate</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>/* Layout: header band, then a sticky contents rail beside a single 46rem reading column. Engineering-notebook feel. */
+:root {
+  --bg: #F4F5F8;
+  --surface: #FFFFFF;
+  --fg: #151A22;
+  --muted: #586273;
+  --line: #DCE0E8;
+  --accent: #2F4BD0;
+  --accent-soft: #E7EBFC;
+  --key: #0E6B59;
+  --key-soft: #E1F3EE;
+  --tip: #8F5500;
+  --tip-soft: #FFF2DC;
+  --warn: #B3261E;
+  --warn-soft: #FCE8E6;
+  --code-bg: #ECEFF4;
+  --f-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0E1116; --surface: #161A21; --fg: #E5E8EE; --muted: #98A1B0; --line: #29303B;
+    --accent: #93A6FF; --accent-soft: #1D2646; --key: #5FD0B5; --key-soft: #112C26;
+    --tip: #F0B458; --tip-soft: #2D2313; --warn: #FF8D84; --warn-soft: #321A18; --code-bg: #1B2029;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0E1116; --surface: #161A21; --fg: #E5E8EE; --muted: #98A1B0; --line: #29303B;
+  --accent: #93A6FF; --accent-soft: #1D2646; --key: #5FD0B5; --key-soft: #112C26;
+  --tip: #F0B458; --tip-soft: #2D2313; --warn: #FF8D84; --warn-soft: #321A18; --code-bg: #1B2029;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  background: var(--bg); color: var(--fg);
+  font-family: var(--f-body); font-size: 16px; line-height: 1.65;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+a { color: var(--accent); text-underline-offset: 2px; }
+a:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+
+.masthead { max-width: 76rem; margin: 0 auto; padding-block: 2.5rem 1.75rem; border-bottom: 1px solid var(--line); }
+.crumbs { font-family: var(--f-mono); font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); display: flex; gap: 0.75rem; flex-wrap: wrap; }
+.crumbs .lvl { color: var(--accent); font-weight: 600; }
+.masthead h1 { font-family: var(--f-display); font-size: clamp(2rem, 5vw, 3.1rem); line-height: 1.08; margin: 0.6rem 0 0.8rem; letter-spacing: -0.02em; text-wrap: balance; }
+.masthead .lede { max-width: 46rem; color: var(--muted); font-size: 1.08rem; margin: 0; }
+.meta-row { display: flex; flex-wrap: wrap; gap: 1.5rem 2.5rem; margin-top: 1.5rem; }
+.meta-row div { min-width: 0; }
+.meta-row dt { font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.meta-row dd { margin: 0.15rem 0 0; font-weight: 500; }
+.progress { margin-top: 1.5rem; display: flex; align-items: center; gap: 0.9rem; font-family: var(--f-mono); font-size: 0.82rem; color: var(--muted); }
+.progress .bar { flex: 0 1 16rem; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.progress .bar i { display: block; height: 100%; width: 0; background: var(--key); transition: width .3s; }
+
+.layout { max-width: 76rem; margin: 0 auto; display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 3rem; padding-block: 2rem 5rem; }
+@media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; } }
+.toc { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 1rem); align-self: start; max-height: calc(100vh - 2rem); overflow-y: auto; font-size: 0.88rem; }
+@media (max-width: 900px) { .toc { position: static; max-height: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0.75rem 1rem; } }
+.toc summary { font-family: var(--f-mono); font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); cursor: pointer; padding-block: 0.25rem; }
+.toc ol { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.1rem; }
+.toc a { display: flex; gap: 0.55rem; text-decoration: none; color: var(--muted); padding: 0.28rem 0.5rem; border-radius: 5px; line-height: 1.35; }
+.toc a:hover { color: var(--fg); background: var(--accent-soft); }
+.toc a.active { color: var(--accent); background: var(--accent-soft); font-weight: 500; }
+.toc a .n { font-family: var(--f-mono); font-size: 0.75rem; min-width: 1.4rem; padding-top: 0.1rem; }
+.toc a.done .n::after { content: " ✓"; color: var(--key); }
+.toc .grp { font-family: var(--f-mono); font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 0.9rem 0.5rem 0.2rem; opacity: 0.8; }
+
+article { max-width: 48rem; min-width: 0; }
+article > section { padding-block: 0.5rem 2.5rem; border-bottom: 1px solid var(--line); margin-bottom: 2rem; scroll-margin-top: 1rem; }
+article > section:last-child { border-bottom: 0; }
+.part-label { font-family: var(--f-mono); font-size: 0.74rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); margin: 3rem 0 1rem; padding-top: 1rem; border-top: 2px solid var(--accent); }
+h2 { font-family: var(--f-display); font-size: 1.85rem; line-height: 1.15; letter-spacing: -0.015em; margin: 0.5rem 0 0.4rem; text-wrap: balance; }
+h2 .num { font-family: var(--f-mono); font-size: 0.95rem; color: var(--muted); font-weight: 500; display: block; margin-bottom: 0.3rem; letter-spacing: 0; }
+h3 { font-family: var(--f-display); font-size: 1.28rem; margin: 2rem 0 0.5rem; letter-spacing: -0.01em; text-wrap: balance; }
+h4 { font-size: 1rem; margin: 1.5rem 0 0.4rem; }
+p, li { max-width: 68ch; }
+ul, ol { padding-left: 1.3rem; }
+li { margin-block: 0.25rem; }
+li::marker { color: var(--muted); }
+strong { font-weight: 600; }
+code { font-family: var(--f-mono); font-size: 0.86em; background: var(--code-bg); padding: 0.1em 0.35em; border-radius: 4px; }
+pre { background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.1rem; overflow-x: auto; font-size: 0.84rem; line-height: 1.55; }
+pre code { background: none; padding: 0; font-size: inherit; }
+pre.mermaid { background: var(--surface); text-align: center; }
+.done-mark { display: inline-flex; align-items: center; gap: 0.45rem; font-family: var(--f-mono); font-size: 0.76rem; color: var(--muted); cursor: pointer; margin-bottom: 0.75rem; user-select: none; }
+.done-mark input { accent-color: var(--key); width: 1rem; height: 1rem; }
+
+.tbl { overflow-x: auto; margin: 1rem 0 1.25rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+th, td { text-align: left; padding: 0.55rem 0.8rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 500; background: var(--bg); }
+tr:last-child td { border-bottom: 0; }
+td.num, .tabnum { font-variant-numeric: tabular-nums; font-family: var(--f-mono); font-size: 0.85rem; white-space: nowrap; }
+
+.callout { border-radius: 8px; padding: 0.85rem 1.1rem; margin: 1.25rem 0; border: 1px solid; }
+.callout > :first-child { margin-top: 0; } .callout > :last-child { margin-bottom: 0; }
+.callout .lbl { display: block; font-family: var(--f-mono); font-size: 0.7rem; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 600; margin-bottom: 0.3rem; }
+.callout.key { background: var(--key-soft); border-color: color-mix(in srgb, var(--key) 30%, transparent); }
+.callout.key .lbl { color: var(--key); }
+.callout.tip { background: var(--tip-soft); border-color: color-mix(in srgb, var(--tip) 30%, transparent); }
+.callout.tip .lbl { color: var(--tip); }
+.callout.warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
+.callout.warn .lbl { color: var(--warn); }
+
+.case-head { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.2rem; margin: 1rem 0 1.5rem; display: grid; gap: 0.4rem; }
+.case-head .skills { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.chip { font-family: var(--f-mono); font-size: 0.72rem; padding: 0.15rem 0.5rem; border-radius: 999px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; margin: 1rem 0; }
+.grid2 > div { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0.9rem 1rem; min-width: 0; }
+.grid2 > div h4 { margin-top: 0; }
+.grid2 > div > :last-child { margin-bottom: 0; }
+
+details.q { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; margin: 0.6rem 0; }
+details.q summary { cursor: pointer; padding: 0.7rem 1rem; font-weight: 500; }
+details.q[open] summary { border-bottom: 1px solid var(--line); }
+details.q .a { padding: 0.6rem 1rem 0.9rem; }
+details.q .a > :first-child { margin-top: 0; } details.q .a > :last-child { margin-bottom: 0; }
+.foot { max-width: 76rem; margin: 0 auto; padding-block: 2rem 3rem; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.88rem; }
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <div class="crumbs"><a href="index.html">System Design Course</a><span class="lvl">Level 2 of 4</span><span>Intermediate</span></div>
+  <h1>System Design Intermediate</h1>
+  <p class="lede">Fan-out, real-time connections, message queues, retries and idempotency, ordering, Bloom filters, tries, offline pipelines and file sync, then six designs: news feed, chat, notifications, web crawler, typeahead and file storage.</p>
+  <dl class="meta-row"><div><dt>Prerequisites</dt><dd>Levels 0 and 1</dd></div><div><dt>Time</dt><dd>12 to 15 hours</dd></div><div><dt>Next</dt><dd>Level 3: Advanced</dd></div><div><dt>Sections</dt><dd>17</dd></div></dl>
+  <div class="progress"><div class="bar"><i id="pbar"></i></div><span id="ptext">0 of 17 sections understood</span></div>
+</header>
+<div class="layout">
+  <nav class="toc" aria-label="Contents"><details open id="toc-details"><summary>Contents</summary><ol><li class="grp">Part A · Concepts</li><li><a href="#fanout" data-sec="fanout"><span class="n">01</span><span>Fan-out: write vs read</span></a></li><li><a href="#denorm" data-sec="denorm"><span class="n">02</span><span>Denormalization and sharding in practice</span></a></li><li><a href="#realtime" data-sec="realtime"><span class="n">03</span><span>Real-time: polling to WebSockets</span></a></li><li><a href="#queues" data-sec="queues"><span class="n">04</span><span>Message queues and pub/sub</span></a></li><li><a href="#idempotency" data-sec="idempotency"><span class="n">05</span><span>Retries and idempotency</span></a></li><li><a href="#ordering" data-sec="ordering"><span class="n">06</span><span>Message ordering</span></a></li><li><a href="#bloom" data-sec="bloom"><span class="n">07</span><span>Bloom filters</span></a></li><li><a href="#tries" data-sec="tries"><span class="n">08</span><span>Tries and top-K</span></a></li><li><a href="#pipelines" data-sec="pipelines"><span class="n">09</span><span>Offline aggregation pipelines</span></a></li><li><a href="#sync" data-sec="sync"><span class="n">10</span><span>Chunking, sync and conflicts</span></a></li><li class="grp">Part B · Case studies</li><li><a href="#news-feed" data-sec="news-feed"><span class="n">11</span><span>Design: Twitter / news feed</span></a></li><li><a href="#chat" data-sec="chat"><span class="n">12</span><span>Design: chat app (WhatsApp)</span></a></li><li><a href="#notifications" data-sec="notifications"><span class="n">13</span><span>Design: notification system</span></a></li><li><a href="#crawler" data-sec="crawler"><span class="n">14</span><span>Design: web crawler</span></a></li><li><a href="#typeahead" data-sec="typeahead"><span class="n">15</span><span>Design: typeahead / autocomplete</span></a></li><li><a href="#dropbox" data-sec="dropbox"><span class="n">16</span><span>Design: file storage (Dropbox)</span></a></li><li><a href="#check2" data-sec="check2"><span class="n">17</span><span>Self-check</span></a></li></ol></details></nav>
+  <article>
+<div class="callout key"><span class="lbl">What changes at this level</span>
+<p>Beginner problems were mostly "store and look up". Intermediate problems add <strong>time and many parties</strong>: data must be pushed to many users, delivered reliably through failures, kept in order, and synchronised across devices. Part A teaches the mechanisms; Part B applies them to six classic problems.</p></div>
+
+<div class="part-label">Part A · Concepts</div>
+
+<section id="fanout" data-toc="Fan-out: write vs read"><h2><span class="num">§01</span>Fan-out on write vs fan-out on read</h2>
+<label class="done-mark"><input type="checkbox" id="done-fanout" data-sec="fanout"> Mark as understood</label>
+<p>When one event must reach many readers (a post to followers, a message to a group), you choose <strong>when</strong> to do the work of distributing it.</p>
+<div class="grid2">
+<div><h4>Fan-out on write (push)</h4><p>When a user posts, immediately insert the post ID into each follower's precomputed timeline (a "inbox", often a Redis list).</p><ul><li>Reads are O(1): just read your inbox.</li><li>Writes cost O(followers).</li><li>Wasted work for inactive followers.</li><li>A user with 100M followers makes one post cost 100M writes.</li></ul></div>
+<div><h4>Fan-out on read (pull)</h4><p>When a user opens their feed, fetch recent posts from everyone they follow and merge.</p><ul><li>Writes are O(1).</li><li>Reads cost O(followees), with a k-way merge.</li><li>Always fresh, no wasted work.</li><li>Slow for users who follow thousands.</li></ul></div>
+</div>
+<h3>The hybrid (what real systems do)</h3>
+<p>Push for normal users; <strong>pull for celebrities</strong> (accounts above a follower threshold, say 10k to 1M). At read time, take the precomputed inbox and merge in recent posts from the few celebrities the user follows. Also skip pushing to inactive users (compute their feed on demand when they return).</p>
+<div class="callout key"><span class="lbl">The celebrity (hot key) problem</span><p>Any system where popularity follows a power law has a few entities that are millions of times hotter than average. Name them explicitly in interviews and give them a special path: pull instead of push, extra cache replicas, key splitting, or rate-limited fan-out spread over time.</p></div>
+</section>
+
+<section id="denorm" data-toc="Denormalization and sharding in practice"><h2><span class="num">§02</span>Denormalization and sharding in practice</h2>
+<label class="done-mark"><input type="checkbox" id="done-denorm" data-sec="denorm"> Mark as understood</label>
+<p>At scale, reads must hit one partition and avoid joins. That means designing tables around queries, not entities.</p>
+<ul>
+<li><strong>Query-first modelling</strong> (the Cassandra way): list every query, then create one table per query, keyed so the query is a single-partition read. Data is duplicated across tables; writes update all of them.</li>
+<li><strong>Precomputed aggregates</strong>: store <code>like_count</code> on the post row instead of <code>COUNT(*)</code> over likes. Update with atomic increments, or asynchronously from an event stream for very hot counters.</li>
+<li><strong>Embed what you read together</strong>: store author name and avatar URL with a post (accept that renames propagate lazily).</li>
+<li><strong>Co-locate related data</strong>: shard messages by <code>conversation_id</code> so a conversation is one partition; shard a user's data by <code>user_id</code>.</li>
+<li><strong>Bound partition size</strong>: a partition that grows forever (all messages of a 10-year-old group chat) becomes a hot, huge partition. Add a time bucket to the key: <code>(conversation_id, month)</code>.</li>
+</ul>
+<pre><code>-- Cassandra: messages by conversation, newest first, bucketed by month
+CREATE TABLE messages (
+  conversation_id bigint,
+  bucket          int,          -- yyyymm
+  message_id      bigint,       -- Snowflake: time-sortable
+  sender_id       bigint,
+  body            text,
+  PRIMARY KEY ((conversation_id, bucket), message_id)
+) WITH CLUSTERING ORDER BY (message_id DESC);</code></pre>
+</section>
+
+<section id="realtime" data-toc="Real-time: polling to WebSockets"><h2><span class="num">§03</span>Real-time communication: polling, long polling, SSE, WebSockets</h2>
+<label class="done-mark"><input type="checkbox" id="done-realtime" data-sec="realtime"> Mark as understood</label>
+<div class="tbl"><table>
+<thead><tr><th>Technique</th><th>How</th><th>Latency</th><th>Cost</th><th>Use when</th></tr></thead>
+<tbody>
+<tr><td>Short polling</td><td>Client asks every N seconds</td><td>Up to N s</td><td>Many empty requests</td><td>Updates are rare and staleness OK</td></tr>
+<tr><td>Long polling</td><td>Client asks; server holds the request open until data arrives or timeout (~30 s), client immediately re-asks</td><td>Near real-time</td><td>One held connection per client, reconnect overhead</td><td>Fallback when WebSockets are blocked</td></tr>
+<tr><td>Server-Sent Events</td><td>One HTTP response that stays open; server streams <code>data:</code> events; auto-reconnect with <code>Last-Event-ID</code></td><td>Real-time</td><td>Server → client only</td><td>Notifications, live scores, LLM token streaming</td></tr>
+<tr><td>WebSockets</td><td>HTTP Upgrade to a persistent full-duplex TCP channel</td><td>Real-time, both directions</td><td>Stateful connections; harder to load balance</td><td>Chat, multiplayer, collaborative editing, live location</td></tr>
+</tbody></table></div>
+
+<h3>Running WebSockets at scale</h3>
+<ul>
+<li><strong>Connection servers (gateways)</strong>: a dedicated tier that only holds connections. A tuned server can hold hundreds of thousands to a few million idle connections (memory per connection ~ 10 to 50 KB). 100M concurrent users ≈ 100 to 500 gateway servers.</li>
+<li><strong>Session registry</strong>: when a user connects, record <code>user_id → gateway_id</code> in Redis (with TTL refreshed by heartbeats). To deliver to a user, look up their gateway and send to it (directly or via that gateway's pub/sub channel).</li>
+<li><strong>Load balancing</strong>: L4 or L7 LB with WebSocket support; least-connections balancing. Connections are long-lived, so rebalancing happens only on reconnect.</li>
+<li><strong>Heartbeats</strong>: ping/pong every 20 to 30 s to detect dead connections (mobile networks drop silently) and to keep NAT/proxy mappings alive.</li>
+<li><strong>Deploys</strong>: draining a gateway disconnects its users; clients reconnect with <strong>exponential backoff and jitter</strong> to avoid a reconnect storm. Clients resume from the last message ID they received.</li>
+<li><strong>Keep gateways dumb</strong>: business logic lives in stateless services behind them, so gateways rarely need redeploying.</li>
+</ul>
+</section>
+
+<section id="queues" data-toc="Message queues and pub/sub"><h2><span class="num">§04</span>Message queues and pub/sub in depth</h2>
+<label class="done-mark"><input type="checkbox" id="done-queues" data-sec="queues"> Mark as understood</label>
+<div class="tbl"><table>
+<thead><tr><th></th><th>Kafka</th><th>RabbitMQ</th><th>SQS</th></tr></thead>
+<tbody>
+<tr><td>Model</td><td>Distributed append-only log, partitioned topics</td><td>Broker with exchanges routing to queues</td><td>Managed queue</td></tr>
+<tr><td>After consumption</td><td>Messages stay (retention by time/size); consumers track offsets; can replay</td><td>Deleted on ack</td><td>Deleted on ack (visibility timeout)</td></tr>
+<tr><td>Ordering</td><td>Per partition</td><td>Per queue (with single consumer)</td><td>FIFO queues per message group; standard queues best-effort</td></tr>
+<tr><td>Throughput</td><td>Very high (millions/s)</td><td>High (tens of thousands/s per node)</td><td>Nearly unlimited (standard)</td></tr>
+<tr><td>Routing</td><td>Topic + partition key</td><td>Rich (direct, topic, fanout, headers)</td><td>Simple</td></tr>
+<tr><td>Best for</td><td>Event streams, multiple independent consumers, replay, analytics</td><td>Task queues, complex routing, per-message acks, priorities</td><td>Simple decoupling without operations work</td></tr>
+</tbody></table></div>
+<h3>Patterns you will use</h3>
+<ul>
+<li><strong>Work queue</strong>: many workers compete for tasks; each task handled once.</li>
+<li><strong>Pub/sub fan-out</strong>: one event, many subscriber groups (search indexer, notification service, analytics each get every event).</li>
+<li><strong>Dead-letter queue</strong>: messages that fail N times are parked for inspection rather than blocking the queue (a "poison pill").</li>
+<li><strong>Priority queues</strong>: separate queues per priority (OTP codes vs marketing emails), with more workers on the high-priority ones; never let low-priority backlog delay critical messages.</li>
+<li><strong>Delayed delivery</strong>: SQS delay seconds, a Redis sorted set scored by due time, or a scheduler service. Used for retries and scheduled notifications.</li>
+<li><strong>Visibility timeout / ack deadline</strong>: a received message is hidden; if not acked in time it reappears for another worker. So handlers must be idempotent.</li>
+</ul>
+</section>
+
+<section id="idempotency" data-toc="Retries and idempotency"><h2><span class="num">§05</span>Retries, idempotency and delivery semantics</h2>
+<label class="done-mark"><input type="checkbox" id="done-idempotency" data-sec="idempotency"> Mark as understood</label>
+<p>Networks fail ambiguously: if a request times out, you do not know whether the server did the work. The only safe recovery is to retry, and the only safe retry is one that cannot double-apply. That combination is the backbone of reliable distributed systems.</p>
+<h3>Retry discipline</h3>
+<ul>
+<li><strong>Exponential backoff</strong>: <code>delay = base × 2^attempt</code>, capped.</li>
+<li><strong>Jitter</strong>: randomise (<code>delay = random(0, cap)</code>, "full jitter") so thousands of clients do not retry in synchronised waves.</li>
+<li><strong>Retry budget</strong>: limit retries to, say, 10% of traffic so retries cannot multiply load during an outage (retry storms).</li>
+<li>Retry only <strong>transient</strong> errors (timeouts, 503, 429 with <code>Retry-After</code>), never 400s.</li>
+</ul>
+<h3>Making operations idempotent</h3>
+<ul>
+<li><strong>Idempotency key</strong>: the client generates a unique ID per logical operation. The server stores <code>(key → result)</code>; a repeat returns the stored result. Store it in the same transaction as the effect, or use a unique constraint.</li>
+<li><strong>Natural idempotency</strong>: "set status to SENT" is idempotent; "increment counter" is not. Prefer absolute writes.</li>
+<li><strong>Dedup table</strong> for consumers: record processed message IDs (with TTL) and skip repeats.</li>
+<li><strong>Conditional writes</strong>: <code>UPDATE ... WHERE version = 7</code>; only the first attempt matches.</li>
+</ul>
+<h3>Delivery semantics</h3>
+<div class="tbl"><table>
+<thead><tr><th>Guarantee</th><th>Mechanism</th><th>Risk</th></tr></thead>
+<tbody>
+<tr><td>At-most-once</td><td>Ack/commit offset before processing</td><td>Crash after ack loses the message</td></tr>
+<tr><td>At-least-once</td><td>Process, then ack</td><td>Crash after processing but before ack causes redelivery (duplicate)</td></tr>
+<tr><td>Effectively exactly-once</td><td>At-least-once + idempotent processing (or transactional offset + output commit)</td><td>Complexity</td></tr>
+</tbody></table></div>
+<div class="callout tip"><span class="lbl">Interview phrase to use</span><p>"Delivery is at-least-once, so consumers are idempotent: each message carries an ID and we dedupe on it before applying side effects."</p></div>
+</section>
+
+<section id="ordering" data-toc="Message ordering"><h2><span class="num">§06</span>Message ordering and sequencing</h2>
+<label class="done-mark"><input type="checkbox" id="done-ordering" data-sec="ordering"> Mark as understood</label>
+<p>Total order across a whole distributed system is expensive. You almost never need it. You need order <strong>within a scope</strong>: a conversation, a document, an account.</p>
+<ul>
+<li><strong>Partition by the ordering scope</strong>: all messages of one conversation go to the same Kafka partition (key = conversation_id), which preserves their order.</li>
+<li><strong>Sequence numbers per scope</strong>: assign a monotonically increasing number per conversation at the server that owns it (e.g. Redis <code>INCR conv:{id}:seq</code>, or the DB). Clients sort and detect gaps ("I have 41 and 43, fetch 42").</li>
+<li><strong>Timestamps are not enough</strong>: clocks on different servers drift (milliseconds to seconds) and client clocks are arbitrary. Use server-assigned IDs (Snowflake is roughly ordered across machines; strict per-scope order needs one sequencer per scope).</li>
+<li><strong>Client-side IDs</strong>: the client attaches a <code>client_msg_id</code> for dedupe on retry and to replace the "sending..." placeholder with the server-confirmed message.</li>
+<li><strong>Causal order</strong>: a reply must appear after the message it replies to. Store the parent ID; render accordingly.</li>
+</ul>
+</section>
+
+<section id="bloom" data-toc="Bloom filters"><h2><span class="num">§07</span>Bloom filters</h2>
+<label class="done-mark"><input type="checkbox" id="done-bloom" data-sec="bloom"> Mark as understood</label>
+<p>A Bloom filter answers "have I seen this item?" with <strong>no false negatives</strong> and a tunable rate of <strong>false positives</strong>, using a tiny fraction of the memory of a hash set.</p>
+<h3>How it works</h3>
+<ol>
+<li>A bit array of m bits, all 0, and k independent hash functions.</li>
+<li><strong>Add</strong>: compute k hashes of the item, set those k bits to 1.</li>
+<li><strong>Query</strong>: compute the k bits. If any is 0, the item was definitely never added. If all are 1, it was <em>probably</em> added.</li>
+</ol>
+<h3>Sizing</h3>
+<pre><code>False positive rate p ≈ (1 − e^(−k·n/m))^k
+Optimal k = (m/n) · ln 2
+Bits needed m = −n · ln p / (ln 2)^2   ≈ 9.6 bits per item for 1%, 14.4 for 0.1%
+
+Example: 1 billion URLs at 1% FP ≈ 1.2 GB  (vs ~100 GB to store the URLs)</code></pre>
+<h3>Variants and limits</h3>
+<ul>
+<li>Standard Bloom filters <strong>cannot delete</strong>. <strong>Counting Bloom filters</strong> (counters instead of bits) and <strong>Cuckoo filters</strong> support deletion.</li>
+<li>Uses: crawler "already seen URL?", LSM-tree SSTable skipping, cache penetration protection, "username taken?" pre-check, weak-password check.</li>
+<li>Related sketches: <strong>HyperLogLog</strong> (count distinct items in ~12 KB with ~1% error), <strong>Count-Min Sketch</strong> (approximate frequency counts, used for heavy hitters / top-K).</li>
+</ul>
+</section>
+
+<section id="tries" data-toc="Tries and top-K"><h2><span class="num">§08</span>Tries, prefix indexing and top-K</h2>
+<label class="done-mark"><input type="checkbox" id="done-tries" data-sec="tries"> Mark as understood</label>
+<p>A <strong>trie</strong> (prefix tree) stores strings character by character; every node represents a prefix. Finding all words with a prefix p takes O(|p|) to reach the node, then a traversal of its subtree.</p>
+<h3>Making it fast for autocomplete</h3>
+<ul>
+<li>Traversing the whole subtree of "a" is far too slow. <strong>Cache the top-K completions at every node</strong>: each node stores its 5 to 10 most popular completions. A lookup is now O(|prefix|) and returns instantly.</li>
+<li>Cost: memory (K strings per node) and updates (a popularity change must propagate up to every ancestor). So rebuild offline, not on every query.</li>
+<li><strong>Compressed tries / radix trees</strong> merge single-child chains to save memory.</li>
+<li><strong>Alternative</strong>: a flat key-value table <code>prefix → [top K completions]</code> for every prefix up to some length (e.g. 20 chars). Trivially shardable and cacheable; uses more storage but is simple to serve from Redis or a KV store.</li>
+</ul>
+<h3>Top-K computation</h3>
+<ul>
+<li>Exact: count with MapReduce/Spark over the logs, then for each prefix keep a size-K min-heap.</li>
+<li>Streaming and approximate: Count-Min Sketch + heap, or the Space-Saving algorithm, for heavy hitters in real time.</li>
+</ul>
+</section>
+
+<section id="pipelines" data-toc="Offline aggregation pipelines"><h2><span class="num">§09</span>Offline aggregation pipelines (batch processing)</h2>
+<label class="done-mark"><input type="checkbox" id="done-pipelines" data-sec="pipelines"> Mark as understood</label>
+<p>Many features are computed in the background from logs: autocomplete suggestions, recommendations, trending topics, reports. The pattern:</p>
+<pre class="mermaid">flowchart LR
+  A[App servers] -- events --> K[[Kafka]]
+  K --> L[(Data lake: S3 / HDFS, partitioned by hour)]
+  L --> B[Batch job: Spark / MapReduce]
+  B --> O[(Serving store: KV / cache)]
+  O --> S[Online service]</pre>
+<ul>
+<li><strong>MapReduce model</strong>: <em>map</em> each record to key-value pairs, <em>shuffle</em> by key, <em>reduce</em> each key's values. Word count is the canonical example; "count searches per query per week" is the same thing.</li>
+<li><strong>Spark</strong> keeps intermediate data in memory and supports SQL and DAGs of steps; it replaced raw MapReduce in most stacks.</li>
+<li><strong>Scheduling</strong>: Airflow or similar orchestrates daily/hourly jobs with dependencies and retries.</li>
+<li><strong>Publishing results</strong>: write a new versioned dataset, then atomically switch the serving layer to it (blue/green data), so readers never see a half-built index.</li>
+<li><strong>Batch vs stream</strong>: batch is simpler and recomputable but stale by hours; stream processing (Level 4) is fresh but harder. Many systems combine them.</li>
+</ul>
+</section>
+
+<section id="sync" data-toc="Chunking, sync and conflicts"><h2><span class="num">§10</span>Chunking, deduplication, sync and conflict resolution</h2>
+<label class="done-mark"><input type="checkbox" id="done-sync" data-sec="sync"> Mark as understood</label>
+<h3>Chunking</h3>
+<p>Split files into blocks (e.g. 4 MB) and treat each block as an object addressed by its hash (SHA-256). Benefits: resumable and parallel uploads, only changed blocks are re-uploaded, identical blocks are stored once.</p>
+<ul>
+<li><strong>Fixed-size chunking</strong>: simple, but inserting one byte at the start shifts every boundary, so every chunk looks changed.</li>
+<li><strong>Content-defined chunking</strong> (Rabin fingerprint / rolling hash): boundaries are placed where the rolling hash of the last ~48 bytes matches a pattern, so boundaries move with content. An insert only changes the chunks around it.</li>
+</ul>
+<h3>Deduplication</h3>
+<p>Before uploading a chunk, the client sends its hash; if the server already has it (from any user, or an older version), skip the upload. Saves enormous storage and bandwidth. Security note: cross-user dedupe can leak whether a file exists, so some services only dedupe per user.</p>
+<h3>Metadata vs blobs</h3>
+<p>The file system tree (names, folders, versions, which chunks make up each version, permissions) is small and relational, so it goes in a strongly consistent DB. Chunks are large and immutable, so they go in object storage.</p>
+<h3>Sync protocol</h3>
+<ol>
+<li>Client watches the local file system for changes.</li>
+<li>Computes chunks and hashes, asks which are missing, uploads them.</li>
+<li>Commits a new file version to the metadata service referencing the chunk list, conditioned on the base version it edited.</li>
+<li>Metadata service bumps a per-user (or per-namespace) <strong>journal cursor</strong> and notifies other devices (long poll / WebSocket).</li>
+<li>Other devices ask "what changed since cursor X?", download missing chunks, and apply.</li>
+</ol>
+<h3>Conflict resolution</h3>
+<ul>
+<li><strong>Optimistic concurrency</strong>: each commit says "I edited version 7". If the current version is still 7, accept and create version 8. If it is already 8, there is a conflict.</li>
+<li>For opaque files the usual resolution is <strong>keep both</strong>: save the loser as "file (conflicted copy from Laptop).docx". Never silently lose data.</li>
+<li><strong>Last-write-wins</strong> is simple but loses edits; acceptable only for low-value data.</li>
+<li>For structured data (documents, lists), merge with OT or CRDTs (Level 4).</li>
+<li><strong>Version vectors</strong> track which device's edits a version includes, to tell "newer" from "concurrent".</li>
+</ul>
+</section>
+
+<div class="part-label">Part B · Case studies</div>
+
+<section id="news-feed" data-toc="Design: Twitter / news feed"><h2><span class="num">§11</span>Design a news feed (Twitter)</h2>
+<label class="done-mark"><input type="checkbox" id="done-news-feed" data-sec="news-feed"> Mark as understood</label>
+<div class="case-head"><div class="skills"><span class="chip">fan-out</span><span class="chip">timeline cache</span><span class="chip">sharding</span><span class="chip">denormalization</span><span class="chip">celebrity problem</span></div></div>
+<h3>1. Requirements</h3>
+<div class="grid2">
+<div><h4>Functional</h4><ul><li>Post a tweet (text, media).</li><li>Follow/unfollow.</li><li>Home timeline: recent tweets from people you follow, reverse-chronological (ranking as a stretch).</li><li>User timeline: one user's tweets.</li><li>Like, retweet counts.</li></ul></div>
+<div><h4>Non-functional</h4><ul><li>Timeline load &lt; 200 ms p99.</li><li>Post visible to followers within ~5 s (eventual consistency OK).</li><li>High availability over consistency.</li><li>Very read-heavy.</li></ul></div>
+</div>
+<h3>2. Estimation</h3>
+<pre><code>300M DAU; each reads timeline 10×/day, posts 0.5 tweets/day
+Timeline reads: 3B/day ≈ 35k/s (peak ~100k/s)
+Tweets: 150M/day ≈ 1.7k/s (peak ~5k/s)
+Avg followers 200 → fan-out writes ≈ 150M × 200 = 30B inbox inserts/day ≈ 350k/s
+Timeline cache: 300M users × 800 tweet IDs × 8 B ≈ 2 TB → Redis cluster
+Tweet storage: 150M × 300 B ≈ 45 GB/day text (media in object storage + CDN)</code></pre>
+<h3>3. API</h3>
+<pre><code>POST /v1/tweets                 { text, media_ids[] }   → { tweet_id }
+GET  /v1/timeline/home?cursor=&amp;limit=20               → { tweets[], next_cursor }
+GET  /v1/users/{id}/tweets?cursor=
+POST /v1/users/{id}/follow      DELETE /v1/users/{id}/follow
+POST /v1/tweets/{id}/like</code></pre>
+<h3>4. Data model</h3>
+<pre><code>tweets      (tweet_id PK [Snowflake], author_id, text, media_keys, created_at)   sharded by tweet_id
+user_tweets (author_id, tweet_id)  partition by author_id, clustered by tweet_id DESC
+follows     (follower_id, followee_id) + reverse table (followee_id, follower_id)
+home_timeline (Redis list per user: last ~800 tweet IDs)
+counters    (tweet_id → likes, retweets, replies)  updated asynchronously</code></pre>
+<h3>5. High-level design</h3>
+<pre class="mermaid">flowchart LR
+  C[Client] --> LB[LB / API gateway]
+  LB --> TW[Tweet service]
+  LB --> TL[Timeline service]
+  LB --> GS[Graph service]
+  TW --> TDB[(Tweet store)]
+  TW --> K[[Kafka: tweet-created]]
+  K --> FO[Fan-out workers]
+  FO --> GS
+  FO --> TC[(Timeline cache: Redis)]
+  TL --> TC
+  TL --> TDB
+  TL --> CEL[Celebrity tweets: pulled at read]
+  K --> SI[Search indexer]
+  K --> NS[Notification service]</pre>
+<h3>6. Deep dives</h3>
+<h4>Post path</h4>
+<p>Tweet service writes the tweet (durable) and returns. It publishes <code>tweet-created</code>. Fan-out workers fetch the author's followers (in pages) and <code>LPUSH</code> the tweet ID into each follower's Redis timeline, then <code>LTRIM</code> to 800. Skip followers inactive for 30+ days. If the author is a celebrity (&gt; ~100k followers), skip fan-out.</p>
+<h4>Read path</h4>
+<p>Timeline service reads the user's cached ID list, fetches recent tweets from celebrities they follow (each celebrity's recent tweets are themselves cached), merges by tweet ID (time-sortable Snowflake), hydrates tweet IDs into full tweets via a multi-get from the tweet cache, adds counters and author info, and returns a page with a cursor.</p>
+<h4>Cache misses</h4>
+<p>If a returning inactive user has no cached timeline, rebuild it on read with fan-out on read (pull from followees' user timelines), then cache.</p>
+<h4>Counts</h4>
+<p>Likes go to a log; counters are aggregated asynchronously and cached. Exact real-time counts are not required.</p>
+<h4>Ranking (stretch)</h4>
+<p>Candidate generation (the merged timeline plus suggested tweets) → feature lookup → a ranking model scores each candidate → re-rank for diversity. Keep the reverse-chronological path as a fallback.</p>
+<div class="callout tip"><span class="lbl">Likely follow-ups</span><ul><li>What is the celebrity threshold and how do you handle a user following 2,000 celebrities? (Cap pull merges; cache celebrity timelines aggressively.)</li><li>What if a user unfollows? (Filter at read time; lazily clean the cache.)</li><li>How do deletes propagate? (Delete the tweet object; hydration skips missing IDs.)</li><li>How do you avoid fan-out lag for a viral account at 5k tweets/s? (Partition the fan-out queue, scale workers, prioritise active users.)</li></ul></div>
+</section>
+
+<section id="chat" data-toc="Design: chat app (WhatsApp)"><h2><span class="num">§12</span>Design a chat app (WhatsApp / Messenger)</h2>
+<label class="done-mark"><input type="checkbox" id="done-chat" data-sec="chat"> Mark as understood</label>
+<div class="case-head"><div class="skills"><span class="chip">WebSockets</span><span class="chip">message queues</span><span class="chip">delivery receipts</span><span class="chip">presence</span><span class="chip">ordering</span><span class="chip">chat storage</span></div></div>
+<h3>1. Requirements</h3>
+<div class="grid2">
+<div><h4>Functional</h4><ul><li>1:1 and group chats (groups up to ~500).</li><li>Sent / delivered / read receipts.</li><li>Online presence and last seen.</li><li>Offline delivery: messages arrive when the recipient reconnects.</li><li>Message history across devices; media.</li><li>Push notifications when offline.</li></ul></div>
+<div><h4>Non-functional</h4><ul><li>Low latency (&lt; 300 ms end to end in-region).</li><li>Never lose an acknowledged message.</li><li>Order preserved within a conversation.</li><li>Huge scale: 500M+ DAU, ~100B messages/day.</li></ul></div>
+</div>
+<h3>2. Estimation</h3>
+<pre><code>100B messages/day ≈ 1.2M msg/s average, ~3M/s peak
+Concurrent connections: ~200M → at 500k per gateway ≈ 400+ gateway servers
+Storage: 100B × 100 B ≈ 10 TB/day of text (media separately in object storage)</code></pre>
+<h3>3. Protocol</h3>
+<pre><code>Client → Server (over WebSocket):
+  {type:"send", client_msg_id, conversation_id, body}
+Server → Sender:
+  {type:"ack", client_msg_id, message_id, seq}                 // ✓ sent (stored)
+Server → Recipient:
+  {type:"message", message_id, conversation_id, seq, sender, body}
+Recipient → Server:
+  {type:"delivered", message_id}  later  {type:"read", conversation_id, up_to_seq}
+Server → Sender:
+  {type:"receipt", message_id, status:"delivered"|"read"}      // ✓✓ / blue ✓✓</code></pre>
+<h3>4. High-level design</h3>
+<pre class="mermaid">flowchart LR
+  A[Client A] -- WebSocket --> G1[Gateway 1]
+  B[Client B] -- WebSocket --> G2[Gateway 2]
+  G1 --> CS[Chat service]
+  CS --> SEQ[Sequencer per conversation]
+  CS --> MS[(Message store: Cassandra)]
+  CS --> SR[(Session registry: user to gateway)]
+  CS --> MQ[[Per-gateway queue / pub-sub]]
+  MQ --> G2
+  CS -- recipient offline --> PN[Push notification service]
+  G1 & G2 --> PR[Presence service]</pre>
+<h3>5. Deep dives</h3>
+<h4>Sending a message</h4>
+<ol>
+<li>A sends over its WebSocket to gateway G1, which forwards to the stateless chat service.</li>
+<li>Chat service dedupes on <code>client_msg_id</code>, assigns a per-conversation sequence number and a message ID, and persists the message. Only after the write is durable does A get the "sent" ack.</li>
+<li>For each recipient, look up the session registry. Online: publish to that user's gateway (G2) which pushes it over B's socket. Offline: the message is already stored; send a push notification.</li>
+<li>B's client acks delivery; the receipt flows back to A the same way.</li>
+</ol>
+<h4>Offline and multi-device sync</h4>
+<p>Each device tracks the last sequence number it has per conversation (or a per-user inbox cursor). On reconnect it asks "give me everything after X". This makes delivery robust: even if a real-time push is lost, the gap is filled on reconnect. Many designs keep a per-user <strong>inbox</strong> table of undelivered message references, deleted once all devices ack.</p>
+<h4>Groups</h4>
+<p>Small groups (≤ 500): fan out on write to each member's gateway/inbox. Store the message once per conversation, not per member. Very large channels (broadcast) switch to fan-out on read.</p>
+<h4>Presence</h4>
+<p>Heartbeat from client every ~30 s updates <code>last_seen</code> in Redis with a TTL. Absence of heartbeats beyond the TTL means offline. Presence changes are published only to users who currently have that contact's chat open or who are in their contact list and online, not to everyone, since presence fan-out is enormous. Debounce flapping connections.</p>
+<h4>Storage</h4>
+<p>Wide-column store partitioned by <code>(conversation_id, time bucket)</code>, clustered by sequence/message ID: perfect for "latest N messages in conversation" and range paging. Media goes to object storage; the message holds a reference. End-to-end encryption (Signal protocol) means servers store ciphertext only; mention it, but it rarely changes the architecture.</p>
+<div class="callout tip"><span class="lbl">Likely follow-ups</span><ul><li>How do you guarantee ordering if a client sends two messages quickly via different gateways? (Per-conversation sequencer at the chat service; client also numbers its own sends.)</li><li>What happens when a gateway crashes? (Clients reconnect elsewhere, registry updates, they sync from the last seq.)</li><li>How do you scale presence for users with 5,000 contacts? (Subscribe lazily, only for visible chats.)</li></ul></div>
+</section>
+
+<section id="notifications" data-toc="Design: notification system"><h2><span class="num">§13</span>Design a notification system</h2>
+<label class="done-mark"><input type="checkbox" id="done-notifications" data-sec="notifications"> Mark as understood</label>
+<div class="case-head"><div class="skills"><span class="chip">Kafka / SQS</span><span class="chip">pub/sub</span><span class="chip">retries</span><span class="chip">idempotency</span><span class="chip">APNs / FCM / SMS / email</span><span class="chip">priority queues</span></div></div>
+<h3>1. Requirements</h3>
+<div class="grid2">
+<div><h4>Functional</h4><ul><li>Send push (iOS/Android), SMS, email, in-app.</li><li>Triggered by services (events) and scheduled campaigns.</li><li>User preferences: opt-outs per channel and category, quiet hours.</li><li>Templates with localisation.</li><li>Delivery tracking (sent, delivered, opened).</li></ul></div>
+<div><h4>Non-functional</h4><ul><li>Transactional (OTP, security) delivered within seconds; marketing can be delayed.</li><li>No duplicates where it matters (do not send an OTP twice or charge twice for SMS).</li><li>No lost notifications.</li><li>Scale: ~10M notifications/day steady, bursty campaigns of 100M.</li></ul></div>
+</div>
+<h3>2. High-level design</h3>
+<pre class="mermaid">flowchart LR
+  S1[Order service] --> API[Notification API]
+  S2[Auth service] --> API
+  SCH[Campaign scheduler] --> API
+  API --> V[Validate, dedupe, preferences, rate limit]
+  V --> PDB[(Preferences + templates)]
+  V --> QH[[High-priority queue]]
+  V --> QL[[Bulk queue]]
+  QH & QL --> RT[Router by channel]
+  RT --> QP[[Push queue]] --> WP[Push workers] --> APNS[APNs / FCM]
+  RT --> QS[[SMS queue]] --> WS[SMS workers] --> TW[SMS provider]
+  RT --> QE[[Email queue]] --> WE[Email workers] --> SES[Email provider]
+  WP & WS & WE --> LOG[(Notification log + status)]
+  WP & WS & WE -- failures --> RQ[[Retry queue w/ backoff]] --> DLQ[[DLQ]]</pre>
+<h3>3. Deep dives</h3>
+<h4>Request flow</h4>
+<ol>
+<li>Producer calls the API with <code>{idempotency_key, user_id, type, template_id, params, priority}</code>.</li>
+<li>Dedupe on the idempotency key (unique index or Redis <code>SETNX</code> with TTL).</li>
+<li>Load preferences and device tokens/email/phone; drop channels the user opted out of; defer if in quiet hours.</li>
+<li>Render template per locale; enqueue one message per channel on the queue for its priority.</li>
+<li>Channel workers call the provider, record status, retry transient failures with backoff, and send permanent failures (invalid token) back to update the user's device registry.</li>
+</ol>
+<h4>Reliability</h4>
+<ul>
+<li>Persist the notification record before enqueuing (or use the outbox pattern) so nothing is lost if the queue publish fails.</li>
+<li>Workers are at-least-once; dedupe by notification ID before calling the provider, and record "sent" after the call. A crash between call and record can still duplicate; for SMS/OTP, accept rare duplicates or use provider-side idempotency where offered.</li>
+<li>Provider failover: if the SMS provider errors, switch to a secondary provider (circuit breaker per provider).</li>
+</ul>
+<h4>Rate and priority</h4>
+<ul>
+<li>Separate queues and worker pools per priority so a 100M-user campaign never delays OTPs.</li>
+<li>Respect provider rate limits (token bucket per provider) and per-user frequency caps ("max 3 marketing pushes a day").</li>
+<li>Campaigns: the scheduler expands the audience in batches and feeds the bulk queue gradually.</li>
+</ul>
+<h4>Tracking</h4>
+<p>Status events (queued, sent, delivered, opened, clicked, failed) are written to a log store and streamed into analytics. Providers report delivery via webhooks; open tracking uses pixel/links for email and app callbacks for push.</p>
+<div class="callout tip"><span class="lbl">Likely follow-ups</span><ul><li>How do you avoid sending the same notification twice? (Idempotency key at API + dedupe at worker.)</li><li>How do you handle a provider outage? (Retry with backoff, failover provider, DLQ.)</li><li>How do you implement quiet hours across time zones? (Store user TZ; delayed queue scheduled at the next allowed time.)</li></ul></div>
+</section>
+
+<section id="crawler" data-toc="Design: web crawler"><h2><span class="num">§14</span>Design a web crawler</h2>
+<label class="done-mark"><input type="checkbox" id="done-crawler" data-sec="crawler"> Mark as understood</label>
+<div class="case-head"><div class="skills"><span class="chip">BFS</span><span class="chip">URL frontier</span><span class="chip">politeness / robots.txt</span><span class="chip">Bloom filters</span><span class="chip">distributed workers</span><span class="chip">DNS caching</span></div></div>
+<h3>1. Requirements</h3>
+<ul>
+<li>Crawl ~1 billion pages per month starting from seed URLs; store HTML for a search indexer.</li>
+<li>Be polite: obey <code>robots.txt</code>, limit request rate per host.</li>
+<li>Avoid duplicates (same URL, same content).</li>
+<li>Prioritise important pages; recrawl based on change frequency.</li>
+<li>Robust against traps (infinite calendars, malformed HTML, slow servers).</li>
+</ul>
+<h3>2. Estimation</h3>
+<pre><code>1B pages/month ≈ 400 pages/s (peak 800/s)
+Avg page 500 KB raw → 100 KB compressed → 100 TB/month raw, ~20 TB compressed
+URL-seen set: ~10B URLs over time → Bloom filter at 1% ≈ 12 GB</code></pre>
+<h3>3. High-level design</h3>
+<pre class="mermaid">flowchart LR
+  SEED[Seed URLs] --> F[URL frontier]
+  F --> FW[Fetcher workers]
+  FW --> DNS[DNS resolver + cache]
+  FW --> RB[robots.txt cache]
+  FW --> CS[(Content store: object storage)]
+  FW --> P[Parser + link extractor]
+  P --> CD{Content seen? hash / SimHash}
+  P --> UF[URL filter + normalizer]
+  UF --> US{URL seen? Bloom filter}
+  US -- new --> F
+  CS --> IDX[Indexer downstream]</pre>
+<h3>4. Deep dives</h3>
+<h4>URL frontier: priority + politeness</h4>
+<p>The frontier is not one FIFO. A classic two-stage design (Mercator):</p>
+<ul>
+<li><strong>Front queues (priority)</strong>: a prioritiser assigns each URL to one of F queues by importance (PageRank, domain authority, freshness need). A selector draws from higher-priority queues more often.</li>
+<li><strong>Back queues (politeness)</strong>: each back queue holds URLs for exactly one host. A heap ordered by "next allowed fetch time per host" tells workers which host they may hit next. After fetching from a host, its next time = now + delay (e.g. 10× the last response time, or the robots.txt <code>Crawl-delay</code>).</li>
+<li>The frontier is too big for memory: keep queues on disk with in-memory buffers at the heads and tails. Partition the frontier across crawler nodes by <strong>hash of host</strong>, so each host is owned by exactly one node (politeness is then local).</li>
+</ul>
+<h4>Deduplication</h4>
+<ul>
+<li><strong>URL normalisation</strong> first: lowercase host, remove default ports, fragments, tracking params, resolve relative paths.</li>
+<li><strong>URL seen</strong>: Bloom filter (fast, small; a false positive means skipping a page, acceptable) backed by a KV store if exactness matters.</li>
+<li><strong>Content seen</strong>: exact duplicates by content hash; near-duplicates (mirrors, boilerplate changes) by <strong>SimHash</strong> fingerprints compared by Hamming distance.</li>
+</ul>
+<h4>DNS</h4>
+<p>DNS lookups take 10 to 200 ms and standard resolvers are often synchronous. Run a local caching resolver, prefetch for queued hosts, use async DNS.</p>
+<h4>Robustness</h4>
+<ul>
+<li>Timeouts and max page size; max URL length; max depth per site; detect traps by URL pattern repetition.</li>
+<li>Checkpoint the frontier so crashes do not restart the crawl.</li>
+<li>Workers are stateless consumers of their node's frontier; add nodes and rehash hosts (consistent hashing).</li>
+</ul>
+<h4>Recrawl</h4>
+<p>Track each page's observed change rate; schedule recrawls adaptively (news homepages every few minutes, static docs monthly). Use <code>If-Modified-Since</code>/<code>ETag</code> to make unchanged refetches cheap.</p>
+</section>
+
+<section id="typeahead" data-toc="Design: typeahead / autocomplete"><h2><span class="num">§15</span>Design typeahead / autocomplete</h2>
+<label class="done-mark"><input type="checkbox" id="done-typeahead" data-sec="typeahead"> Mark as understood</label>
+<div class="case-head"><div class="skills"><span class="chip">tries</span><span class="chip">prefix index</span><span class="chip">top-K caching</span><span class="chip">offline aggregation</span><span class="chip">CDN / browser cache</span></div></div>
+<h3>1. Requirements</h3>
+<ul>
+<li>As the user types, show the top 5 to 10 completions for the prefix, ranked by popularity (optionally personalised, trending).</li>
+<li>Latency &lt; 100 ms end to end, so server time ~ 10 to 20 ms.</li>
+<li>Huge read volume: every keystroke is a request.</li>
+<li>Suggestions may lag by hours (trending: minutes).</li>
+<li>Filter offensive suggestions.</li>
+</ul>
+<h3>2. Estimation</h3>
+<pre><code>500M searches/day × ~6 keystroke requests each ≈ 3B requests/day ≈ 35k/s avg, 100k+/s peak
+Distinct queries worth suggesting: ~100M; prefixes up to 20 chars → a few billion prefix entries max
+Top-10 per prefix, ~30 B per suggestion → feasible in a sharded in-memory store</code></pre>
+<h3>3. Two systems: data collection and query serving</h3>
+<pre class="mermaid">flowchart LR
+  subgraph Offline
+    LOGS[Search logs] --> K[[Kafka]] --> AGG[Aggregator: Spark daily/hourly]
+    AGG --> BUILD[Build trie / prefix table with top-K]
+    BUILD --> SNAP[(Versioned snapshot in object storage)]
+  end
+  subgraph Online
+    U[Browser] --> CDN[CDN / browser cache]
+    CDN --> LB[LB] --> SS[Suggestion servers: in-memory trie shards]
+  end
+  SNAP --> SS
+  K --> TR[Streaming trending counter] --> SS</pre>
+<h3>4. Deep dives</h3>
+<h4>Serving</h4>
+<ul>
+<li>Each suggestion server holds a shard of the trie (or prefix → top-K table) in memory, with top-K cached at each node. Lookup O(prefix length).</li>
+<li>Shard by prefix. Naive first-letter sharding is unbalanced ("s" is far bigger than "x"); split ranges by measured traffic, or hash the first 2 to 3 characters.</li>
+<li>Replicate shards for throughput and availability.</li>
+</ul>
+<h4>Client optimisations (often the biggest win)</h4>
+<ul>
+<li><strong>Debounce</strong> keystrokes (e.g. wait 50 to 100 ms after typing stops).</li>
+<li>Cache responses in the browser; responses for short prefixes are identical for everyone, so cache them at the CDN with a TTL of minutes.</li>
+<li>Fetch suggestions for "ab" and filter locally when the user types "abc" if the list is long enough.</li>
+<li>Cancel in-flight requests that are superseded.</li>
+</ul>
+<h4>Updating</h4>
+<ul>
+<li>Rebuilding the trie live under traffic is risky. Build a new snapshot offline (hourly/daily), ship it, load it into a fresh process or memory region, and atomically swap.</li>
+<li>Trending: a streaming job counts recent queries with time decay (exponentially weighted) and maintains a small "trending" overlay merged at query time.</li>
+<li>Score = weighted frequency with time decay; filter blocklisted terms in the build step.</li>
+<li>Personalisation: merge global top-K with the user's own recent searches on the client or in a thin service.</li>
+</ul>
+</section>
+
+<section id="dropbox" data-toc="Design: file storage (Dropbox)"><h2><span class="num">§16</span>Design file storage and sync (Dropbox / Google Drive)</h2>
+<label class="done-mark"><input type="checkbox" id="done-dropbox" data-sec="dropbox"> Mark as understood</label>
+<div class="case-head"><div class="skills"><span class="chip">chunking</span><span class="chip">dedup</span><span class="chip">sync protocol</span><span class="chip">metadata vs blob</span><span class="chip">versioning</span><span class="chip">conflict resolution</span></div></div>
+<h3>1. Requirements</h3>
+<div class="grid2">
+<div><h4>Functional</h4><ul><li>Upload, download, delete files up to 50 GB.</li><li>Automatic sync across a user's devices.</li><li>Sharing with other users (view/edit).</li><li>Version history and restore.</li><li>Offline edits that sync later.</li></ul></div>
+<div><h4>Non-functional</h4><ul><li>Never lose data (durability above all).</li><li>Strong consistency for metadata (no two devices see conflicting trees without detection).</li><li>Efficient bandwidth: only upload what changed.</li><li>500M users, ~100M DAU, exabytes of data.</li></ul></div>
+</div>
+<h3>2. High-level design</h3>
+<pre class="mermaid">flowchart LR
+  D1[Desktop client: watcher, chunker, local DB] --> API[API / metadata service]
+  D2[Phone client] --> API
+  API --> MDB[(Metadata DB: sharded SQL)]
+  D1 -- presigned chunk upload --> BS[(Block store: object storage)]
+  API --> BS
+  API --> NQ[[Change journal / notifications]]
+  NQ --> NS[Notification service: long poll / WebSocket]
+  NS --> D2
+  D2 -- download missing chunks --> BS</pre>
+<h3>3. Data model</h3>
+<pre><code>files          (file_id, namespace_id, path, latest_version, is_deleted)
+file_versions  (file_id, version, size, chunk_hashes[], modified_by_device, created_at)
+chunks         (hash PK, size, storage_key, ref_count)
+namespaces     (namespace_id, owner, journal_cursor)       -- a user's root or a shared folder
+journal        (namespace_id, cursor, file_id, version, op)  -- ordered change log
+sharing        (namespace_id, user_id, permission)</code></pre>
+<p>Sharded by <code>namespace_id</code>, so all of a user's (or shared folder's) metadata and its journal sit on one shard and can be updated in one transaction.</p>
+<h3>4. Deep dives</h3>
+<h4>Upload flow</h4>
+<ol>
+<li>Client detects a change, splits the file into chunks (content-defined, ~4 MB), hashes each.</li>
+<li>Asks the metadata service which hashes are missing; uploads only those directly to the block store with presigned URLs, in parallel, resumably.</li>
+<li>Commits <code>{file, base_version, chunk_list}</code>. The service checks <code>base_version == latest_version</code> in a transaction, inserts the new version, appends to the namespace journal, bumps the cursor.</li>
+<li>Notification service tells other devices subscribed to that namespace that the cursor moved.</li>
+</ol>
+<h4>Download / sync flow</h4>
+<p>A device holds its last cursor per namespace. On notification (or periodic poll), it calls <code>list_changes(cursor)</code>, receives the journal entries, downloads missing chunks, reassembles files atomically (write to temp, rename), and stores the new cursor in its local DB.</p>
+<h4>Conflicts</h4>
+<p>If the commit's base version is stale, the server rejects it. The client fetches the latest version and, for binary files, saves its own edit as a <strong>conflicted copy</strong>. No silent overwrites.</p>
+<h4>Storage efficiency and durability</h4>
+<ul>
+<li>Dedup by chunk hash (per user or global). Reference counting for garbage collection when versions are deleted (run GC carefully with a grace period).</li>
+<li>Compress chunks; erasure coding in the block store for durability at lower cost than 3x replication.</li>
+<li>Version retention policy (e.g. 30 days or N versions); cold chunks move to cheaper storage tiers.</li>
+</ul>
+<div class="callout tip"><span class="lbl">Likely follow-ups</span><ul><li>Why content-defined chunking? (Inserts do not shift all boundaries.)</li><li>How does a client resume a 50 GB upload after network loss? (Per-chunk uploads; only missing chunks retried.)</li><li>How do you notify 10 devices efficiently? (Long poll/WebSocket per device keyed on namespace; the notification carries only the new cursor.)</li></ul></div>
+</section>
+
+<section id="check2" data-toc="Self-check"><h2><span class="num">§17</span>Self-check: Level 2</h2>
+<label class="done-mark"><input type="checkbox" id="done-check2" data-sec="check2"> Mark as understood</label>
+<details class="q"><summary>Explain the hybrid fan-out model and why it exists.</summary><div class="a"><p>Push posts into followers' cached timelines for normal users (cheap reads), but pull celebrity posts at read time, because pushing one celebrity post to 100M followers is prohibitively expensive and slow. The read merges the precomputed inbox with the few celebrities the user follows.</p></div></details>
+<details class="q"><summary>How does a chat server know which machine to send a message to for user B?</summary><div class="a"><p>A session registry (e.g. Redis) maps user_id (and device) to the gateway holding their WebSocket, refreshed by heartbeats with a TTL. The chat service looks it up and publishes to that gateway's channel; if absent, the user is offline and gets a push notification while the message waits in storage.</p></div></details>
+<details class="q"><summary>Why are consumer handlers required to be idempotent in almost every queue-based design?</summary><div class="a"><p>Brokers deliver at-least-once: a crash or timeout after processing but before ack causes redelivery. Idempotency (dedupe by message ID, conditional or absolute writes) makes duplicates harmless.</p></div></details>
+<details class="q"><summary>Size a Bloom filter for 1 billion items at 1% false positives.</summary><div class="a"><p>~9.6 bits per item → ~9.6 Gbit ≈ 1.2 GB, with k ≈ 7 hash functions.</p></div></details>
+<details class="q"><summary>How does a crawler stay polite while running hundreds of workers?</summary><div class="a"><p>Partition hosts across nodes by hash so each host is owned by one node; within a node, keep one back queue per host and a heap of next-allowed-fetch times; obey robots.txt and Crawl-delay; scale delay with server response time.</p></div></details>
+<details class="q"><summary>Why cache top-K at each trie node, and what does it cost?</summary><div class="a"><p>It makes queries O(prefix length) instead of traversing the subtree. It costs memory and makes updates expensive (changes propagate to ancestors), which is why the trie is rebuilt offline and swapped in.</p></div></details>
+<details class="q"><summary>What is the difference between fixed-size and content-defined chunking?</summary><div class="a"><p>Fixed-size boundaries shift after an insertion, so every later chunk changes. Content-defined chunking chooses boundaries from a rolling hash of the content, so boundaries move with the data and an edit changes only nearby chunks.</p></div></details>
+<details class="q"><summary>Two devices edit the same file offline. What happens when both sync?</summary><div class="a"><p>The first commit with base version v succeeds (v+1). The second commit's base v is stale, so it is rejected; the client downloads v+1 and saves its own edit as a conflicted copy (for opaque files), or merges for structured formats.</p></div></details>
+<details class="q"><summary>Why keep separate queues per notification priority?</summary><div class="a"><p>So a huge low-priority backlog (marketing campaign) cannot delay time-critical messages (OTP, security alerts). Each queue gets its own worker pool and rate limits.</p></div></details>
+<details class="q"><summary>Why can't you rely on timestamps to order chat messages?</summary><div class="a"><p>Server clocks drift and client clocks are arbitrary, so two messages can get inverted timestamps. Use a server-assigned per-conversation sequence number (or a single owner/sequencer per conversation).</p></div></details>
+</section>
+
+  </article>
+</div>
+<footer class="foot">System Design Course · Level 2 of 4 · Tick "Mark as understood" as you go; progress is saved in this browser only.</footer>
+<script>(function () {
+  var KEY = "sd-progress:" + document.title;
+  var state = {};
+  try { state = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { state = {}; }
+  var boxes = Array.prototype.slice.call(document.querySelectorAll(".done-mark input"));
+  function render() {
+    var done = 0;
+    boxes.forEach(function (b) {
+      var on = !!state[b.dataset.sec];
+      b.checked = on; if (on) done++;
+      var link = document.querySelector('.toc a[data-sec="' + b.dataset.sec + '"]');
+      if (link) link.classList.toggle("done", on);
+    });
+    var pct = boxes.length ? Math.round(done / boxes.length * 100) : 0;
+    document.getElementById("pbar").style.width = pct + "%";
+    document.getElementById("ptext").textContent = done + " of " + boxes.length + " sections understood";
+  }
+  boxes.forEach(function (b) {
+    b.addEventListener("change", function () {
+      state[b.dataset.sec] = b.checked;
+      try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+      render();
+    });
+  });
+  render();
+  // collapse contents on small screens
+  if (window.matchMedia("(max-width: 900px)").matches) { var d = document.getElementById("toc-details"); if (d) d.open = false; }
+  // scroll spy
+  var links = {};
+  document.querySelectorAll(".toc a[data-sec]").forEach(function (a) { links[a.dataset.sec] = a; });
+  if ("IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting) {
+          Object.keys(links).forEach(function (k) { links[k].classList.remove("active"); });
+          var l = links[e.target.id]; if (l) l.classList.add("active");
+        }
+      });
+    }, { rootMargin: "-10% 0px -80% 0px" });
+    document.querySelectorAll("article > section[id]").forEach(function (s) { io.observe(s); });
+  }
+})();
+</script>
+
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script>
+(function () {
+  var dark = document.documentElement.dataset.theme === "dark" ||
+    (!document.documentElement.dataset.theme && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  mermaid.initialize({ startOnLoad: true, theme: dark ? "dark" : "default", securityLevel: "strict" });
+})();
+</script>
+</body>
+</html>
