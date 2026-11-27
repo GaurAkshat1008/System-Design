@@ -1,0 +1,428 @@
+<title>LLD Roadmap: Basic to Expert</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>/* Layout: header band, then a sticky contents rail beside a single 46rem reading column. Engineering-notebook feel. */
+:root {
+  --bg: #F4F5F8;
+  --surface: #FFFFFF;
+  --fg: #151A22;
+  --muted: #586273;
+  --line: #DCE0E8;
+  --accent: #2F4BD0;
+  --accent-soft: #E7EBFC;
+  --key: #0E6B59;
+  --key-soft: #E1F3EE;
+  --tip: #8F5500;
+  --tip-soft: #FFF2DC;
+  --warn: #B3261E;
+  --warn-soft: #FCE8E6;
+  --code-bg: #ECEFF4;
+  --f-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0E1116; --surface: #161A21; --fg: #E5E8EE; --muted: #98A1B0; --line: #29303B;
+    --accent: #93A6FF; --accent-soft: #1D2646; --key: #5FD0B5; --key-soft: #112C26;
+    --tip: #F0B458; --tip-soft: #2D2313; --warn: #FF8D84; --warn-soft: #321A18; --code-bg: #1B2029;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0E1116; --surface: #161A21; --fg: #E5E8EE; --muted: #98A1B0; --line: #29303B;
+  --accent: #93A6FF; --accent-soft: #1D2646; --key: #5FD0B5; --key-soft: #112C26;
+  --tip: #F0B458; --tip-soft: #2D2313; --warn: #FF8D84; --warn-soft: #321A18; --code-bg: #1B2029;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  background: var(--bg); color: var(--fg);
+  font-family: var(--f-body); font-size: 16px; line-height: 1.65;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+a { color: var(--accent); text-underline-offset: 2px; }
+a:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+
+.masthead { max-width: 76rem; margin: 0 auto; padding-block: 2.5rem 1.75rem; border-bottom: 1px solid var(--line); }
+.crumbs { font-family: var(--f-mono); font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); display: flex; gap: 0.75rem; flex-wrap: wrap; }
+.crumbs .lvl { color: var(--accent); font-weight: 600; }
+.masthead h1 { font-family: var(--f-display); font-size: clamp(2rem, 5vw, 3.1rem); line-height: 1.08; margin: 0.6rem 0 0.8rem; letter-spacing: -0.02em; text-wrap: balance; }
+.masthead .lede { max-width: 46rem; color: var(--muted); font-size: 1.08rem; margin: 0; }
+.meta-row { display: flex; flex-wrap: wrap; gap: 1.5rem 2.5rem; margin-top: 1.5rem; }
+.meta-row div { min-width: 0; }
+.meta-row dt { font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.meta-row dd { margin: 0.15rem 0 0; font-weight: 500; }
+.progress { margin-top: 1.5rem; display: flex; align-items: center; gap: 0.9rem; font-family: var(--f-mono); font-size: 0.82rem; color: var(--muted); }
+.progress .bar { flex: 0 1 16rem; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.progress .bar i { display: block; height: 100%; width: 0; background: var(--key); transition: width .3s; }
+
+.layout { max-width: 76rem; margin: 0 auto; display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 3rem; padding-block: 2rem 5rem; }
+@media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; } }
+.toc { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 1rem); align-self: start; max-height: calc(100vh - 2rem); overflow-y: auto; font-size: 0.88rem; }
+@media (max-width: 900px) { .toc { position: static; max-height: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0.75rem 1rem; } }
+.toc summary { font-family: var(--f-mono); font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); cursor: pointer; padding-block: 0.25rem; }
+.toc ol { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.1rem; }
+.toc a { display: flex; gap: 0.55rem; text-decoration: none; color: var(--muted); padding: 0.28rem 0.5rem; border-radius: 5px; line-height: 1.35; }
+.toc a:hover { color: var(--fg); background: var(--accent-soft); }
+.toc a.active { color: var(--accent); background: var(--accent-soft); font-weight: 500; }
+.toc a .n { font-family: var(--f-mono); font-size: 0.75rem; min-width: 1.4rem; padding-top: 0.1rem; }
+.toc a.done .n::after { content: " ✓"; color: var(--key); }
+.toc .grp { font-family: var(--f-mono); font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 0.9rem 0.5rem 0.2rem; opacity: 0.8; }
+
+article { max-width: 48rem; min-width: 0; }
+article > section { padding-block: 0.5rem 2.5rem; border-bottom: 1px solid var(--line); margin-bottom: 2rem; scroll-margin-top: 1rem; }
+article > section:last-child { border-bottom: 0; }
+.part-label { font-family: var(--f-mono); font-size: 0.74rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); margin: 3rem 0 1rem; padding-top: 1rem; border-top: 2px solid var(--accent); }
+h2 { font-family: var(--f-display); font-size: 1.85rem; line-height: 1.15; letter-spacing: -0.015em; margin: 0.5rem 0 0.4rem; text-wrap: balance; }
+h2 .num { font-family: var(--f-mono); font-size: 0.95rem; color: var(--muted); font-weight: 500; display: block; margin-bottom: 0.3rem; letter-spacing: 0; }
+h3 { font-family: var(--f-display); font-size: 1.28rem; margin: 2rem 0 0.5rem; letter-spacing: -0.01em; text-wrap: balance; }
+h4 { font-size: 1rem; margin: 1.5rem 0 0.4rem; }
+p, li { max-width: 68ch; }
+ul, ol { padding-left: 1.3rem; }
+li { margin-block: 0.25rem; }
+li::marker { color: var(--muted); }
+strong { font-weight: 600; }
+code { font-family: var(--f-mono); font-size: 0.86em; background: var(--code-bg); padding: 0.1em 0.35em; border-radius: 4px; }
+pre { background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.1rem; overflow-x: auto; font-size: 0.84rem; line-height: 1.55; }
+pre code { background: none; padding: 0; font-size: inherit; }
+pre.mermaid { background: var(--surface); text-align: center; }
+.done-mark { display: inline-flex; align-items: center; gap: 0.45rem; font-family: var(--f-mono); font-size: 0.76rem; color: var(--muted); cursor: pointer; margin-bottom: 0.75rem; user-select: none; }
+.done-mark input { accent-color: var(--key); width: 1rem; height: 1rem; }
+
+.tbl { overflow-x: auto; margin: 1rem 0 1.25rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+th, td { text-align: left; padding: 0.55rem 0.8rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 500; background: var(--bg); }
+tr:last-child td { border-bottom: 0; }
+td.num, .tabnum { font-variant-numeric: tabular-nums; font-family: var(--f-mono); font-size: 0.85rem; white-space: nowrap; }
+
+.callout { border-radius: 8px; padding: 0.85rem 1.1rem; margin: 1.25rem 0; border: 1px solid; }
+.callout > :first-child { margin-top: 0; } .callout > :last-child { margin-bottom: 0; }
+.callout .lbl { display: block; font-family: var(--f-mono); font-size: 0.7rem; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 600; margin-bottom: 0.3rem; }
+.callout.key { background: var(--key-soft); border-color: color-mix(in srgb, var(--key) 30%, transparent); }
+.callout.key .lbl { color: var(--key); }
+.callout.tip { background: var(--tip-soft); border-color: color-mix(in srgb, var(--tip) 30%, transparent); }
+.callout.tip .lbl { color: var(--tip); }
+.callout.warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
+.callout.warn .lbl { color: var(--warn); }
+
+.case-head { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.2rem; margin: 1rem 0 1.5rem; display: grid; gap: 0.4rem; }
+.case-head .skills { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.chip { font-family: var(--f-mono); font-size: 0.72rem; padding: 0.15rem 0.5rem; border-radius: 999px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; margin: 1rem 0; }
+.grid2 > div { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0.9rem 1rem; min-width: 0; }
+.grid2 > div h4 { margin-top: 0; }
+.grid2 > div > :last-child { margin-bottom: 0; }
+
+details.q { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; margin: 0.6rem 0; }
+details.q summary { cursor: pointer; padding: 0.7rem 1rem; font-weight: 500; }
+details.q[open] summary { border-bottom: 1px solid var(--line); }
+details.q .a { padding: 0.6rem 1rem 0.9rem; }
+details.q .a > :first-child { margin-top: 0; } details.q .a > :last-child { margin-bottom: 0; }
+.foot { max-width: 76rem; margin: 0 auto; padding-block: 2rem 3rem; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.88rem; }
+
+/* Roadmap pages (DSA, LLD): checklists, status pickers and the 6-week plan, on top of shared.css. */
+ul.checks { list-style: none; padding-left: 0; }
+ul.checks li { display: flex; gap: 0.6rem; align-items: flex-start; }
+ul.checks input { accent-color: var(--key); width: 1rem; height: 1rem; margin-top: 0.32rem; flex: none; cursor: pointer; }
+ul.checks label { cursor: pointer; }
+ul.checks input:checked + label { color: var(--muted); }
+h4.sub { font-family: var(--f-mono); font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 500; margin: 1.6rem 0 0.4rem; }
+select.status { font: inherit; font-family: var(--f-mono); font-size: 0.76rem; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 0.15rem 0.5rem; cursor: pointer; }
+select.status:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+select.status[data-v="good"] { background: var(--key-soft); color: var(--key); border-color: color-mix(in srgb, var(--key) 35%, transparent); }
+select.status[data-v="warn"] { background: var(--tip-soft); color: var(--tip); border-color: color-mix(in srgb, var(--tip) 35%, transparent); }
+tr.row-done td:not(.st) { color: var(--muted); }
+td.st { white-space: nowrap; }
+
+.plan { margin: 1.25rem 0 1.5rem; }
+.plan-title { font-family: var(--f-display); font-weight: 600; font-size: 1.1rem; margin: 0; }
+.plan-sub { color: var(--muted); font-size: 0.9rem; margin: 0.15rem 0 1rem; }
+.plan-blocks { display: grid; gap: 0.75rem; }
+.plan-blocks.cols { grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr)); }
+.pb { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0.8rem 1rem; display: grid; gap: 0.25rem; align-content: start; }
+.pb .wk { font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+.pb strong { font-family: var(--f-display); font-size: 1.02rem; }
+.pb span.d { font-size: 0.9rem; }
+.pb span.q { font-size: 0.86rem; color: var(--muted); }
+.gate { display: flex; gap: 0.7rem; align-items: center; font-size: 0.92rem; padding: 0.1rem 0.2rem; }
+.gate::before { content: ""; flex: none; width: 0.8rem; height: 0.8rem; transform: rotate(45deg); border: 1.5px solid var(--muted); border-radius: 2px; }
+.gate.main::before { border-color: var(--accent); background: var(--accent-soft); border-width: 2px; }
+.gate b { font-weight: 600; }
+.plan-blocks.cols .gate { align-items: flex-start; }
+.plan-blocks.cols .gate::before { margin-top: 0.3rem; }
+</style>
+<header class="masthead">
+  <div class="crumbs"><span>System Design Course</span><span class="lvl">Companion roadmap</span><span>LLD Roadmap</span></div>
+  <h1>LLD Roadmap: Basic to Expert</h1>
+  <p class="lede">Eight phases from OOP and SOLID through design patterns, concurrency and 26 classic problems to the machine coding round and expert follow-ups, with a question for every subtopic, company-wise trends and a 6-week plan with gates.</p>
+  <dl class="meta-row"><div><dt>Problems</dt><dd>26 classic designs</dd></div><div><dt>Time</dt><dd>6 weeks, ~1 h a day</dd></div><div><dt>Pairs with</dt><dd>DSA roadmap, system design</dd></div><div><dt>Sections</dt><dd>11</dd></div></dl>
+  <div class="progress"><div class="bar"><i id="pbar"></i></div><span id="ptext">0 of 168 topics and problems done</span></div>
+</header>
+<div class="layout">
+  <nav class="toc" aria-label="Contents"><details open id="toc-details"><summary>Contents</summary><ol><li class="grp">Start here</li><li><a href="#how-to-use-this-roadmap" data-sec="how-to-use-this-roadmap"><span class="n">01</span><span>How to use this roadmap</span></a></li><li class="grp">Phases</li><li><a href="#phase-1-oop-foundations" data-sec="phase-1-oop-foundations"><span class="n">02</span><span>Phase 1 · OOP foundations</span></a></li><li><a href="#phase-2-solid-and-design-principles" data-sec="phase-2-solid-and-design-principles"><span class="n">03</span><span>Phase 2 · SOLID and design principles</span></a></li><li><a href="#phase-3-modelling" data-sec="phase-3-modelling"><span class="n">04</span><span>Phase 3 · Modelling</span></a></li><li><a href="#phase-4-design-patterns" data-sec="phase-4-design-patterns"><span class="n">05</span><span>Phase 4 · Design patterns</span></a></li><li><a href="#phase-5-concurrency-and-thread-safety" data-sec="phase-5-concurrency-and-thread-safety"><span class="n">06</span><span>Phase 5 · Concurrency and thread safety</span></a></li><li><a href="#phase-6-classic-lld-problems" data-sec="phase-6-classic-lld-problems"><span class="n">07</span><span>Phase 6 · Classic LLD problems</span></a></li><li><a href="#phase-7-the-machine-coding-round" data-sec="phase-7-the-machine-coding-round"><span class="n">08</span><span>Phase 7 · The machine coding round</span></a></li><li><a href="#phase-8-expert-level" data-sec="phase-8-expert-level"><span class="n">09</span><span>Phase 8 · Expert level</span></a></li><li class="grp">Plan and trends</li><li><a href="#company-wise-trends" data-sec="company-wise-trends"><span class="n">10</span><span>Company-wise trends</span></a></li><li><a href="#6-week-plan-and-definition-of-done" data-sec="6-week-plan-and-definition-of-done"><span class="n">11</span><span>6-week plan and definition of done</span></a></li></ol></details></nav>
+  <article>
+<div class="part-label">Start here</div>
+<section id="how-to-use-this-roadmap" data-toc="How to use this roadmap"><h2><span class="num">§01</span>How to use this roadmap</h2>
+<p>You are done when you can take an unseen problem (e.g. "design Splitwise") and, in 60–90 minutes, produce clarified requirements, a clean class model, the right two or three patterns, thread-safe core logic, and running code with a demo or tests. The eight phases below build that up in order; most people at 3 YOE can finish them in about 6 weeks at 1 hour a day.</p>
+<ul><li><strong>Phases 1–3 (Basic):</strong> vocabulary and modelling. Skip ahead only if you can answer every question in them out loud.</li><li><strong>Phases 4–5 (Intermediate):</strong> patterns and concurrency, the two areas that separate SDE-1 from SDE-2 answers.</li><li><strong>Phases 6–7 (Advanced):</strong> the actual interview problems and the machine coding format.</li><li><strong>Phase 8 (Expert):</strong> what interviewers probe after your design works: extension, failure, testing, scale.</li></ul>
+<p>Each topic lists its subtopics as checkboxes, with one question per subtopic, followed by 2–3 topic-level questions. Tick a subtopic only when you can answer its question without notes. Write answers in TypeScript (your strongest language); doing Phase 4 and the Phase 6 problems a second time in Java is optional practice for Java-heavy companies.</p>
+<h3>What LLD rounds look like now</h3>
+<p>These patterns come from widely shared 2024–26 interview experiences at Indian product companies; verify a specific company on LeetCode Discuss or GeeksforGeeks interview experiences before its round.</p>
+<div class="tbl"><table><thead><tr><th>Format</th><th>Typical length</th><th>Where it shows up</th><th>What gets you hired</th></tr></thead><tbody><tr><td>Machine coding</td><td>90–120 min, sometimes take-home</td><td>Flipkart, Swiggy, Meesho, PhonePe, Uber, Razorpay, CRED, Zepto</td><td>Working, runnable code; clean separation; extensibility shown live</td></tr><tr><td>LLD discussion + partial code</td><td>45–60 min</td><td>Amazon, Atlassian, Microsoft, Walmart, Intuit, most mid-size startups</td><td>Requirements, class diagram, key interfaces, core method coded</td></tr><tr><td>LLD inside a "design" round</td><td>20–30 min of a 60 min round</td><td>Startups and Series B–C companies</td><td>Entities, APIs and one tricky flow, often mixed with HLD</td></tr><tr><td>Code review / extend existing code</td><td>45–60 min</td><td>Atlassian, Uber, some fintechs</td><td>Spotting SOLID violations, refactoring safely, adding a feature</td></tr></tbody></table></div>
+<p>Trends to plan for: concurrency follow-ups ("two users book the same seat") are now routine at SDE-2; interviewers expect you to drive requirements yourself; problems lean toward real product domains (payments, rate limiting, ride matching, inventory) over toy examples; and AI-era rounds increasingly reward explaining trade-offs over typing speed.</p>
+<h3>The answer framework (use it for every problem)</h3>
+<ol><li><strong>Clarify (5 min):</strong> actors, core use cases, out-of-scope list, scale hints, and one or two edge cases. Write them down.</li><li><strong>Entities and relationships (10 min):</strong> nouns become classes; mark has-a vs is-a; spot the enums and value objects.</li><li><strong>Interfaces and patterns (10 min):</strong> define the contracts first (e.g. <code>PaymentStrategy</code>, <code>PricingRule</code>), then name the pattern and why.</li><li><strong>Core flows (5 min):</strong> a sequence for the one or two flows that matter, including the failure path.</li><li><strong>Code (30–60 min):</strong> models, then services, then an in-memory repository, then a driver or tests. Keep main logic out of <code>main</code>.</li><li><strong>Harden (5–10 min):</strong> concurrency, validation, extension ("how would you add X?"), and what you would test.</li></ol>
+</section>
+<div class="part-label">Phases</div>
+<section id="phase-1-oop-foundations" data-toc="Phase 1 · OOP foundations"><h2><span class="num">§02</span>Phase 1 — OOP foundations (Basic, ~4 days)</h2>
+<p>Goal: explain each pillar with a real example from your own code, and pick the right relationship between two classes without hesitating.</p>
+<h3>1.1 Classes, objects and encapsulation</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t1"><label for="lld-t1">Access modifiers and information hiding — Q: Why should <code>BankAccount.balance</code> be private if a getter exposes it anyway?</label></li><li><input type="checkbox" id="lld-t2"><label for="lld-t2">Invariants and constructors — Q: How do you guarantee an <code>Order</code> can never exist with zero items?</label></li><li><input type="checkbox" id="lld-t3"><label for="lld-t3">Immutability and value objects — Q: Model <code>Money</code> so that <code>100 INR + 5 USD</code> is impossible at compile time or construction time.</label></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Design a <code>Wallet</code> class whose balance can never go negative, even if a caller misuses it.</li><li>What is the difference between an entity (identity matters) and a value object (only data matters)? Give one of each from a ride-hailing app.</li><li>Refactor a class with ten public fields and no methods into a properly encapsulated one; what moves inside?</li></ol>
+<h3>1.2 Inheritance vs composition</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t4"><label for="lld-t4">Is-a vs has-a — Q: Is a <code>Square</code> a <code>Rectangle</code>? Explain where inheritance breaks.</label></li><li><input type="checkbox" id="lld-t5"><label for="lld-t5">Composition and delegation — Q: Rebuild <code>class ElectricCar extends Car</code> so a car can switch engine type at runtime.</label></li><li><input type="checkbox" id="lld-t6"><label for="lld-t6">Fragile base class — Q: A base class adds a method that calls an overridable one; what can break in subclasses?</label></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Model <code>Employee</code>, <code>Manager</code> and <code>Contractor</code> two ways (inheritance and composition) and argue which survives "a contractor becomes a manager".</li><li>When is inheritance still the right call? Give a concrete case.</li><li>Why do most LLD interviewers push you toward interfaces plus composition?</li></ol>
+<h3>1.3 Polymorphism and abstraction</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t7"><label for="lld-t7">Interfaces vs abstract classes — Q: Payment methods share validation logic; interface, abstract class, or both?</label></li><li><input type="checkbox" id="lld-t8"><label for="lld-t8">Runtime polymorphism (overriding) — Q: Replace a <code>switch(vehicleType)</code> fee calculator with polymorphism.</label></li><li><input type="checkbox" id="lld-t9"><label for="lld-t9">Compile-time polymorphism (overloading, generics) — Q: Write a generic <code>Repository&lt;T, ID&gt;</code> and say what it buys you.</label></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Remove every <code>instanceof</code> from a notification sender that supports email, SMS and push.</li><li>What does "program to an interface, not an implementation" change in a parking-lot design?</li><li>Design a <code>Shape</code> hierarchy where adding a new shape needs zero edits to existing classes.</li></ol>
+<h3>1.4 Relationships between classes</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t10"><label for="lld-t10">Association, aggregation, composition — Q: <code>Library</code>–<code>Book</code>, <code>Order</code>–<code>OrderItem</code>, <code>Team</code>–<code>Player</code>: which relationship is each, and why?</label></li><li><input type="checkbox" id="lld-t11"><label for="lld-t11">Multiplicity and ownership — Q: Who owns a <code>Seat</code> in a booking system: the <code>Show</code>, the <code>Screen</code>, or the <code>Booking</code>?</label></li><li><input type="checkbox" id="lld-t12"><label for="lld-t12">Dependency and coupling — Q: A class creates its own <code>new MySQLClient()</code>; what is wrong and how do you fix it?</label></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Draw the relationships for Hotel → Room → Booking → Guest → Payment, with multiplicities.</li><li>How do relationship choices change what happens when you delete a parent object?</li><li>Spot the circular dependency in <code>User ↔ Order ↔ Cart</code> and break it.</li></ol>
+<h3>1.5 Enums, exceptions and generics in design</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t13"><label for="lld-t13">Enums with behaviour — Q: Make <code>VehicleType</code> carry its own parking rate instead of a lookup table.</label></li><li><input type="checkbox" id="lld-t14"><label for="lld-t14">Custom exceptions and error contracts — Q: Design the error types for a <code>withdraw()</code> call: which are checked, which are not, and why?</label></li><li><input type="checkbox" id="lld-t15"><label for="lld-t15">Generics and bounded types — Q: Write <code>Cache&lt;K, V&gt;</code> whose eviction policy is pluggable.</label></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>When should a status be an enum, and when should it be a State object (Phase 4)?</li><li>How do you report "seat already booked" so the caller can recover?</li><li>Where do generics reduce duplicated code in a typical LLD answer?</li></ol>
+</section>
+<section id="phase-2-solid-and-design-principles" data-toc="Phase 2 · SOLID and design principles"><h2><span class="num">§03</span>Phase 2 — SOLID and design principles (Basic, ~4 days)</h2>
+<p>Goal: spot a violation in someone else's code within a minute and fix it with a small, named refactor. Interviewers ask "which principle does this break?" far more often than "define SOLID".</p>
+<h3>2.1 Single Responsibility (SRP)</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t16"><label for="lld-t16">Reasons to change — Q: <code>InvoiceService</code> calculates totals, renders a PDF and emails it; split it and name each class.</label></li><li><input type="checkbox" id="lld-t17"><label for="lld-t17">Cohesion — Q: How do you tell a cohesive class from a "god class" just by reading its method names?</label></li><li><input type="checkbox" id="lld-t18"><label for="lld-t18">SRP at method level — Q: Break a 120-line <code>bookTicket()</code> into steps without changing behaviour.</label></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Find the SRP violations in a <code>UserController</code> that validates input, hashes passwords, writes to the DB and sends a welcome email.</li><li>Can SRP be over-applied? Show what too many tiny classes costs.</li><li>Apply SRP to one service from your own SupplyNote work and explain the split.</li></ol>
+<h3>2.2 Open/Closed (OCP)</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t19"><label for="lld-t19">Extension through interfaces — Q: Add a "festive discount" to a pricing engine without editing existing discount classes.</label></li><li><input type="checkbox" id="lld-t20"><label for="lld-t20">Plugin and registry patterns — Q: Register new report exporters (CSV, Excel, Parquet) at startup with no <code>if/else</code> chain.</label></li><li><input type="checkbox" id="lld-t21"><label for="lld-t21">Where OCP stops — Q: Which part of the code is allowed to change when a new type is added, and why is one factory edit acceptable?</label></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Make a parking-lot fee calculator open for new vehicle types and new pricing rules.</li><li>Refactor <code>NotificationService.send(type, msg)</code> with a switch into an OCP-compliant design.</li><li>How does OCP show up in a machine coding round when the interviewer adds a requirement at minute 60?</li></ol>
+<h3>2.3 Liskov Substitution (LSP)</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t22"><label for="lld-t22">Behavioural contracts — Q: <code>ReadOnlyFile extends File</code> throws on <code>write()</code>; why does that break LSP?</label></li><li><input type="checkbox" id="lld-t23"><label for="lld-t23">Pre- and post-conditions — Q: A subclass of <code>PaymentProcessor</code> accepts fewer currencies; is that allowed?</label></li><li><input type="checkbox" id="lld-t24"><label for="lld-t24">Fixing hierarchies — Q: Redesign the <code>Bird</code>/<code>Penguin</code>/<code>fly()</code> hierarchy so it holds.</label></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Give an LSP violation from a vehicle or account hierarchy and fix it two ways.</li><li>How does LSP justify splitting interfaces (ISP) or preferring composition?</li><li>What test would catch an LSP violation automatically?</li></ol>
+<h3>2.4 Interface Segregation (ISP)</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t25"><label for="lld-t25">Fat interfaces — Q: <code>Machine</code> has <code>print()</code>, <code>scan()</code> and <code>fax()</code>; a basic printer must implement all three. Fix it.</label></li><li><input type="checkbox" id="lld-t26"><label for="lld-t26">Role interfaces — Q: Split <code>UserRepository</code> for a service that only reads users.</label></li><li><input type="checkbox" id="lld-t27"><label for="lld-t27">Client-specific contracts — Q: Design the interfaces a delivery partner app and an admin dashboard need from one <code>Order</code> model.</label></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Break a 15-method <code>StorageService</code> into role interfaces and show who depends on which.</li><li>How does ISP make mocking easier in tests?</li><li>When does splitting interfaces go too far?</li></ol>
+<h3>2.5 Dependency Inversion (DIP)</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t28"><label for="lld-t28">Depend on abstractions — Q: <code>OrderService</code> imports <code>RazorpayClient</code> directly; invert the dependency.</label></li><li><input type="checkbox" id="lld-t29"><label for="lld-t29">Dependency injection (constructor, setter, container) — Q: Wire <code>OrderService</code>, <code>PaymentGateway</code> and <code>Notifier</code> with constructor injection and no framework.</label></li><li><input type="checkbox" id="lld-t30"><label for="lld-t30">Ports and adapters — Q: Where does the interface live: next to the service or next to the database code?</label></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Make a rate limiter swappable between in-memory and Redis without touching callers.</li><li>DIP vs DI vs IoC: explain the difference in two sentences each.</li><li>Show how DIP lets you test <code>CheckoutService</code> without a network call.</li></ol>
+<h3>2.6 Supporting principles</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t31"><label for="lld-t31">DRY vs accidental duplication — Q: Two validators look identical today; should you merge them?</label></li><li><input type="checkbox" id="lld-t32"><label for="lld-t32">KISS and YAGNI — Q: The interviewer did not ask for multi-currency; do you design for it?</label></li><li><input type="checkbox" id="lld-t33"><label for="lld-t33">Composition over inheritance — Q: Model game characters with abilities (fly, swim, shoot) without a class explosion.</label></li><li><input type="checkbox" id="lld-t34"><label for="lld-t34">Law of Demeter — Q: Rewrite <code>order.getCustomer().getAddress().getCity()</code> and explain the benefit.</label></li><li><input type="checkbox" id="lld-t35"><label for="lld-t35">Fail fast and defensive design — Q: Where do you validate input in a three-layer design, and where do you not?</label></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Review a 50-line snippet and name every principle it breaks, ordered by impact.</li><li>Which principle would you trade away under a 90-minute machine coding clock, and why?</li><li>Explain coupling and cohesion with one example of each from a payments system.</li></ol>
+</section>
+<section id="phase-3-modelling" data-toc="Phase 3 · Modelling"><h2><span class="num">§04</span>Phase 3 — Modelling: from requirements to a class diagram (Basic → Intermediate, ~4 days)</h2>
+<p>Goal: turn a one-line prompt into a clear scope and a class diagram in 15 minutes. Most rejected LLD rounds go wrong here, before any pattern or code.</p>
+<h3>3.1 Requirement gathering</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t36"><label for="lld-t36">Functional vs non-functional — Q: For "design BookMyShow", list five functional and three non-functional requirements in two minutes.</label></li><li><input type="checkbox" id="lld-t37"><label for="lld-t37">Actors and use cases — Q: Who are the actors in a food-delivery app, and what does each one do?</label></li><li><input type="checkbox" id="lld-t38"><label for="lld-t38">Scoping out loud — Q: Write the "out of scope" list for a Splitwise design, and say why each item is out.</label></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Run a 5-minute mock clarification for "design a vending machine" and record every question you would ask.</li><li>Which clarifying questions change the design, and which are filler?</li><li>How do you recover when you realise mid-design that you misunderstood a requirement?</li></ol>
+<h3>3.2 Finding entities and responsibilities</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t39"><label for="lld-t39">Noun–verb analysis — Q: Extract candidate classes and methods from a 6-line library-management prompt.</label></li><li><input type="checkbox" id="lld-t40"><label for="lld-t40">CRC cards (class, responsibility, collaborators) — Q: Write CRC cards for <code>ParkingLot</code>, <code>Floor</code>, <code>Spot</code> and <code>Ticket</code>.</label></li><li><input type="checkbox" id="lld-t41"><label for="lld-t41">Rich vs anemic domain model — Q: Should <code>Booking.cancel()</code> hold the refund rules, or should <code>BookingService</code>?</label></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Model an elevator system's entities and say which one owns the scheduling decision.</li><li>Where do you draw the line between a model class and a service class?</li><li>Which entities need an identity (ID), and which are plain values?</li></ol>
+<h3>3.3 UML class diagrams</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t42"><label for="lld-t42">Notation: visibility, attributes, methods — Q: Draw <code>Account</code> with private balance, a public <code>deposit()</code> and a protected <code>audit()</code>.</label></li><li><input type="checkbox" id="lld-t43"><label for="lld-t43">Relationship arrows and multiplicity — Q: Draw <code>Order 1—* OrderItem *—1 Product</code> with the right arrows.</label></li><li><input type="checkbox" id="lld-t44"><label for="lld-t44">Interfaces and realization — Q: Show <code>PaymentStrategy</code> with <code>UpiPayment</code> and <code>CardPayment</code> implementing it.</label></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Draw the full class diagram for a parking lot in 10 minutes, on paper or in Excalidraw.</li><li>What level of detail does an interviewer actually want in the diagram?</li><li>Turn your diagram into TypeScript interfaces without changing any names.</li></ol>
+<h3>3.4 Sequence and state diagrams</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t45"><label for="lld-t45">Sequence diagrams — Q: Draw the "book a seat" flow across <code>Client</code>, <code>BookingService</code>, <code>SeatLock</code>, <code>PaymentService</code> and <code>NotificationService</code>.</label></li><li><input type="checkbox" id="lld-t46"><label for="lld-t46">State machines — Q: Draw the states and transitions of an order: created, paid, shipped, delivered, cancelled, refunded.</label></li><li><input type="checkbox" id="lld-t47"><label for="lld-t47">Failure paths — Q: Add the "payment fails after the seat is locked" branch to the booking sequence.</label></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Which flows deserve a sequence diagram in a 60-minute round, and which do not?</li><li>Model a ride's lifecycle as a state machine and list the illegal transitions.</li><li>Use a state diagram to find a missing requirement in a vending machine.</li></ol>
+<h3>3.5 API and method signatures</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t48"><label for="lld-t48">Designing public methods — Q: Write the public API of <code>RateLimiter</code> before writing any implementation.</label></li><li><input type="checkbox" id="lld-t49"><label for="lld-t49">Inputs, outputs and errors — Q: What should <code>bookSeats(showId, seatIds, userId)</code> return on partial success?</label></li><li><input type="checkbox" id="lld-t50"><label for="lld-t50">Naming — Q: Rename five vague methods (<code>process</code>, <code>handle</code>, <code>doWork</code>, <code>manage</code>, <code>execute</code>) in a sample design.</label></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Design the method signatures for a Splitwise <code>ExpenseService</code> covering equal, exact and percentage splits.</li><li>How do you keep an API stable when the interviewer adds a requirement later?</li><li>Where do DTOs end and domain models begin in an LLD answer?</li></ol>
+</section>
+<section id="phase-4-design-patterns" data-toc="Phase 4 · Design patterns"><h2><span class="num">§05</span>Phase 4 — Design patterns (Intermediate, ~8 days)</h2>
+<p>Goal: for each pattern, know the problem it solves, its class shape, one interview problem where it fits, and when it is overkill. Learn the <strong>must-know</strong> ones first; about eight patterns cover most interview problems: Strategy, Observer, State, Factory, Builder, Singleton, Decorator and Chain of Responsibility.</p>
+<p>Priority key: <strong>must-know</strong> = appears in most LLD rounds; <strong>good to know</strong> = shows up in specific problems; <strong>awareness</strong> = be able to explain it.</p>
+<h3>4.1 Creational patterns</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t51"><label for="lld-t51">Singleton (must-know) — Q: Make a thread-safe <code>ConfigManager</code> singleton, then explain why it hurts testability and what you would use instead.</label></li><li><input type="checkbox" id="lld-t52"><label for="lld-t52">Factory Method / Simple Factory (must-know) — Q: Create the right <code>Vehicle</code> or <code>PaymentMethod</code> from a string without <code>if/else</code> in the caller.</label></li><li><input type="checkbox" id="lld-t53"><label for="lld-t53">Abstract Factory (good to know) — Q: Build UI components for light and dark themes as matching families.</label></li><li><input type="checkbox" id="lld-t54"><label for="lld-t54">Builder (must-know) — Q: Build an immutable <code>HttpRequest</code> or <code>Pizza</code> with many optional parts and validation in <code>build()</code>.</label></li><li><input type="checkbox" id="lld-t55"><label for="lld-t55">Prototype (awareness) — Q: Clone a configured <code>Document</code> template cheaply; deep copy or shallow?</label></li><li><input type="checkbox" id="lld-t56"><label for="lld-t56">Object Pool (awareness) — Q: Design a DB connection pool with a maximum size and a borrow timeout.</label></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>In a parking lot, which creational patterns would you use and where exactly?</li><li>Factory vs Abstract Factory vs Builder: when do you pick each? Give one line per choice.</li><li>Is Singleton an anti-pattern? Argue both sides in under a minute.</li></ol>
+<h3>4.2 Structural patterns</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t57"><label for="lld-t57">Adapter (must-know) — Q: Wrap two payment gateways with different SDKs behind one <code>PaymentGateway</code> interface.</label></li><li><input type="checkbox" id="lld-t58"><label for="lld-t58">Decorator (must-know) — Q: Add toppings to a coffee, or logging and retry to an HTTP client, without subclass explosion.</label></li><li><input type="checkbox" id="lld-t59"><label for="lld-t59">Facade (good to know) — Q: Hide inventory, payment and shipping behind a single <code>placeOrder()</code>.</label></li><li><input type="checkbox" id="lld-t60"><label for="lld-t60">Proxy (good to know) — Q: Add caching and access control in front of a slow <code>ReportService</code>.</label></li><li><input type="checkbox" id="lld-t61"><label for="lld-t61">Composite (good to know) — Q: Model a file system where folders and files share <code>getSize()</code>.</label></li><li><input type="checkbox" id="lld-t62"><label for="lld-t62">Bridge (awareness) — Q: Separate <code>Notification</code> types from delivery channels so they can vary independently.</label></li><li><input type="checkbox" id="lld-t63"><label for="lld-t63">Flyweight (awareness) — Q: Render a million chess or map tiles while sharing their intrinsic state.</label></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Decorator vs Proxy vs Adapter: all three wrap an object, so how do you tell them apart?</li><li>Design a pricing pipeline where coupons, taxes and delivery fees stack in any order.</li><li>Which structural pattern would you use for a menu with nested sub-menus, and why?</li></ol>
+<h3>4.3 Behavioural patterns</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t64"><label for="lld-t64">Strategy (must-know) — Q: Swap parking fee rules, split types in Splitwise, or ride-matching algorithms at runtime.</label></li><li><input type="checkbox" id="lld-t65"><label for="lld-t65">Observer / pub-sub (must-know) — Q: Notify users when a stock price crosses their alert, without the stock knowing who listens.</label></li><li><input type="checkbox" id="lld-t66"><label for="lld-t66">State (must-know) — Q: Implement a vending machine whose behaviour changes in Idle, HasMoney, Dispensing and OutOfStock.</label></li><li><input type="checkbox" id="lld-t67"><label for="lld-t67">Chain of Responsibility (must-know) — Q: Build an ATM cash dispenser (2000/500/100 notes) or a request validation pipeline.</label></li><li><input type="checkbox" id="lld-t68"><label for="lld-t68">Command (good to know) — Q: Add undo/redo to a text editor or queue commands for a smart-home controller.</label></li><li><input type="checkbox" id="lld-t69"><label for="lld-t69">Template Method (good to know) — Q: Share the steps of report generation while letting CSV and PDF differ.</label></li><li><input type="checkbox" id="lld-t70"><label for="lld-t70">Iterator (good to know) — Q: Iterate a custom collection (e.g. a playlist with shuffle) without exposing its internals.</label></li><li><input type="checkbox" id="lld-t71"><label for="lld-t71">Mediator (good to know) — Q: Coordinate aircraft through a control tower, or users in a chat room.</label></li><li><input type="checkbox" id="lld-t72"><label for="lld-t72">Memento (awareness) — Q: Save and restore an editor's state without breaking encapsulation.</label></li><li><input type="checkbox" id="lld-t73"><label for="lld-t73">Visitor (awareness) — Q: Add tax and export operations to a fixed set of product types without editing them.</label></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Strategy vs State: the class diagrams look the same, so what is the real difference?</li><li>Pick the patterns for an elevator system and justify each one in one sentence.</li><li>Design a notification system using Observer plus Strategy plus Factory, and show where each fits.</li></ol>
+<h3>4.4 Using patterns well</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t74"><label for="lld-t74">Pattern smell detection — Q: Which pattern removes a 200-line <code>switch</code> on order status?</label></li><li><input type="checkbox" id="lld-t75"><label for="lld-t75">Combining patterns — Q: Show Factory creating Strategies that an Observer triggers, in one flow.</label></li><li><input type="checkbox" id="lld-t76"><label for="lld-t76">When not to use a pattern — Q: When is a plain function better than Strategy?</label></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Explain your pattern choices to a sceptical interviewer who says "this is overengineered".</li><li>Retrofit a pattern into existing messy code without a big-bang rewrite.</li><li>Name three patterns you have already used at work, even if you did not call them by name.</li></ol>
+</section>
+<section id="phase-5-concurrency-and-thread-safety" data-toc="Phase 5 · Concurrency and thread safety"><h2><span class="num">§06</span>Phase 5 — Concurrency and thread safety (Intermediate → Advanced, ~6 days)</h2>
+<p>Goal: when the interviewer asks "what if two users do this at once?", name the race, pick a mechanism, and code it correctly. This is the most common SDE-2 follow-up. Node.js is single-threaded per process, so practise these in Java, Go or Python threads, and also learn the distributed versions (Redis locks, DB row locks) that Node services rely on.</p>
+<h3>5.1 Core concepts</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t77"><label for="lld-t77">Race conditions and critical sections — Q: Show how two threads calling <code>withdraw(100)</code> on a balance of 150 can both succeed.</label></li><li><input type="checkbox" id="lld-t78"><label for="lld-t78">Atomicity, visibility and ordering — Q: Why can a thread loop forever on a non-volatile <code>running</code> flag?</label></li><li><input type="checkbox" id="lld-t79"><label for="lld-t79">Deadlock, livelock and starvation — Q: Write two transfers (A→B and B→A) that deadlock, then fix them with lock ordering.</label></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Explain the difference between thread-safe and stateless, with an example of each.</li><li>Name the four conditions for deadlock and which one you usually break.</li><li>How does concurrency differ in a Node.js service, a Java service and a Go service?</li></ol>
+<h3>5.2 Locking mechanisms</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t80"><label for="lld-t80">Mutex / synchronized / ReentrantLock — Q: Make <code>SeatInventory.book()</code> thread-safe; lock the whole show or each seat?</label></li><li><input type="checkbox" id="lld-t81"><label for="lld-t81">Read–write locks — Q: A cache has 95% reads; which lock do you use and why?</label></li><li><input type="checkbox" id="lld-t82"><label for="lld-t82">Optimistic locking (version numbers, CAS) — Q: Implement <code>updateStock()</code> with a version check and a retry loop.</label></li><li><input type="checkbox" id="lld-t83"><label for="lld-t83">Lock granularity — Q: Compare one global lock, per-floor locks and per-spot locks for a parking lot.</label></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Pessimistic vs optimistic locking: which suits ticket booking and which suits a wiki edit?</li><li>How do you avoid holding a lock during a slow network call (e.g. payment)?</li><li>Design "lock a seat for 10 minutes, release if unpaid" with an expiry.</li></ol>
+<h3>5.3 Concurrent data structures and atomics</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t84"><label for="lld-t84">Atomic counters — Q: Count requests per second across threads without a lock.</label></li><li><input type="checkbox" id="lld-t85"><label for="lld-t85">Concurrent maps — Q: Why is <code>if (!map.has(k)) map.set(k, v)</code> unsafe, and what replaces it?</label></li><li><input type="checkbox" id="lld-t86"><label for="lld-t86">Blocking queues — Q: Implement a bounded producer–consumer queue with wait and notify, or with channels.</label></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Build a thread-safe LRU cache and explain every lock you take.</li><li>When is a lock-free structure worth the complexity?</li><li>Design an in-memory pub-sub broker that many producers and consumers share.</li></ol>
+<h3>5.4 Executors, async and scheduling</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t87"><label for="lld-t87">Thread pools — Q: Size a pool for CPU-bound vs IO-bound work.</label></li><li><input type="checkbox" id="lld-t88"><label for="lld-t88">Futures, promises and async/await — Q: Fan out three API calls, return when all finish, and time out after 2 seconds.</label></li><li><input type="checkbox" id="lld-t89"><label for="lld-t89">Scheduled and delayed tasks — Q: Design a job scheduler that runs tasks at a given time with retries.</label></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Design a task scheduler with priorities and a fixed worker pool.</li><li>How do you cancel in-flight work cleanly?</li><li>What happens to queued tasks when the service shuts down?</li></ol>
+<h3>5.5 Classic concurrency problems</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t90"><label for="lld-t90">Producer–consumer — Q: Implement it with a bounded buffer and graceful shutdown.</label></li><li><input type="checkbox" id="lld-t91"><label for="lld-t91">Readers–writers — Q: Prevent writer starvation in your solution.</label></li><li><input type="checkbox" id="lld-t92"><label for="lld-t92">Rate limiter under concurrency — Q: Make a token bucket correct when 100 threads call <code>allow()</code> at once.</label></li><li><input type="checkbox" id="lld-t93"><label for="lld-t93">Dining philosophers / print in order — Q: Solve LeetCode 1114 (Print in Order) and 1115 (Print FooBar Alternately).</label></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Which classic problem does "book the last seat" map to, and which does "order processing queue" map to?</li><li>Implement a thread-safe singleton three ways and rank them.</li><li>Explain how you would test concurrent code so a race actually shows up.</li></ol>
+<h3>5.6 Beyond one process</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t94"><label for="lld-t94">Distributed locks (Redis <code>SET NX PX</code>, Redlock caveats) — Q: Two app servers both try to book seat A7; how does the lock work across them?</label></li><li><input type="checkbox" id="lld-t95"><label for="lld-t95">Database-level concurrency — Q: Use <code>SELECT … FOR UPDATE</code> vs a unique constraint to stop double booking.</label></li><li><input type="checkbox" id="lld-t96"><label for="lld-t96">Idempotency keys — Q: A payment request is retried after a timeout; how do you avoid charging twice?</label></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Why is an in-memory lock not enough once you run three instances?</li><li>Design idempotent "place order" across retries and duplicate clicks.</li><li>Where do your Kafka consumers at work need idempotency, and how did you (or would you) get it?</li></ol>
+</section>
+<section id="phase-6-classic-lld-problems" data-toc="Phase 6 · Classic LLD problems"><h2><span class="num">§07</span>Phase 6 — Classic LLD problems (Advanced, ~12 days)</h2>
+<p>Goal: design and code each problem below, in order, using the answer framework from the first section. Mark a row <strong>Designed</strong> when you have the class diagram and patterns, <strong>Coded</strong> when it runs, and <strong>Mastered</strong> when you can redo it from scratch in 90 minutes and answer its twist. Do at least the first 18 before interviewing; rows 19–26 are what separates strong SDE-2 answers.</p>
+<div class="tbl"><table><thead><tr><th>#</th><th>Problem</th><th>Level</th><th>Core patterns and concepts</th><th>Twist question to answer</th><th>Status</th></tr></thead><tbody><tr><td class="num">1</td><td>Parking lot</td><td>Basic</td><td>Strategy (fees), Factory, Singleton, spot allocation</td><td>Add EV charging spots and switch from hourly to slab pricing without editing old classes.</td><td class="st"><select class="status" id="lld-p1" aria-label="Status: Parking lot"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">2</td><td>Tic-tac-toe / Snake and ladder</td><td>Basic</td><td>Game loop, Strategy (win rule), State</td><td>Support an N×N board and K players with an O(1) win check per move.</td><td class="st"><select class="status" id="lld-p2" aria-label="Status: Tic-tac-toe / Snake and ladder"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">3</td><td>Vending machine</td><td>Basic</td><td>State, enums with behaviour</td><td>A product runs out mid-transaction: refund correctly and return to a valid state.</td><td class="st"><select class="status" id="lld-p3" aria-label="Status: Vending machine"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">4</td><td>Library management</td><td>Basic</td><td>Repository, Observer (reservations), fines</td><td>Add a waitlist that notifies the next member when a book is returned.</td><td class="st"><select class="status" id="lld-p4" aria-label="Status: Library management"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">5</td><td>Logging framework</td><td>Basic</td><td>Chain of Responsibility (levels), Strategy (sinks), Singleton</td><td>Make logging async without losing message order or dropping logs on shutdown.</td><td class="st"><select class="status" id="lld-p5" aria-label="Status: Logging framework"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">6</td><td>Stack Overflow / Q&amp;A with voting</td><td>Basic</td><td>Observer, reputation rules, tags</td><td>Change reputation rules (e.g. downvote costs) without touching vote handling.</td><td class="st"><select class="status" id="lld-p6" aria-label="Status: Stack Overflow / Q&amp;amp;A with voting"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">7</td><td>Splitwise</td><td>Intermediate</td><td>Strategy (equal / exact / percent), balance sheet</td><td>Simplify debts so a group settles in the fewest transactions.</td><td class="st"><select class="status" id="lld-p7" aria-label="Status: Splitwise"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">8</td><td>BookMyShow / movie booking</td><td>Intermediate</td><td>Seat locking with expiry, Strategy (pricing), concurrency</td><td>Two users click the same seat at the same millisecond: who wins and how?</td><td class="st"><select class="status" id="lld-p8" aria-label="Status: BookMyShow / movie booking"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">9</td><td>Rate limiter</td><td>Intermediate</td><td>Strategy (token bucket, sliding window), atomics</td><td>Enforce per-user and per-API limits at once, then move the counters to Redis.</td><td class="st"><select class="status" id="lld-p9" aria-label="Status: Rate limiter"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">10</td><td>LRU / LFU cache</td><td>Intermediate</td><td>HashMap + doubly linked list, Strategy (eviction), locking</td><td>Add per-key TTL and make it thread-safe without one global lock.</td><td class="st"><select class="status" id="lld-p10" aria-label="Status: LRU / LFU cache"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">11</td><td>Elevator system</td><td>Intermediate</td><td>State, Strategy (scheduling), Observer</td><td>Dispatch requests across four elevators to minimise wait time.</td><td class="st"><select class="status" id="lld-p11" aria-label="Status: Elevator system"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">12</td><td>In-memory file system</td><td>Intermediate</td><td>Composite, path parsing, permissions</td><td>Add <code>mv</code> and <code>find -name</code> with wildcards.</td><td class="st"><select class="status" id="lld-p12" aria-label="Status: In-memory file system"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">13</td><td>Hotel / meeting-room booking</td><td>Intermediate</td><td>Interval conflicts, concurrency, Strategy (room choice)</td><td>Support recurring meetings and suggest the nearest free slot.</td><td class="st"><select class="status" id="lld-p13" aria-label="Status: Hotel / meeting-room booking"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">14</td><td>Notification service</td><td>Intermediate</td><td>Observer, Strategy (channels), Template Method, retries</td><td>Respect user preferences and quiet hours, and cap each user at 5 messages an hour.</td><td class="st"><select class="status" id="lld-p14" aria-label="Status: Notification service"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">15</td><td>ATM</td><td>Intermediate</td><td>State, Chain of Responsibility (notes)</td><td>The account is debited but cash fails to dispense: how do you recover?</td><td class="st"><select class="status" id="lld-p15" aria-label="Status: ATM"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">16</td><td>Shopping cart + inventory (Flipkart-style)</td><td>Intermediate</td><td>Reservation with expiry, Strategy (coupons), Observer</td><td>Reserve stock during checkout and release it if payment is abandoned.</td><td class="st"><select class="status" id="lld-p16" aria-label="Status: Shopping cart + inventory (Flipkart-style)"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">17</td><td>Chess</td><td>Intermediate</td><td>Strategy per piece, Command (undo), validation</td><td>Add undo/redo and detect check and checkmate.</td><td class="st"><select class="status" id="lld-p17" aria-label="Status: Chess"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">18</td><td>Cricbuzz-style live scores</td><td>Intermediate</td><td>Observer, State (innings), aggregates</td><td>Push score updates to a million subscribers without blocking the scorer.</td><td class="st"><select class="status" id="lld-p18" aria-label="Status: Cricbuzz-style live scores"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">19</td><td>Food delivery order flow (Swiggy / Zomato)</td><td>Advanced</td><td>State, Observer, Strategy (partner assignment)</td><td>Reassign the delivery partner if they do not accept within 30 seconds.</td><td class="st"><select class="status" id="lld-p19" aria-label="Status: Food delivery order flow (Swiggy / Zomato)"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">20</td><td>Ride hailing (Uber / Ola)</td><td>Advanced</td><td>Strategy (matching), State, Observer (location)</td><td>Add surge pricing and handle a driver accepting two rides at once.</td><td class="st"><select class="status" id="lld-p20" aria-label="Status: Ride hailing (Uber / Ola)"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">21</td><td>Payments / wallet (PhonePe / Razorpay)</td><td>Advanced</td><td>Idempotency, State, Adapter (gateways), ledger</td><td>Handle a gateway timeout, then refunds and daily reconciliation.</td><td class="st"><select class="status" id="lld-p21" aria-label="Status: Payments / wallet (PhonePe / Razorpay)"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">22</td><td>Message queue / pub-sub (Kafka-lite)</td><td>Advanced</td><td>Observer, offsets, consumer groups, concurrency</td><td>Add consumer groups and replay from an offset.</td><td class="st"><select class="status" id="lld-p22" aria-label="Status: Message queue / pub-sub (Kafka-lite)"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">23</td><td>Job scheduler / cron</td><td>Advanced</td><td>Priority queue, worker pool, Command, retries</td><td>Retry with exponential backoff and catch up on runs missed during downtime.</td><td class="st"><select class="status" id="lld-p23" aria-label="Status: Job scheduler / cron"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">24</td><td>Key-value store with transactions</td><td>Advanced</td><td>Command, Memento, nested scopes</td><td>Support nested <code>BEGIN</code> / <code>ROLLBACK</code> / <code>COMMIT</code> in O(changes).</td><td class="st"><select class="status" id="lld-p24" aria-label="Status: Key-value store with transactions"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">25</td><td>Stock exchange order matching</td><td>Advanced</td><td>Order book with priority queues, concurrency</td><td>Handle partial fills, cancellations and price-time priority.</td><td class="st"><select class="status" id="lld-p25" aria-label="Status: Stock exchange order matching"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">26</td><td>Coupon / rule engine</td><td>Advanced</td><td>Composite, Chain of Responsibility, Interpreter</td><td>Combine rules with AND / OR and explain which rule applied to an order.</td><td class="st"><select class="status" id="lld-p26" aria-label="Status: Coupon / rule engine"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr></tbody></table></div>
+<p>For each problem, keep one page of notes: requirements, class diagram, patterns with a one-line reason each, the concurrency risk, and the twist answer. Rereading these pages is your revision the week before an interview.</p>
+</section>
+<section id="phase-7-the-machine-coding-round" data-toc="Phase 7 · The machine coding round"><h2><span class="num">§08</span>Phase 7 — The machine coding round (Advanced, ~6 days, overlaps Phase 6)</h2>
+<p>Goal: ship working, readable, extensible code in 90 minutes. Flipkart, Swiggy, Meesho, PhonePe, Razorpay and similar companies judge you mainly on whether it runs, how it is structured, and how fast you absorb a new requirement.</p>
+<h3>7.1 Project setup and structure</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t97"><label for="lld-t97">A ready skeleton — Q: Can you create a TypeScript (or Java) project with a runnable <code>main</code>, a tests folder and no build errors in under 3 minutes?</label></li><li><input type="checkbox" id="lld-t98"><label for="lld-t98">Layering: models, services, repositories, strategies, exceptions — Q: Lay out folders for a Splitwise solution before writing any logic.</label></li><li><input type="checkbox" id="lld-t99"><label for="lld-t99">In-memory repositories behind interfaces — Q: Write <code>InMemoryUserRepository implements UserRepository</code> so a DB could replace it later.</label></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>What does your standard skeleton look like, and how long does it take you to type?</li><li>Where does input parsing live, and why never in a service?</li><li>How do you name packages so the interviewer understands your design from the folder tree alone?</li></ol>
+<h3>7.2 Time management in the round</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t100"><label for="lld-t100">The 90-minute budget — Q: Write down your split: requirements, models, core logic, driver, extras.</label></li><li><input type="checkbox" id="lld-t101"><label for="lld-t101">Must-have first — Q: Given eight requirements, which three do you build first and why?</label></li><li><input type="checkbox" id="lld-t102"><label for="lld-t102">Always runnable — Q: How do you keep the code compiling and demoable every 15 minutes?</label></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Practise a full 90-minute timed run on BookMyShow and log where the time went.</li><li>You are at minute 70 with two features left; what do you do?</li><li>How do you show unfinished work so it still earns credit?</li></ol>
+<h3>7.3 Code quality signals reviewers check</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t103"><label for="lld-t103">Naming and small methods — Q: Rewrite a 60-line method into steps that read like the requirement.</label></li><li><input type="checkbox" id="lld-t104"><label for="lld-t104">Validation and custom errors — Q: Which invalid inputs must your Splitwise code reject, and with which errors?</label></li><li><input type="checkbox" id="lld-t105"><label for="lld-t105">No hard-coding — Q: Move magic numbers (rates, limits, timeouts) into config or constructor parameters.</label></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Review your own Phase 6 code against a checklist of ten quality signals.</li><li>What do interviewers mean by "extensible", concretely?</li><li>Which shortcuts are acceptable in machine coding, and which cost you the round?</li></ol>
+<h3>7.4 Handling the live twist</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t106"><label for="lld-t106">Extending without rewriting — Q: At minute 60 the interviewer adds "percentage split"; show the diff you would make.</label></li><li><input type="checkbox" id="lld-t107"><label for="lld-t107">Explaining trade-offs — Q: Justify an in-memory map over a list for lookups in one sentence.</label></li><li><input type="checkbox" id="lld-t108"><label for="lld-t108">Demo and tests — Q: Write a driver that runs five scenarios, including two failures, and prints readable output.</label></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Practise three twists per Phase 6 problem with a friend or a timer.</li><li>How do you answer "how would this work with a real database?" in two minutes?</li><li>What do you say when you notice a bug in your own code mid-demo?</li></ol>
+<h3>Machine coding checklist (run it at minute 85)</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t109"><label for="lld-t109">Code compiles and the driver runs every main flow</label></li><li><input type="checkbox" id="lld-t110"><label for="lld-t110">Models, services and repositories are separated</label></li><li><input type="checkbox" id="lld-t111"><label for="lld-t111">Every extension point named in the requirements sits behind an interface</label></li><li><input type="checkbox" id="lld-t112"><label for="lld-t112">Inputs are validated and errors are specific</label></li><li><input type="checkbox" id="lld-t113"><label for="lld-t113">No business logic in <code>main</code> or in models that should not own it</label></li><li><input type="checkbox" id="lld-t114"><label for="lld-t114">Concurrency risk named, and handled where cheap</label></li><li><input type="checkbox" id="lld-t115"><label for="lld-t115">One or two unit tests for the trickiest rule</label></li></ul>
+</section>
+<section id="phase-8-expert-level" data-toc="Phase 8 · Expert level"><h2><span class="num">§09</span>Phase 8 — Expert level: what gets probed after your design works (~6 days)</h2>
+<p>Goal: handle the last 15 minutes of a strong round, when the interviewer stops checking whether your design works and starts checking whether it would survive production. This is where your real backend experience (Kafka, ClickHouse, a 30-finding pentest) becomes an advantage; tie answers back to it.</p>
+<h3>8.1 Extensibility and change</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t116"><label for="lld-t116">Plugin points and registries — Q: Add a new payment method to your design by adding one class and one registration line.</label></li><li><input type="checkbox" id="lld-t117"><label for="lld-t117">Configuration over code — Q: Which of your parking-lot rules should live in config, and which in code?</label></li><li><input type="checkbox" id="lld-t118"><label for="lld-t118">Backward-compatible changes — Q: Add a field to <code>Order</code> without breaking existing consumers of its events.</label></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Take any Phase 6 design and list the three most likely future requirements; show each one's diff.</li><li>How do you keep a design extensible without speculative generality (YAGNI)?</li><li>Where would feature flags sit in your class diagram?</li></ol>
+<h3>8.2 Domain modelling depth</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t119"><label for="lld-t119">Aggregates and consistency boundaries — Q: In a booking system, what must change atomically together, and what can be eventually consistent?</label></li><li><input type="checkbox" id="lld-t120"><label for="lld-t120">Domain events — Q: Model <code>OrderPlaced</code> and <code>PaymentCaptured</code> as events, and decide who publishes and who reacts.</label></li><li><input type="checkbox" id="lld-t121"><label for="lld-t121">Money, time and IDs — Q: Why should money never be a float, and how do you handle time zones in a booking?</label></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Draw the aggregate boundaries for a food-delivery order and explain each one.</li><li>When is an event-driven design better than direct service calls inside one process?</li><li>Model a ledger (double-entry) for a wallet and show why it makes refunds safe.</li></ol>
+<h3>8.3 Persistence and the LLD–HLD boundary</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t122"><label for="lld-t122">Repository pattern with a real store — Q: Swap your in-memory repository for PostgreSQL; which interfaces change?</label></li><li><input type="checkbox" id="lld-t123"><label for="lld-t123">Transactions and consistency — Q: Where does the transaction boundary sit in <code>placeOrder()</code>?</label></li><li><input type="checkbox" id="lld-t124"><label for="lld-t124">Caching layers — Q: Add a cache to the seat-map read path and say how you keep it correct.</label></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Turn your BookMyShow LLD into a sketch of the tables and indexes it needs.</li><li>What would you move to a queue (Kafka) and what must stay synchronous?</li><li>Where does LLD end and HLD begin in an answer, and how do you signal that you know the difference?</li></ol>
+<h3>8.4 Failure handling and resilience</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t125"><label for="lld-t125">Retries, backoff and idempotency — Q: Make the notification sender retry safely without duplicate messages.</label></li><li><input type="checkbox" id="lld-t126"><label for="lld-t126">Timeouts and circuit breakers — Q: Wrap the payment gateway adapter with a circuit breaker; where does it live in the class diagram?</label></li><li><input type="checkbox" id="lld-t127"><label for="lld-t127">Compensation (saga-style) — Q: The hotel is booked but the flight fails; how does your design undo the hotel?</label></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>List every failure point in your ride-hailing design and its handling.</li><li>How do you design for partial failure in a multi-step checkout?</li><li>What do you log, and what metrics do you emit, for the rate limiter?</li></ol>
+<h3>8.5 Testability and testing</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t128"><label for="lld-t128">Dependency injection for tests — Q: Unit test <code>BookingService</code> with fake repositories and a fake clock.</label></li><li><input type="checkbox" id="lld-t129"><label for="lld-t129">Testing time and randomness — Q: How do you test seat-lock expiry without waiting ten minutes?</label></li><li><input type="checkbox" id="lld-t130"><label for="lld-t130">Contract and concurrency tests — Q: Write a test that fires 100 concurrent bookings at one seat and asserts exactly one succeeds.</label></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Which three tests would you write first for Splitwise, and why those?</li><li>How do design choices (static calls, singletons, <code>new</code> everywhere) make testing hard?</li><li>Explain test doubles: stub, mock, fake, spy. Which do you reach for most?</li></ol>
+<h3>8.6 Security and correctness by design</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t131"><label for="lld-t131">Authorization in the model — Q: Where does "only the group admin can delete an expense" get enforced?</label></li><li><input type="checkbox" id="lld-t132"><label for="lld-t132">Input trust boundaries — Q: Which fields in a booking request must the server recompute instead of trusting?</label></li><li><input type="checkbox" id="lld-t133"><label for="lld-t133">Auditability — Q: Add an audit trail to wallet transactions without cluttering business logic.</label></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Use your SupplyNote pentest experience to point out two security flaws in a sample LLD.</li><li>How do you prevent price tampering in a cart design?</li><li>Where does rate limiting belong in a layered design?</li></ol>
+<h3>8.7 Communicating like a senior engineer</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t134"><label for="lld-t134">Trade-off statements — Q: Phrase a design decision as "I chose X over Y because Z; it costs W".</label></li><li><input type="checkbox" id="lld-t135"><label for="lld-t135">Driving the interview — Q: Practise asking "would you like me to go deeper on concurrency or extensibility?" at the right moment.</label></li><li><input type="checkbox" id="lld-t136"><label for="lld-t136">Handling pushback — Q: The interviewer says your Strategy pattern is overkill; how do you respond without getting defensive?</label></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Record yourself explaining one design in 5 minutes and review it for filler and vagueness.</li><li>What do you do when you do not know the answer to a follow-up?</li><li>How do you summarise your design in the last 2 minutes?</li></ol>
+</section>
+<div class="part-label">Plan and trends</div>
+<section id="company-wise-trends" data-toc="Company-wise trends"><h2><span class="num">§10</span>Company-wise trends</h2>
+<p>Use this to choose which Phase 6 problems to redo before each interview. It is approximate: it comes from commonly reported interview experiences up to 2026, not from official sources, and formats change. Check the company's latest LeetCode Discuss or GeeksforGeeks posts the week before.</p>
+<div class="tbl"><table><thead><tr><th>Company</th><th>LLD format usually reported</th><th>Problems often reported</th><th>What they weigh most</th></tr></thead><tbody><tr><td>Flipkart</td><td>Machine coding, about 90 minutes, then a review discussion</td><td>Splitwise, parking lot, cab booking, inventory and cart, rate limiter</td><td>Runnable code, modularity, live extension</td></tr><tr><td>Swiggy</td><td>Machine coding plus an LLD discussion</td><td>Food delivery order flow, delivery assignment, rate limiter, cache</td><td>Real-domain modelling, concurrency</td></tr><tr><td>Meesho</td><td>Machine coding</td><td>Inventory, cart and order, coupon engine, Splitwise-like problems</td><td>Clean code, extension, edge cases</td></tr><tr><td>PhonePe</td><td>Machine coding, often long and strict</td><td>Wallet or payment flows, pub-sub queue, job scheduler, cache</td><td>Correctness, concurrency, tests</td></tr><tr><td>Razorpay</td><td>Machine coding or LLD discussion</td><td>Payment gateway or ledger, rate limiter, notification service</td><td>Idempotency, failure handling</td></tr><tr><td>CRED</td><td>Machine coding</td><td>Rewards or coupon engine, rule engine, parking lot</td><td>Extensibility, code quality</td></tr><tr><td>Uber</td><td>LLD or code-extension round</td><td>Ride matching, rate limiter, cache, elevator</td><td>Trade-offs, concurrency, testing</td></tr><tr><td>Amazon (SDE-2)</td><td>45–60 min LLD discussion with partial code</td><td>Parking lot, locker system, library, file search (find command)</td><td>Object model, extensibility, Leadership Principles stories alongside</td></tr><tr><td>Atlassian</td><td>Code design / extend-existing-code round</td><td>Rate limiter, snake game, tag or ranking systems, middleware</td><td>Readability, testing, incremental change</td></tr><tr><td>Microsoft</td><td>LLD inside a design or coding round</td><td>Elevator, chess, cache, notification</td><td>OOP clarity, communication</td></tr><tr><td>Walmart Global Tech</td><td>LLD discussion</td><td>Inventory, parking lot, booking systems</td><td>Patterns, SOLID</td></tr><tr><td>Zepto, Groww, Series B–D startups</td><td>Short LLD inside a design or coding round</td><td>Their own domain (orders, portfolios, payments)</td><td>Entities, APIs, one tricky flow</td></tr></tbody></table></div>
+<p>Rule of thumb: Indian product companies lean on machine coding (Phase 7); big-tech MNCs lean on discussion plus partial code (Phases 3–4 and 8). Practise both formats.</p>
+</section>
+<section id="6-week-plan-and-definition-of-done" data-toc="6-week plan and definition of done"><h2><span class="num">§11</span>6-week plan and definition of done</h2>
+<p>At about 1 hour a day alongside DSA and applications, the full roadmap takes 6 weeks; each gate is a self-check before moving on. Start interviewing after Gate 2 rather than waiting for the end: real rounds are practice too.</p>
+<figure class="plan" style="margin-inline:0"><p class="plan-title">Six weeks at about an hour a day, with a gate every two weeks</p><p class="plan-sub">Pass each gate before starting the weeks below it</p><div class="plan-blocks"><div class="pb"><span class="wk">Week 1</span><strong>Phase 1 OOP and Phase 2 SOLID</strong><span class="d">Answer every 1.x and 2.x question aloud; refactor one SupplyNote service against SOLID.</span><span class="q">Problems 1–3 (parking lot, tic-tac-toe, vending machine) as class diagrams only.</span></div><div class="pb"><span class="wk">Week 2</span><strong>Phase 3 modelling and Phase 4 creational + structural patterns</strong><span class="d">Diagrams for problems 1–6; code Singleton, Factory, Builder, Adapter and Decorator.</span><span class="q">Code problems 1–3 end to end with a driver.</span></div><div class="gate"><span><b>Gate 1:</b> answer every Phase 1–3 question without notes</span></div><div class="pb"><span class="wk">Week 3</span><strong>Phase 4 behavioural patterns</strong><span class="d">Code Strategy, Observer, State, Chain of Responsibility and Command on small examples.</span><span class="q">Code problems 4–9 (library management through rate limiter).</span></div><div class="pb"><span class="wk">Week 4</span><strong>Phase 5 concurrency</strong><span class="d">Producer–consumer, thread-safe LRU, seat lock with expiry, idempotency keys.</span><span class="q">Code problems 10–14 and answer each one&#x27;s concurrency twist.</span></div><div class="gate"><span><b>Gate 2:</b> eight must-know patterns coded; problems 1–14 at least Coded</span></div><div class="pb"><span class="wk">Week 5</span><strong>Phase 6 advanced problems and Phase 7 machine coding</strong><span class="d">Two timed 90-minute runs (e.g. BookMyShow, Splitwise); run the minute-85 checklist each time.</span><span class="q">Code problems 15–21.</span></div><div class="pb"><span class="wk">Week 6</span><strong>Phase 8 expert follow-ups and mock interviews</strong><span class="d">Answer the 8.1–8.7 questions on your own designs; problems 22–26 as designs.</span><span class="q">Two mock interviews with a peer; redo the weakest problem from scratch.</span></div><div class="gate main"><span><b>Done:</b> 18+ problems Mastered and two timed mocks passed</span></div></div></figure>
+<p>If an interview is scheduled sooner, jump straight to that company's row in the trends table and redo its problems from Phase 6.</p>
+<h3>You are done when</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t137"><label for="lld-t137">You can answer every subtopic question in Phases 1–5 out loud without notes</label></li><li><input type="checkbox" id="lld-t138"><label for="lld-t138">All eight must-know patterns are coded from memory in TypeScript (optionally Java too)</label></li><li><input type="checkbox" id="lld-t139"><label for="lld-t139">At least 18 problems in the Phase 6 table are Mastered, including 7, 8, 9, 10 and 16</label></li><li><input type="checkbox" id="lld-t140"><label for="lld-t140">You have finished two timed 90-minute machine coding runs with working code and the checklist passed</label></li><li><input type="checkbox" id="lld-t141"><label for="lld-t141">You can answer one concurrency and one extensibility follow-up on any of your designs</label></li><li><input type="checkbox" id="lld-t142"><label for="lld-t142">You have done two mock interviews and fixed what they exposed</label></li></ul>
+</section>
+  </article>
+</div>
+<footer class="foot">System Design Course · LLD Roadmap · Tick topics and set each problem's status as you go; progress is saved in this browser only.</footer>
+<script>(function () {
+  // Saves ticked topics and problem statuses in this browser; drives the progress bar and TOC ticks.
+  var KEY = "sd-roadmap:" + document.title;
+  var state = {};
+  try { state = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { state = {}; }
+  var save = function () { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
+  var GOOD = { "Solved": 1, "Mastered": 1, "Coded": 1 };
+  var WARN = { "Needed hint": 1, "Revisit": 1, "Designed": 1 };
+  var boxes = Array.prototype.slice.call(document.querySelectorAll("ul.checks input"));
+  var sels = Array.prototype.slice.call(document.querySelectorAll("select.status"));
+  function isDone(el) { return el.tagName === "SELECT" ? !!GOOD[el.value] : el.checked; }
+  function paint(sel) {
+    sel.dataset.v = GOOD[sel.value] ? "good" : (WARN[sel.value] ? "warn" : "");
+    var tr = sel.closest("tr"); if (tr) tr.classList.toggle("row-done", !!GOOD[sel.value]);
+  }
+  function render() {
+    var all = boxes.concat(sels), done = 0;
+    all.forEach(function (el) { if (isDone(el)) done++; });
+    var pct = all.length ? Math.round(done / all.length * 100) : 0;
+    document.getElementById("pbar").style.width = pct + "%";
+    document.getElementById("ptext").textContent = done + " of " + all.length + " topics and problems done";
+    document.querySelectorAll("article > section[id]").forEach(function (s) {
+      var items = s.querySelectorAll("ul.checks input, select.status"), n = 0;
+      items.forEach(function (el) { if (isDone(el)) n++; });
+      var link = document.querySelector('.toc a[data-sec="' + s.id + '"]');
+      if (link) link.classList.toggle("done", items.length > 0 && n === items.length);
+    });
+  }
+  boxes.forEach(function (b) {
+    b.checked = !!state[b.id];
+    b.addEventListener("change", function () { state[b.id] = b.checked; save(); render(); });
+  });
+  sels.forEach(function (s) {
+    if (state[s.id]) s.value = state[s.id];
+    paint(s);
+    s.addEventListener("change", function () { state[s.id] = s.value; save(); paint(s); render(); });
+  });
+  render();
+  if (window.matchMedia("(max-width: 900px)").matches) { var d = document.getElementById("toc-details"); if (d) d.open = false; }
+  var links = {};
+  document.querySelectorAll(".toc a[data-sec]").forEach(function (a) { links[a.dataset.sec] = a; });
+  if ("IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting) {
+          Object.keys(links).forEach(function (k) { links[k].classList.remove("active"); });
+          var l = links[e.target.id]; if (l) l.classList.add("active");
+        }
+      });
+    }, { rootMargin: "-10% 0px -80% 0px" });
+    document.querySelectorAll("article > section[id]").forEach(function (s) { io.observe(s); });
+  }
+})();
+</script>
