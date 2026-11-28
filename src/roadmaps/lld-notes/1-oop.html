@@ -1,0 +1,400 @@
+@@ 1.1
+<p>A <strong>class</strong> bundles state with the operations allowed on that state. <strong>Encapsulation</strong> means the class, not its callers, decides which states are legal. The aim is not "private fields plus getters". The aim is that callers <em>cannot</em> put the object into a state the business would call a bug.</p>
+<h4>Invariants</h4>
+<p>An invariant is a rule that is true for every object at every public method boundary: "balance ≥ 0", "an order has at least one item", "end time is after start time". The constructor establishes it. Every public method assumes it on entry and restores it before returning. If an invariant is broken, the bug is inside the class. Encapsulation exists so this argument holds.</p>
+<pre><code>class Order {
+public:
+    Order(OrderId id, std::vector&lt;OrderItem&gt; items) : id_(id), items_(std::move(items)) {
+        if (items_.empty()) throw std::invalid_argument("order needs at least one item");
+    }
+    void addItem(OrderItem it) { items_.push_back(std::move(it)); }          // keeps invariant
+    void removeItem(ProductId p);                                            // must refuse to remove the last item
+    const std::vector&lt;OrderItem&gt;&amp; items() const { return items_; }       // read-only view, no copy
+private:
+    OrderId id_;
+    std::vector&lt;OrderItem&gt; items_;
+};</code></pre>
+<h4>Entities and value objects</h4>
+<div class="grid2">
+<div><h4>Entity</h4><p>Has an identity that lasts while its attributes change. Two <code>Driver</code>s with the same name are still different drivers. Equality compares IDs. Entities are usually mutable through methods.</p></div>
+<div><h4>Value object</h4><p>Defined only by its data: <code>Money</code>, <code>Location</code>, <code>DateRange</code>. Equality compares all fields. Make them <strong>immutable</strong>, so "changing" one creates a new one and they are safe to share and to use as map keys.</p></div>
+</div>
+<pre><code>class Money {                       // value object
+public:
+    static Money of(int64_t paise, Currency c) { return Money(paise, c); }
+    Money plus(const Money&amp; o) const {
+        if (o.cur_ != cur_) throw CurrencyMismatch(cur_, o.cur_);
+        return Money(amount_ + o.amount_, cur_);
+    }
+    bool operator==(const Money&amp;) const = default;     // C++20: compare all fields
+private:
+    Money(int64_t a, Currency c) : amount_(a), cur_(c) {}
+    const int64_t amount_;   // smallest unit (paise), never double
+    const Currency cur_;
+};</code></pre>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>Returning a non-const reference to a member (<code>std::vector&lt;Item&gt;&amp; items()</code>) breaks encapsulation as badly as a public field. Return a <code>const&amp;</code>, a copy, or a <code>std::span&lt;const T&gt;</code>.</li>
+<li>Getters are fine. <strong>Setters are the smell.</strong> Replace <code>setStatus(PAID)</code> with <code>markPaid(paymentId)</code>, a method that checks the transition.</li>
+<li>In C++, a <code>const</code> member function promises not to change observable state. Mark every query <code>const</code>; interviewers notice.</li>
+<li><code>const</code> data members make a class non-assignable (the copy assignment operator is deleted). For value objects that is often fine; if you need them in a <code>std::vector</code> that reassigns elements, keep the fields private but non-const.</li>
+<li>Never store money as <code>double</code>. 0.1 + 0.2 is not 0.3 in binary floating point. Use integer minor units (<code>int64_t</code> paise), or a decimal type.</li>
+<li>Throwing from a constructor is the C++ way to refuse an invalid object: the object never exists and its members are destroyed. Alternatively, a static factory returns <code>std::optional</code> or <code>std::expected</code>.</li>
+</ul></div>
+--
+<p>The getter is read-only. Making the field private means the <em>only</em> ways to change it are <code>deposit()</code> and <code>withdraw()</code>, which validate amounts, enforce "never negative", write an audit entry and can take a lock. A public field lets any caller write <code>balance = -500</code>, and then no single place guarantees correctness, logs the change or can be made thread-safe. Private fields also let you change the representation later (paise instead of rupees, or computing the balance from a ledger) without touching callers.</p>
+--
+<p>Establish the invariant in the constructor and never let a method break it:</p>
+<ul><li>Take the items in the constructor and throw (or use a factory returning <code>std::expected</code>) if the list is empty. There is no default constructor.</li>
+<li>Make <code>items_</code> private and expose it read-only.</li>
+<li><code>removeItem()</code> refuses to remove the last item: it throws, or it tells the caller to cancel the order instead.</li></ul>
+<p>Then "an order with zero items" cannot be represented, which beats checking for it everywhere.</p>
+--
+<p>Make <code>Money</code> a value object holding <code>(int64_t minorUnits, Currency)</code> with private fields and no setters. Have <code>plus()</code>/<code>minus()</code> throw <code>CurrencyMismatch</code> when currencies differ, which is construction-time safety. For compile-time safety, make the currency a type parameter: <code>template&lt;class C&gt; class Money</code> with tag types <code>struct INR{}; struct USD{};</code>. <code>Money&lt;INR&gt; + Money&lt;USD&gt;</code> then has no matching <code>operator+</code> and won't compile. Conversion happens only through an explicit <code>FxConverter::convert(Money&lt;USD&gt;, Rate) -&gt; Money&lt;INR&gt;</code>. In interviews, runtime checking is usually enough; mention the template version as the stricter option.</p>
+--
+<pre><code>class Wallet {
+public:
+    explicit Wallet(WalletId id) : id_(id) {}
+    void credit(Money amt) {
+        requirePositive(amt);
+        std::lock_guard lk(m_);
+        balance_ = balance_.plus(amt);
+        ledger_.push_back({Entry::CREDIT, amt});
+    }
+    void debit(Money amt) {
+        requirePositive(amt);
+        std::lock_guard lk(m_);
+        if (balance_.lessThan(amt)) throw InsufficientBalance(id_, balance_, amt);
+        balance_ = balance_.minus(amt);
+        ledger_.push_back({Entry::DEBIT, amt});
+    }
+    Money balance() const { std::lock_guard lk(m_); return balance_; }
+private:
+    WalletId id_;
+    Money balance_ = Money::zero(Currency::INR);
+    std::vector&lt;Entry&gt; ledger_;
+    mutable std::mutex m_;
+};</code></pre>
+<p>Why misuse can't break it: the field is private, amounts are validated (no negative "credit" used as a debit), the check and the subtraction happen under one lock so two threads can't both pass the check, and money is an integer value object. The ledger makes every change auditable.</p>
+--
+<p>An <strong>entity</strong> has identity: a <code>Ride</code> (ride_id) keeps being the same ride while its status, driver and fare change. Two rides with identical fields are still two rides. A <strong>value object</strong> is just data: a <code>Location(lat, lng)</code> or a <code>Fare(amount, currency)</code>. Two equal locations are interchangeable; you replace them rather than mutate them. Rule: if the business asks "which one?", it is an entity; if it asks "what value?", it is a value object.</p>
+--
+<p>Move <strong>behaviour</strong> next to the data it uses. Steps:</p>
+<ol><li>Make all fields private.</li>
+<li>Find the code outside that reads several fields to make a decision (for example <code>if (o.status == PAID &amp;&amp; o.shippedAt == 0)</code>) and move it in as a method (<code>o.canShip()</code>).</li>
+<li>Replace setters with intent-revealing commands that validate (<code>ship(trackingId)</code>, <code>cancel(reason)</code>).</li>
+<li>Group related fields into value objects (<code>Address</code>, <code>Money</code>, <code>DateRange</code>).</li>
+<li>Have the constructor require the mandatory fields.</li></ol>
+<p>Validation, state checks, derived values (<code>total()</code>) and transitions move inside. Persistence, formatting and sending emails stay outside.</p>
+
+@@ 1.2
+<p><strong>Inheritance</strong> says "B is a kind of A and can be used anywhere an A is expected". <strong>Composition</strong> says "B has an A and delegates work to it". Inheritance is the strongest coupling there is: the subclass depends on the base class's implementation details, is fixed at compile time and can't change at runtime. Composition is looser: the part is an interface, can be swapped at runtime, and the whole exposes only what it chooses.</p>
+<pre><code>// Inheritance: engine type frozen into the class hierarchy
+class Car { virtual void accelerate(); };
+class ElectricCar : public Car { void accelerate() override; };
+
+// Composition + delegation: the car HAS an engine, chosen at runtime
+class Engine { public: virtual ~Engine() = default; virtual void accelerate(int pct) = 0; };
+class PetrolEngine : public Engine { void accelerate(int pct) override; };
+class ElectricMotor : public Engine { void accelerate(int pct) override; };
+
+class Car {
+public:
+    explicit Car(std::unique_ptr&lt;Engine&gt; e) : engine_(std::move(e)) {}
+    void accelerate(int pct) { engine_-&gt;accelerate(pct); }       // delegate
+    void swapEngine(std::unique_ptr&lt;Engine&gt; e) { engine_ = std::move(e); }
+private:
+    std::unique_ptr&lt;Engine&gt; engine_;
+};</code></pre>
+<h4>When inheritance is right</h4>
+<ul><li>A real, stable is-a relationship that passes the Liskov test (Phase 2.3).</li>
+<li>Implementing an interface (pure abstract class): that is subtyping without inherited state, the safe kind.</li>
+<li>Template Method frameworks, where the base class owns the algorithm and subclasses fill in a few hooks.</li></ul>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li><strong>A base class used polymorphically needs a <code>virtual</code> destructor.</strong> Otherwise <code>delete basePtr</code> (or a <code>unique_ptr&lt;Base&gt;</code>) skips the derived destructor: undefined behaviour.</li>
+<li><strong>Object slicing:</strong> passing a <code>Derived</code> by value as a <code>Base</code> copies only the Base part and loses the overrides. Pass polymorphic types by reference or (smart) pointer.</li>
+<li>Calling a virtual function from a constructor or destructor calls the <em>base</em> version, because the derived part doesn't exist yet or is already gone. In Java the override runs, against an uninitialised subclass. Both are traps.</li>
+<li>Mark overrides with <code>override</code> and leaf classes with <code>final</code>. <code>override</code> catches signature typos at compile time.</li>
+<li>Private inheritance in C++ means "implemented in terms of", not is-a. Prefer a member instead.</li>
+<li>"Favour composition" doesn't mean "never inherit". Interviewers want to hear that you know the cost: coupling to the base implementation (the fragile base class problem).</li>
+</ul></div>
+--
+<p>Mathematically, a square is a rectangle. Behaviourally it isn't, if <code>Rectangle</code> has independent <code>setWidth()</code> and <code>setHeight()</code>. Client code that does <code>r.setWidth(5); r.setHeight(4); assert(r.area() == 20);</code> fails for a <code>Square</code>, which must keep its sides equal. So the subclass breaks the base's contract (an LSP violation). Fixes:</p>
+<ul><li>Make shapes immutable value objects (no setters). Then a square really can be a rectangle.</li>
+<li>Have both implement a <code>Shape</code> interface with <code>area()</code>, with no inheritance between them.</li></ul>
+<p>Is-a must hold for <strong>behaviour</strong>, not just for the English sentence.</p>
+--
+<p>Give <code>Car</code> a <code>std::unique_ptr&lt;Engine&gt;</code>, where <code>Engine</code> is an interface (<code>accelerate</code>, <code>refuel</code> or <code>charge</code> through a narrower interface, <code>range()</code>). <code>Car::accelerate()</code> delegates to the engine, and <code>swapEngine()</code> replaces it at runtime (the code above). A hybrid becomes a <code>HybridEngine</code> that composes both. With inheritance you'd need <code>PetrolCar</code>, <code>ElectricCar</code>, <code>HybridCar</code>, multiplied by every other dimension (manual or automatic gearbox...), which is a class explosion. With composition each dimension is its own small interface.</p>
+--
+<p>Example: <code>Collection::addAll(items)</code> calls <code>add(item)</code> for each item. A subclass <code>CountingCollection</code> overrides <code>add()</code> to increment a counter <em>and</em> overrides <code>addAll()</code> to add <code>items.size()</code>. Every element gets counted twice. Later the base class changes <code>addAll()</code> to stop calling <code>add()</code>, and the counts silently break again. In the scenario from the question, the base class adds <code>addMany()</code>, which calls the overridable <code>add()</code>; subclasses that override <code>add()</code> with side effects (validation, logging, a lock) now get those side effects called in ways they never planned for, and a subclass may already have a method with the same name. The subclass depends on <em>how</em> the base is implemented, not just on what it promises. Fixes: composition (wrap and delegate), make methods <code>final</code>/non-virtual unless designed for extension, and document which methods call which ("self-use").</p>
+--
+<p><strong>Inheritance:</strong> <code>Employee</code>, with <code>Manager : Employee</code> and <code>Contractor : Employee</code>. When a contractor becomes a manager you have to create a new object of a different class, copy its state and fix every reference: the object's identity has to change. A contractor manager would need yet another class.</p>
+<p><strong>Composition:</strong> a <code>Person</code> (identity) has an <code>EmploymentType</code> (Permanent or Contract, a value or a Strategy for pay and benefits) and a set of <code>Role</code>s (<code>ManagerRole</code> holding its reports and approval limits). Promotion is <code>person.addRole(ManagerRole{...})</code>, and becoming permanent is <code>person.setEmployment(Permanent{...})</code>. Same object, same ID, no copying. <strong>Composition wins</strong>, because roles and employment type change over an object's lifetime. Use inheritance only for what never changes while the object exists.</p>
+--
+<p>When the subtype relationship is real and stable and the base class is designed for extension. Example: an <code>abstract class Shape</code> with <code>virtual double area() const = 0</code>, or a framework's <code>abstract class HttpHandler</code> with a template method that calls hooks. Another case: a sealed set of exception types (<code>PaymentError</code> is a <code>std::runtime_error</code>), where callers catch the base. Even then, prefer inheriting <strong>interfaces</strong> to inheriting implementations with state.</p>
+<p>Rule of thumb: use inheritance for <em>types</em>, composition for <em>reuse</em>.</p>
+--
+<p>Interfaces plus composition give an interviewer exactly what they're checking for:</p>
+<ul><li>New requirements arrive as new classes, not edits (OCP).</li>
+<li>Behaviour can be swapped at runtime (Strategy and State).</li>
+<li>Each piece can be tested with fakes (DIP).</li>
+<li>There are no deep hierarchies to reason about.</li></ul>
+<p>The twist at minute 60 ("now add X") is designed to punish rigid inheritance trees. A design built from small interfaces absorbs it with one new class.</p>
+
+@@ 1.3
+<p><strong>Abstraction</strong> means exposing what something does and hiding how. <strong>Polymorphism</strong> means one call site works with many types. C++ has two kinds:</p>
+<div class="grid2">
+<div><h4>Runtime (dynamic) polymorphism</h4><p>Virtual functions dispatched through a vtable. Choose the type at runtime, store it in a <code>std::unique_ptr&lt;Interface&gt;</code>, and swap it. Costs one indirect call and one heap allocation per object. This is what LLD designs use for strategies, states and plug-ins.</p></div>
+<div><h4>Compile-time (static) polymorphism</h4><p>Overloading and templates (optionally constrained by C++20 <code>concepts</code>). No virtual call, inlinable, type-checked when instantiated. Good for generic containers such as <code>Repository&lt;T, ID&gt;</code> and <code>Cache&lt;K, V&gt;</code>. You can't put different types in one vector without type erasure.</p></div>
+</div>
+<h4>Interface vs abstract class in C++</h4>
+<p>C++ has no <code>interface</code> keyword. An <strong>interface</strong> is a class with only pure virtual functions and a virtual destructor. An <strong>abstract class</strong> has at least one pure virtual function but may also hold state and shared implementation. Use both together: the interface is the contract callers depend on; an optional abstract base implements it with the shared parts.</p>
+<pre><code>class PaymentMethod {                          // interface: what callers see
+public:
+    virtual ~PaymentMethod() = default;
+    virtual PaymentResult pay(const Money&amp; amt) = 0;
+};
+
+class BasePaymentMethod : public PaymentMethod {   // abstract: shared validation (Template Method)
+public:
+    PaymentResult pay(const Money&amp; amt) final {
+        if (!amt.isPositive()) return PaymentResult::invalid("amount");
+        if (amt.greaterThan(limit())) return PaymentResult::invalid("over limit");
+        return doPay(amt);                      // the varying step
+    }
+protected:
+    virtual Money limit() const = 0;
+    virtual PaymentResult doPay(const Money&amp; amt) = 0;
+};
+class UpiPayment  : public BasePaymentMethod { /* limit 1 lakh, doPay via UPI */ };
+class CardPayment : public BasePaymentMethod { /* doPay via card network */ };</code></pre>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>Overloading is resolved at <strong>compile time</strong> from the <em>static</em> type; overriding at runtime from the <em>dynamic</em> type. <code>void f(Base&amp;)</code> and <code>void f(Derived&amp;)</code> called with a <code>Base&amp;</code> that refers to a Derived picks <code>f(Base&amp;)</code>. That's why Visitor (double dispatch) exists.</li>
+<li>A function with the same name in the derived class <strong>hides</strong> every base overload with that name. Bring them back with <code>using Base::f;</code>.</li>
+<li>Default arguments on virtual functions are bound statically. Never give an override a different default.</li>
+<li>Virtual functions can't be templates. If you need "virtual + generic", use type erasure or make the class template the interface.</li>
+<li><code>dynamic_cast</code> or a <code>type()</code> switch in business code usually means a missing virtual method. Move the behaviour into the type.</li>
+<li>"Program to an interface" also covers constructor parameters and members: hold a <code>PaymentMethod&amp;</code> or a <code>unique_ptr&lt;PaymentMethod&gt;</code>, never a <code>UpiPayment</code>.</li>
+</ul></div>
+--
+<p><strong>Both.</strong> Define an interface <code>PaymentMethod { pay(); refund(); }</code> that every caller depends on. Put the shared validation (positive amount, limit check, currency check) in an abstract <code>BasePaymentMethod</code> that implements <code>pay()</code> as a template method calling a protected <code>doPay()</code> (the code above). Concrete methods extend the base. Keep the interface, because some future method (a wallet that wraps another provider, or a test fake) may not want the base's validation or state, and callers shouldn't be coupled to an implementation class. If the shared logic is small, a composed <code>PaymentValidator</code> works instead of the abstract base.</p>
+--
+<pre><code>// Before
+double fee(VehicleType t, Hours h) {
+    switch (t) { case BIKE: return 10*h; case CAR: return 20*h; case TRUCK: return 50*h; }
+}
+// After
+class Vehicle {
+public:
+    virtual ~Vehicle() = default;
+    virtual Money hourlyRate() const = 0;
+};
+class Bike  : public Vehicle { Money hourlyRate() const override { return Money::inr(10); } };
+class Car   : public Vehicle { Money hourlyRate() const override { return Money::inr(20); } };
+Money fee(const Vehicle&amp; v, Hours h) { return v.hourlyRate().times(h); }</code></pre>
+<p>Better still, once pricing changes independently of the vehicle type (slabs, weekends), move it into a <code>PricingStrategy</code> keyed by vehicle type, so a rate change doesn't edit the vehicle classes. Adding a vehicle no longer means editing a switch in every function that switched on type.</p>
+--
+<pre><code>template &lt;class T, class ID&gt;
+class Repository {
+public:
+    virtual ~Repository() = default;
+    virtual void save(const T&amp; e) = 0;
+    virtual std::optional&lt;T&gt; findById(const ID&amp; id) const = 0;
+    virtual std::vector&lt;T&gt; findAll() const = 0;
+    virtual bool remove(const ID&amp; id) = 0;
+};
+
+template &lt;class T, class ID&gt;
+class InMemoryRepository : public Repository&lt;T, ID&gt; {
+    std::unordered_map&lt;ID, T&gt; store_;
+    mutable std::shared_mutex m_;
+public:
+    void save(const T&amp; e) override { std::unique_lock l(m_); store_.insert_or_assign(e.id(), e); }
+    std::optional&lt;T&gt; findById(const ID&amp; id) const override {
+        std::shared_lock l(m_);
+        auto it = store_.find(id);
+        return it == store_.end() ? std::nullopt : std::optional&lt;T&gt;(it-&gt;second);
+    }
+    /* findAll, remove ... */
+};</code></pre>
+<p>It buys you CRUD written and tested once for every entity, type safety (<code>findById</code> on users returns a <code>User</code>, and you can't pass an <code>OrderId</code>), and one place to add locking. Services depend on <code>Repository&lt;User, UserId&gt;</code>, so a database version can replace the in-memory one later. Entity-specific queries (<code>findByEmail</code>) go in a derived <code>UserRepository</code> interface.</p>
+--
+<pre><code>class NotificationChannel {
+public:
+    virtual ~NotificationChannel() = default;
+    virtual ChannelType type() const = 0;
+    virtual SendResult send(const Recipient&amp; to, const Message&amp; m) = 0;
+};
+class EmailChannel : public NotificationChannel { /* SMTP */ };
+class SmsChannel   : public NotificationChannel { /* SMS gateway */ };
+class PushChannel  : public NotificationChannel { /* FCM/APNs */ };
+
+class NotificationSender {
+    std::unordered_map&lt;ChannelType, std::unique_ptr&lt;NotificationChannel&gt;&gt; channels_;
+public:
+    void registerChannel(std::unique_ptr&lt;NotificationChannel&gt; c) { auto t = c-&gt;type(); channels_[t] = std::move(c); }
+    SendResult send(ChannelType t, const Recipient&amp; r, const Message&amp; m) {
+        auto it = channels_.find(t);
+        if (it == channels_.end()) return SendResult::unsupported(t);
+        return it-&gt;second-&gt;send(r, m);   // virtual dispatch replaces dynamic_cast
+    }
+};</code></pre>
+<p>Channel-specific data (an email subject, the push payload) goes in <code>Message</code>, or each channel formats a common message itself. The sender never asks "what are you?".</p>
+--
+<p>Code depends on <code>ParkingSpot</code>, <code>Vehicle</code>, <code>PricingStrategy</code>, <code>SpotAllocationStrategy</code> and <code>PaymentMethod</code> interfaces, not on <code>CompactSpot</code> or <code>HourlyPricing</code>. Concretely:</p>
+<ul><li><code>ParkingLot</code> takes an allocation strategy in its constructor (nearest spot, by floor, EV first), so changing it doesn't edit the lot.</li>
+<li><code>TicketService</code> asks <code>pricing.fee(ticket, exitTime)</code> without knowing about slabs.</li>
+<li>Adding EV spots adds a class and touches no existing ones.</li>
+<li>Tests inject a fixed-price strategy and a fake clock.</li></ul>
+<p>The change is that new requirements become new classes behind existing interfaces.</p>
+--
+<pre><code>class Shape {
+public:
+    virtual ~Shape() = default;
+    virtual double area() const = 0;
+    virtual double perimeter() const = 0;
+    virtual std::string name() const = 0;
+};
+class Circle : public Shape { double r_; public: explicit Circle(double r) : r_(r) {}
+    double area() const override { return std::numbers::pi * r_ * r_; }
+    double perimeter() const override { return 2 * std::numbers::pi * r_; }
+    std::string name() const override { return "circle"; } };
+// Adding Triangle = one new class; code that loops over vector&lt;unique_ptr&lt;Shape&gt;&gt; is untouched.</code></pre>
+<p>Zero edits requires that no code anywhere switches on the shape kind, and that new shapes reach the system through a registry or factory (<code>registry.add("triangle", makeTriangle)</code>) rather than a hard-coded <code>if</code>. Note the trade-off (the "expression problem"): adding <em>types</em> is easy here, but adding a new <em>operation</em> (say <code>toSvg()</code>) edits every class. Visitor flips that trade-off.</p>
+
+@@ 1.4
+<p>Relationships answer two questions: <strong>who knows about whom</strong> (navigability), and <strong>who controls whose lifetime</strong> (ownership).</p>
+<div class="tbl"><table><thead><tr><th>Relationship</th><th>Meaning</th><th>Lifetime</th><th>C++ shape</th><th>UML</th></tr></thead><tbody>
+<tr><td>Dependency</td><td>Uses it temporarily (parameter, local)</td><td>Unrelated</td><td>function parameter</td><td>dashed arrow</td></tr>
+<tr><td>Association</td><td>Knows about it long-term</td><td>Independent</td><td>ID or non-owning pointer or reference</td><td>solid line</td></tr>
+<tr><td>Aggregation</td><td>Whole–part, parts can exist alone and be shared</td><td>Independent</td><td><code>std::vector&lt;PlayerId&gt;</code> or <code>shared_ptr</code></td><td>hollow diamond</td></tr>
+<tr><td>Composition</td><td>Whole–part, the part belongs to exactly one whole</td><td>Part dies with the whole</td><td>member by value or <code>unique_ptr</code></td><td>filled diamond</td></tr>
+<tr><td>Inheritance / realization</td><td>is-a / implements</td><td>n/a</td><td><code>: public Base</code></td><td>hollow triangle</td></tr>
+</tbody></table></div>
+<p><strong>Coupling</strong> is how much one class must know about another; <strong>cohesion</strong> is how related the things inside one class are. Aim for low coupling and high cohesion. Most coupling bugs come from a class creating its own dependencies (<code>new MySQLClient()</code>) or reaching through other objects.</p>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>In C++, ownership is visible in the type: by-value member or <code>unique_ptr</code> = owns; <code>shared_ptr</code> = shared ownership; raw pointer, reference or ID = does not own. Say this out loud; it shows depth.</li>
+<li>Two-way associations of <code>shared_ptr</code> leak (a reference cycle). Make the back edge a <code>weak_ptr</code>, a raw non-owning pointer or, best in LLD, just an ID.</li>
+<li>Across aggregates, hold <strong>IDs, not object references</strong> (<code>Booking</code> stores <code>userId</code>, not <code>User*</code>). That keeps coupling low and maps cleanly to a database.</li>
+<li>Multiplicity is a business rule: "a booking has 1..10 seats" belongs in the diagram <em>and</em> in a constructor check.</li>
+<li>Deleting a composite parent deletes its parts (cascade). Deleting an aggregate's parent only unlinks them. Say which one happens when the interviewer asks "what if the show is cancelled?"</li>
+</ul></div>
+--
+<ul><li><strong>Library–Book: aggregation.</strong> Books (and their copies) exist on their own; they can move to another branch, and closing a library doesn't destroy the book catalogue.</li>
+<li><strong>Order–OrderItem: composition.</strong> An item line means nothing outside its order, belongs to exactly one order and is deleted with it.</li>
+<li><strong>Team–Player: aggregation, or plain association with a role.</strong> A player exists without the team, can transfer, and may belong to several teams (club and country). Model membership as its own entity, <code>TeamMembership(teamId, playerId, from, to, role)</code>, if history matters.</li></ul>
+--
+<p>The <strong>Screen</strong> owns the physical <code>Seat</code>s (composition: the layout, row and number). A <code>Show</code> doesn't own seats; it owns <strong><code>ShowSeat</code></strong> objects (show ID, seat ID, status, price), one per seat per show, created when the show is scheduled. A <code>Booking</code> only <em>references</em> the <code>ShowSeat</code> IDs it holds. This split is the classic insight: physical seat vs seat-in-a-show. Status (AVAILABLE, LOCKED, BOOKED) lives on <code>ShowSeat</code>, so locking and booking never touch the shared screen layout.</p>
+--
+<p>The class is hard-wired to a concrete database. You can't unit test it without MySQL, can't swap to Postgres or an in-memory store, can't share a connection pool, and the configuration (host, credentials) leaks into business code. Fix it with dependency inversion and injection: depend on an interface (<code>UserRepository</code> or <code>DbClient</code>) and receive it in the constructor.</p>
+<pre><code>class UserService {
+    UserRepository&amp; repo_;                       // abstraction, not MySQLClient
+public:
+    explicit UserService(UserRepository&amp; repo) : repo_(repo) {}
+};
+// composition root (main): MySqlUserRepository repo(pool); UserService svc(repo);</code></pre>
+--
+<pre><code>Hotel 1 ◆—— 1..* Room                 (composition: rooms belong to one hotel)
+Room  1 ——— 0..* Booking              (association: booking references roomId)
+Booking * ——— 1 Guest                 (association: guest exists independently; booking stores guestId)
+Booking 1 ◆—— 0..* Payment            (composition: payments recorded for this booking;
+                                        keep them even if cancelled → often 'soft delete' booking)
+Booking 1 ——— 1 DateRange             (value object)</code></pre>
+<p>Notes: a booking can cover several rooms (then <code>Booking 1—1..* BookedRoom</code>). Guests aggregate across hotels. Payments are never hard-deleted (financial audit), so "composition" here means owned and not shared, while deletion of the booking becomes a status change.</p>
+--
+<ul><li><strong>Composition:</strong> deleting the parent deletes the children (an order deletes its items). In the database, <code>ON DELETE CASCADE</code>.</li>
+<li><strong>Aggregation and association:</strong> deleting the parent only removes the link (a team disbands and the players remain). You must decide what the orphaned side does: nullify the reference, reassign it, or block the delete (<code>RESTRICT</code>).</li>
+<li><strong>References by ID across aggregates:</strong> the other side may now hold a dangling ID. Either publish an event (<code>ShowCancelled</code>, so bookings get refunded) or forbid the delete while live references exist.</li></ul>
+<p>In real systems you rarely hard-delete business entities: you mark them cancelled or archived, so history and audit survive.</p>
+--
+<p>The cycle: <code>User</code> holds <code>Cart</code>, <code>Cart</code> holds <code>User</code> (to price by membership), <code>Order</code> holds <code>User</code>, and <code>User</code> holds a list of <code>Order</code>s. Every class needs every other to compile, test or load, and with <code>shared_ptr</code>s they leak. Breaking it:</p>
+<ul><li>Make the dependencies point one way: <code>Cart</code> and <code>Order</code> store <code>userId</code> (a value), and <code>User</code> stores neither.</li>
+<li>"A user's orders" becomes a query, <code>orderRepo.findByUser(userId)</code>, not a field.</li>
+<li>Pricing that needs membership gets a <code>MembershipTier</code> passed in, or asks a <code>PricingService</code>.</li>
+<li>If two classes really need to talk both ways, introduce an interface owned by the lower layer, or an event.</li></ul>
+
+@@ 1.5
+<h4>Enums with behaviour</h4>
+<p>A plain <code>enum class</code> is a closed set of names. When each value carries data or behaviour (a rate, a capacity, allowed transitions), keep that data <em>next to</em> the enum instead of scattered switches. Java enums can hold fields and methods directly. In C++ use a constexpr lookup function or table (exhaustive with <code>-Wswitch</code>), or a small class with static instances.</p>
+<pre><code>enum class VehicleType { BIKE, CAR, TRUCK };
+
+constexpr int64_t hourlyRatePaise(VehicleType t) {
+    switch (t) {                       // -Wswitch warns if a new enumerator is not handled
+        case VehicleType::BIKE:  return 1000;
+        case VehicleType::CAR:   return 2000;
+        case VehicleType::TRUCK: return 5000;
+    }
+    std::unreachable();                // C++23
+}</code></pre>
+<h4>Errors: exceptions vs return values</h4>
+<div class="grid2">
+<div><h4>Use exceptions for</h4><ul><li>Broken invariants and programmer errors (an invalid argument, null where not allowed)</li><li>Rare infrastructure failures the caller can't handle locally (DB down)</li><li>Constructors that can't produce a valid object</li></ul></div>
+<div><h4>Use return values for</h4><ul><li><strong>Expected business outcomes</strong>: insufficient balance, seat taken, coupon expired</li><li><code>std::optional&lt;T&gt;</code> for "not found"</li><li><code>std::expected&lt;T, Error&gt;</code> (C++23) when the caller must handle a typed failure</li></ul></div>
+</div>
+<p>Design a small error hierarchy or enum per domain (<code>BookingError::SEAT_UNAVAILABLE</code>, <code>LOCK_EXPIRED</code>, <code>PAYMENT_DECLINED</code>) so callers can react specifically instead of parsing message strings.</p>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>Throw by value, catch by <code>const&amp;</code> (to avoid slicing). Derive custom exceptions from <code>std::exception</code> (usually <code>std::runtime_error</code> or <code>std::logic_error</code>).</li>
+<li>Destructors are <code>noexcept</code> by default: throwing out of one during stack unwinding calls <code>std::terminate</code>.</li>
+<li>Mark move constructors <code>noexcept</code>, or <code>std::vector</code> copies instead of moving on reallocation.</li>
+<li><strong>Exception safety levels:</strong> basic (no leaks, valid state), strong (commit or rollback), nothrow. RAII gives you the basic level for free; copy-and-swap gives the strong level.</li>
+<li>Templates check their constraints at instantiation. Use C++20 <code>concepts</code> (<code>template&lt;Hashable K&gt;</code>) to get readable errors. That's the C++ answer to Java's <code>&lt;T extends Comparable&lt;T&gt;&gt;</code>.</li>
+<li>Java <code>enum</code> values are singletons with fields and methods. C++ <code>enum class</code> is just a scoped integer. Don't promise behaviour you haven't built around it.</li>
+</ul></div>
+--
+<p>In Java, give the enum a field and a getter: <code>BIKE(10), CAR(20)</code> plus <code>rate()</code>. In C++, either an exhaustive constexpr function (above), or a class with fixed instances:</p>
+<pre><code>class VehicleType {
+public:
+    static const VehicleType BIKE, CAR, TRUCK;
+    Money hourlyRate() const { return rate_; }
+    std::string_view name() const { return name_; }
+private:
+    constexpr VehicleType(std::string_view n, Money r) : name_(n), rate_(r) {}
+    std::string_view name_; Money rate_;
+};</code></pre>
+<p>Benefit: adding a type forces you to give it a rate (the compiler warns on the switch), and no lookup table can drift out of sync. Caveat: if rates are business-configurable, they belong in config or a <code>PricingStrategy</code>, not hard-coded in the enum.</p>
+--
+<ul><li><strong>Invalid input</strong> (a negative or zero amount, a different currency): a programming error, so throw <code>std::invalid_argument</code> or a <code>ValidationError</code>, or reject it at the boundary.</li>
+<li><strong>Insufficient balance, daily limit exceeded, account frozen:</strong> expected business outcomes the caller must handle. Return <code>std::expected&lt;Receipt, WithdrawError&gt;</code> with <code>enum class WithdrawError { INSUFFICIENT_FUNDS, LIMIT_EXCEEDED, ACCOUNT_FROZEN }</code>.</li>
+<li><strong>Database or ledger unavailable:</strong> infrastructure, so throw (or return a distinct <code>RETRYABLE</code> error at the service boundary) and let a higher layer retry or fail the request.</li></ul>
+<p>Why: exceptions for business outcomes are invisible in the signature, so callers forget them; return types force handling. Exceptions for broken invariants mean you can't continue in a corrupt state by accident.</p>
+--
+<pre><code>template &lt;class K&gt;
+class EvictionPolicy {
+public:
+    virtual ~EvictionPolicy() = default;
+    virtual void onGet(const K&amp;) = 0;
+    virtual void onPut(const K&amp;) = 0;
+    virtual void onRemove(const K&amp;) = 0;
+    virtual std::optional&lt;K&gt; victim() = 0;
+};
+
+template &lt;class K, class V&gt;
+class Cache {
+    size_t cap_;
+    std::unordered_map&lt;K, V&gt; data_;
+    std::unique_ptr&lt;EvictionPolicy&lt;K&gt;&gt; policy_;
+public:
+    Cache(size_t cap, std::unique_ptr&lt;EvictionPolicy&lt;K&gt;&gt; p) : cap_(cap), policy_(std::move(p)) {}
+    std::optional&lt;V&gt; get(const K&amp; k) {
+        auto it = data_.find(k);
+        if (it == data_.end()) return std::nullopt;
+        policy_-&gt;onGet(k); return it-&gt;second;
+    }
+    void put(const K&amp; k, V v) {
+        if (!data_.contains(k) &amp;&amp; data_.size() == cap_)
+            if (auto vk = policy_-&gt;victim()) { data_.erase(*vk); policy_-&gt;onRemove(*vk); }
+        data_.insert_or_assign(k, std::move(v)); policy_-&gt;onPut(k);
+    }
+};
+// LruPolicy&lt;K&gt;: list + map of iterators; LfuPolicy&lt;K&gt;: freq buckets.</code></pre>
+<p>Constrain <code>K</code> with a concept (<code>requires std::equality_comparable&lt;K&gt; &amp;&amp; requires { std::hash&lt;K&gt;{}(k); }</code>) to get clear errors.</p>
+--
+<p>Use an <strong>enum</strong> when the status is just data: few values, behaviour doesn't differ much per state, and transitions are simple (enforce them with a small transition table). Use the <strong>State pattern</strong> when the <em>behaviour</em> of several methods changes per state, so you'd otherwise have the same switch on status in many methods (a vending machine's <code>insertCoin</code>, <code>select</code> and <code>dispense</code> all behave differently in Idle, HasMoney and Dispensing), or when states carry their own data (a timer, retries). Common middle ground: an enum plus a transition map <code>allowed[from] = {to...}</code> that is checked in one <code>transitionTo()</code> method.</p>
+--
+<p>As a typed, expected outcome, not a generic failure. Return <code>std::expected&lt;Booking, BookingError&gt;</code> where the error carries the reason (<code>SEAT_UNAVAILABLE</code>) <em>and the data needed to recover</em>: which seat IDs were taken, and optionally suggested alternatives. Don't half-book: either all requested seats are locked or none (all-or-nothing). At the API layer this maps to HTTP 409 Conflict with a machine-readable code, so the client can refresh the seat map and let the user pick again. Never signal it with a <code>false</code> or a string message the client has to parse.</p>
+--
+<ul><li><code>Repository&lt;T, ID&gt;</code>: one CRUD implementation for users, bookings and vehicles.</li>
+<li><code>Cache&lt;K, V&gt;</code>, <code>BlockingQueue&lt;T&gt;</code> and <code>EventBus&lt;Event&gt;</code>: infrastructure written once and type-safe.</li>
+<li><code>Result&lt;T&gt;</code> or <code>std::expected&lt;T, E&gt;</code> return types.</li>
+<li>ID types: <code>template&lt;class Tag&gt; struct Id { std::string value; }</code>, so <code>UserId</code> and <code>OrderId</code> can't be mixed up. That's a cheap correctness win.</li>
+<li>Strategy registries: <code>Registry&lt;Key, Strategy&gt;</code>.</li></ul>
+<p>Don't make domain classes generic "just in case". Generics belong in infrastructure.</p>

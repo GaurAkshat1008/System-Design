@@ -1,0 +1,502 @@
+@@ P14
+<h4>Requirements</h4>
+<ul><li>Services send notifications (OTP, order updates, promos) to users over email, SMS, push and WhatsApp, using templates.</li>
+<li>Respect user preferences and opt-outs; retry failures; priorities (OTP first); deduplicate.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>NotificationRequest (id/idempotencyKey, userId, type, priority, params)
+NotificationService → PreferenceResolver → DeliveryPolicy chain (opt-out, quiet hours, rate cap) ← Chain of Responsibility
+Channel «interface»: Email, Sms, Push, WhatsApp                                                 ← Strategy (+ Factory)
+ChannelSender (Template Method: render → send → record → retry on failure)
+Priority queues + worker pools per priority; DeliveryLog (unique on requestId+channel)</code></pre>
+<h4>Core code</h4>
+```cpp
+class DeliveryRule {                                   // chain of policy checks
+public:
+    virtual ~DeliveryRule() = default;
+    virtual std::optional<Defer> check(const Notification& n, ChannelType c, TimePoint now) = 0;   // nullopt = pass
+};
+class QuietHoursRule : public DeliveryRule {
+    std::optional<Defer> check(const Notification& n, ChannelType, TimePoint now) override {
+        if (n.priority == Priority::CRITICAL) return std::nullopt;          // OTP/security bypass
+        auto local = prefs_.localTime(n.userId, now);
+        return inQuiet(local) ? std::optional(Defer::until(nextMorning(local))) : std::nullopt;
+    }
+};
+class HourlyCapRule : public DeliveryRule {           // max 5 non-critical per user per hour
+    std::optional<Defer> check(const Notification& n, ChannelType, TimePoint now) override {
+        if (n.priority == Priority::CRITICAL) return std::nullopt;
+        return counter_.incrementIfBelow("cap:" + n.userId.str(), 5, 1h) ? std::nullopt
+                                                                          : std::optional(Defer::drop("hourly cap"));
+    }
+};
+
+void NotificationService::dispatch(const Notification& n) {
+    for (auto ch : prefs_.channelsFor(n.userId, n.type)) {
+        if (!log_.claim(n.id, ch)) continue;                              // dedupe: unique(requestId, channel)
+        bool deferred = false;
+        for (auto& r : rules_) if (auto d = r->check(n, ch, clock_.now())) { scheduler_.handle(n, ch, *d); deferred = true; break; }
+        if (deferred) continue;
+        queues_.forPriority(n.priority).push(Job{n, ch});                 // workers send with retry + backoff
+    }
+}
+```
+<h4>Twist: preferences, quiet hours and 5 per user per hour</h4>
+<p>Preferences pick the channels per notification type (and honour opt-outs). Quiet hours and the hourly cap are rules in the chain: non-critical messages in quiet hours are <em>deferred</em> to the scheduler (not dropped), and over-cap messages are dropped or digested (bundled into one summary later), while CRITICAL bypasses both. The cap uses an atomic counter per user per hour (a Redis <code>INCR</code> plus <code>EXPIRE</code>, or a sliding window). Retries are idempotent through the <code>(requestId, channel)</code> claim plus provider-side message IDs.</p>
+
+@@ P15
+<h4>Requirements</h4>
+<ul><li>Insert card, enter PIN (3 attempts), choose an operation (withdraw, balance, deposit), withdraw cash from notes 2000/500/200/100, eject the card.</li>
+<li>Talks to the bank for authorisation and debit. Must never lose money on either side.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>ATM (context)  — states: Idle, CardInserted, Authenticated, Dispensing, OutOfService   ← State
+CashDispenser — NoteHandler chain 2000 → 500 → 200 → 100                              ← Chain of Responsibility
+BankGateway «interface» (authorise PIN, debit with txnId, reverse)                    ← Adapter
+Transaction (id, account, amount, status: INITIATED/DEBITED/DISPENSED/REVERSED)       ← journal</code></pre>
+<h4>Core code</h4>
+```cpp
+std::expected<void, AtmError> AuthenticatedState::withdraw(Atm& atm, Money amt) {
+    auto plan = atm.dispenser().plan(amt.rupees());                      // CoR computes notes, no side effects
+    if (!plan) return std::unexpected(AtmError::CANNOT_DISPENSE_AMOUNT);
+    Txn t = atm.journal().begin(atm.card().account(), amt);              // INITIATED, durable
+    auto debit = atm.bank().debit(t.id, t.account, amt);                 // bank dedupes on t.id
+    if (!debit.ok()) { atm.journal().fail(t.id); return std::unexpected(AtmError::DECLINED); }
+    atm.journal().mark(t.id, TxnStatus::DEBITED);
+    atm.setState(atm.dispensing());
+    if (atm.hardware().dispense(*plan)) { atm.journal().mark(t.id, TxnStatus::DISPENSED); atm.dispenser().deduct(*plan); }
+    else { atm.bank().reverse(t.id); atm.journal().mark(t.id, TxnStatus::REVERSED); atm.setState(atm.outOfService()); }
+    return {};
+}
+```
+<h4>Twist: account debited but cash fails to dispense</h4>
+<p>The local <strong>journal</strong> records each step durably before and after the debit. If the hardware reports a dispense failure, the ATM immediately sends a <strong>reversal</strong> (compensating credit) with the same transaction ID, retrying until acknowledged; the bank dedupes on that ID, so retries are safe. If the ATM crashes mid-way, on restart it reads the journal: DEBITED but not DISPENSED means a reversal (or a check of the cassette counters and presenter sensor before deciding). Physical uncertainty (notes presented but not taken are retracted) is settled by end-of-day <strong>reconciliation</strong> of cassette counts against the journal, with disputes raised automatically. The principle: debit and dispense can't be one atomic action, so use a journal plus compensation plus reconciliation.</p>
+
+@@ P16
+<h4>Requirements</h4>
+<ul><li>Users add and remove items in a cart; prices come from the catalogue; coupons apply; checkout reserves stock, takes payment and creates an order.</li>
+<li>No overselling; release stock if checkout is abandoned.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>Cart (userId, lines: sku → qty)   — prices recomputed server-side at checkout
+Inventory (sku → available, reserved)   Reservation (id, cartId, lines, expiresAt, status)
+CouponRule «interface»: PercentOff, FlatOff, BuyXGetY, CategoryOff        ← Strategy (+ Composite for combos)
+CheckoutService: reserve → price → pay → confirm / release                  ← Facade + saga steps
+ReservationExpiryJob, events: OrderPlaced → Observer (email, analytics)    ← Observer</code></pre>
+<h4>Core code</h4>
+```cpp
+std::expected<ReservationId, CheckoutError> Inventory::reserve(const std::vector<Line>& lines, TimePoint until) {
+    auto sorted = sortedBySku(lines);                               // fixed lock order
+    auto guards = lockSkus(sorted);
+    for (auto& l : sorted) if (stock_[l.sku].available < l.qty) return std::unexpected(CheckoutError::outOfStock(l.sku));
+    ReservationId id = ReservationId::next();
+    for (auto& l : sorted) { stock_[l.sku].available -= l.qty; stock_[l.sku].reserved += l.qty; }
+    reservations_.save({id, sorted, until, ResStatus::ACTIVE});
+    expiry_.schedule(id, until);                                    // delay queue / scheduler
+    return id;
+}
+void Inventory::release(ReservationId id) {                          // idempotent
+    auto r = reservations_.get(id);
+    if (r.status != ResStatus::ACTIVE) return;
+    auto guards = lockSkus(r.lines);
+    for (auto& l : r.lines) { stock_[l.sku].available += l.qty; stock_[l.sku].reserved -= l.qty; }
+    r.status = ResStatus::RELEASED; reservations_.save(r);
+}
+void Inventory::commit(ReservationId id);                            // reserved -= qty; status COMMITTED
+```
+<p>SQL equivalent: <code>UPDATE stock SET available = available - :q, reserved = reserved + :q WHERE sku = :s AND available &gt;= :q</code>, checking rows affected, inside one transaction.</p>
+<h4>Twist: reserve during checkout, release on abandonment</h4>
+<p>Reserve when the user enters payment (not when adding to the cart), with a TTL of 10–15 minutes. Abandonment is detected by the TTL firing (a delay queue or scheduled job), by a payment failure, or by the user leaving checkout; each calls the idempotent <code>release()</code>. Payment success calls <code>commit()</code>. The race to handle: payment succeeds just as the reservation expires. Make <code>commit</code> and <code>release</code> conditional on status ACTIVE; whichever wins, the other is a no-op. If release won, try to re-reserve, or refund. Never trust client-sent prices: re-price on the server at checkout.</p>
+
+@@ P17
+<h4>Requirements</h4>
+<ul><li>An 8×8 board, two players, legal moves per piece type including captures, castling, en passant and promotion; check, checkmate and stalemate; move history.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>Game (board, turn, status, history: vector&lt;MoveRecord&gt;)
+Board (8×8 of optional&lt;Piece&gt;), Position(file, rank)
+Piece (color, type) + MoveGenerator per type: King, Queen, Rook, Bishop, Knight, Pawn  ← Strategy
+Move (from, to, promotion?) — MoveRecord (move, captured, castlingRights before, enPassant before)  ← Command
+MoveValidator: pseudo-legal moves, then filter out those leaving own king in check</code></pre>
+<h4>Core code</h4>
+```cpp
+class MoveGenerator { public: virtual ~MoveGenerator() = default;
+    virtual void pseudoLegal(const Board&, Position from, Color c, std::vector<Move>& out) const = 0; };
+class SlidingGenerator : public MoveGenerator {              // rook, bishop, queen share this
+    std::vector<std::pair<int,int>> dirs_;
+public:
+    explicit SlidingGenerator(std::vector<std::pair<int,int>> d) : dirs_(std::move(d)) {}
+    void pseudoLegal(const Board& b, Position f, Color c, std::vector<Move>& out) const override {
+        for (auto [df, dr] : dirs_)
+            for (Position p = f.offset(df, dr); p.valid(); p = p.offset(df, dr)) {
+                if (auto q = b.at(p)) { if (q->color != c) out.push_back({f, p}); break; }
+                out.push_back({f, p});
+            }
+    }
+};
+
+std::vector<Move> Game::legalMoves(Color c) {
+    std::vector<Move> pseudo, legal;
+    for (auto p : board_.piecesOf(c)) gen(board_.at(p)->type).pseudoLegal(board_, p, c, pseudo);
+    addCastlingAndEnPassant(pseudo, c);
+    for (auto& m : pseudo) { auto rec = apply(m); if (!inCheck(c)) legal.push_back(m); undo(rec); }   // make/unmake
+    return legal;
+}
+GameStatus Game::statusFor(Color toMove) {
+    if (!legalMoves(toMove).empty()) return GameStatus::ONGOING;
+    return inCheck(toMove) ? GameStatus::CHECKMATE : GameStatus::STALEMATE;
+}
+```
+<h4>Twist: undo/redo, check and checkmate</h4>
+<ul><li><strong>Undo/redo:</strong> each move is a Command whose record stores everything needed to reverse it: the captured piece (and its square, for en passant), the castling rights and en-passant square before the move, the promotion piece, and for castling the rook move. <code>undo</code> restores exactly. Two stacks, with a new move clearing redo.</li>
+<li><strong>Check:</strong> the king's square is attacked by any opposing piece; generate attacks from the king outward (as if it were each piece type), which is cheaper than generating all enemy moves.</li>
+<li><strong>Checkmate:</strong> in check and no legal moves. <strong>Stalemate:</strong> not in check and no legal moves. Legal moves come from make, test-in-check, unmake, which reuses the same Command machinery.</li></ul>
+
+@@ P18
+<h4>Requirements</h4>
+<ul><li>A scorer enters ball-by-ball events (runs, extras, wickets) for live matches; viewers get the score, overs, run rate, batsman and bowler stats, and commentary in real time.</li>
+<li>Many matches at once; millions of viewers on big matches.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>Match (teams, innings[], status)   Innings (battingTeam, score, wickets, balls, state: IN_PROGRESS/COMPLETED) ← State
+BallEvent (over, ball, batsman, bowler, runs, extraType?, wicket?)  — append-only log (event sourced)
+ScoreAggregator: applies events → Scorecard (totals, per-batsman, per-bowler, partnerships)
+ScoreUpdated events → Publisher → fan-out tier (WebSocket/SSE gateways), CDN-cached snapshots   ← Observer</code></pre>
+<h4>Core code</h4>
+```cpp
+void Scorecard::apply(const BallEvent& e) {
+    bool legal = !e.extra || (*e.extra != Extra::WIDE && *e.extra != Extra::NO_BALL);
+    runs_ += e.runs + extraRuns(e);
+    if (legal) { ++balls_; bowler(e.bowler).balls++; batsman(e.batsman).balls++; }
+    if (!e.extra || *e.extra == Extra::NO_BALL) batsman(e.batsman).runs += e.runs;
+    bowler(e.bowler).runsConceded += e.runs + bowlerExtras(e);
+    if (e.wicket) { ++wickets_; if (e.wicket->creditedToBowler()) bowler(e.bowler).wickets++; }
+    if (legal && balls_ % 6 == 0) swapStrike(); else if (e.runs % 2 == 1) swapStrike();
+}
+
+void ScoringService::record(MatchId m, BallEvent e) {
+    auto seq = log_.append(m, e);                       // durable, ordered per match; corrections = new events
+    auto card = cards_.applyAndGet(m, e);               // in-memory per-match aggregate (single writer per match)
+    publisher_.publish(ScoreUpdated{m, seq, card.snapshot()});   // async: never blocks the scorer
+}
+```
+<h4>Twist: push to a million subscribers without blocking the scorer</h4>
+<p>Decouple with a queue: the scorer's write path only appends the event and updates the aggregate (milliseconds), then publishes <code>ScoreUpdated</code> to a broker topic per match. A fan-out tier of WebSocket or SSE gateways subscribes per match and pushes to its connected viewers. Each gateway handles about 100k connections, so a million viewers is about 10 gateways, and each gets the event once. Send small deltas with a sequence number; clients that miss a sequence fetch the latest snapshot, which is CDN-cached for a second or two. For extreme scale, coalesce updates (at most one push per second per match) and let mobile clients poll the cached snapshot. Slow consumers are dropped or downgraded, never allowed to backpressure the scorer.</p>
+
+@@ P19
+<h4>Requirements</h4>
+<ul><li>A customer places an order; the restaurant accepts and prepares; a delivery partner is assigned, picks up and delivers; live status; cancellations and refunds by stage.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>Order: PLACED → ACCEPTED → PREPARING → READY → PICKED_UP → DELIVERED; CANCELLED/REJECTED      ← State
+Assignment (orderId, partnerId, offeredAt, status OFFERED/ACCEPTED/DECLINED/EXPIRED)
+PartnerMatchingStrategy «interface»: Nearest, ScoreBased(distance, rating, load), Batched      ← Strategy
+OrderEvents → Observers: customer notifications, restaurant tablet, partner app, ETA service  ← Observer
+Scheduler for offer timeouts; PartnerLocationStore (geo index)</code></pre>
+<h4>Core code</h4>
+```cpp
+void AssignmentService::offerNext(OrderId o) {
+    auto order = orders_.get(o);
+    auto excluded = assignments_.triedPartners(o);                   // don't re-offer to decliners
+    auto candidates = locations_.nearbyAvailable(order.restaurantLoc(), 3_km, excluded);
+    auto partner = strategy_.pick(order, candidates);
+    if (!partner) { scheduler_.after(20s, [=]{ offerNext(o); }); return; }   // widen radius / retry later
+    if (!partners_.tryReserve(*partner, o)) return offerNext(o);           // CAS: partner busy → next
+    auto a = assignments_.create(o, *partner, clock_.now());
+    notifier_.offer(*partner, a);
+    scheduler_.after(30s, [=]{ onOfferTimeout(a.id); });
+}
+void AssignmentService::onOfferTimeout(AssignmentId id) {
+    if (!assignments_.transition(id, AStatus::OFFERED, AStatus::EXPIRED)) return;   // already accepted/declined
+    partners_.release(assignments_.get(id).partner);
+    offerNext(assignments_.get(id).order);
+}
+bool AssignmentService::accept(AssignmentId id, PartnerId p) {
+    return assignments_.transition(id, AStatus::OFFERED, AStatus::ACCEPTED);        // loses to timeout if late
+}
+```
+<h4>Twist: reassign if the partner doesn't accept within 30 seconds</h4>
+<p>Each offer schedules a 30-second timeout. Accept and timeout race, so both use the same <strong>conditional transition</strong> (OFFERED to ACCEPTED or OFFERED to EXPIRED, compare-and-set on the assignment's status). Exactly one wins: a late accept gets "offer expired". On expiry or decline: release the partner's reservation, add them to the excluded set, and offer to the next candidate (widening the radius after N failures, and alerting ops after M). Partners are reserved with a CAS too, so one partner can't hold two simultaneous offers unless batching is intended.</p>
+
+@@ P20
+<h4>Requirements</h4>
+<ul><li>A rider requests a ride (pickup, drop, type); match a nearby available driver; driver accepts; trip lifecycle; fare with surge; payment; ratings.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>Ride: REQUESTED → MATCHED → DRIVER_ARRIVED → IN_PROGRESS → COMPLETED → PAID; CANCELLED  ← State
+Driver (id, status OFFLINE/AVAILABLE/RESERVED/ON_TRIP, location, vehicleType)
+LocationIndex (geohash/grid cells → driverIds), updated from pings                      ← Observer (location stream)
+MatchingStrategy: Nearest, BestEta, Batched                                            ← Strategy
+FareCalculator: BaseFare + Distance + Time, × SurgeMultiplier (decorator)               ← Strategy + Decorator
+SurgeService: demand/supply per cell</code></pre>
+<h4>Core code</h4>
+```cpp
+std::optional<DriverId> MatchingService::match(const Ride& r) {
+    for (int radius : {1, 2, 4}) {                                   // km rings
+        auto candidates = geo_.nearby(r.pickup(), radius, r.vehicleType());
+        auto ranked = strategy_.rank(r, candidates);                 // by ETA, rating, acceptance rate
+        for (auto d : ranked)
+            if (drivers_.compareAndSetStatus(d, DriverStatus::AVAILABLE, DriverStatus::RESERVED))  // atomic claim
+                return d;
+    }
+    return std::nullopt;
+}
+
+Money FareCalculator::estimate(const Ride& r) const {
+    Money base = rate_.base(r.type()).plus(rate_.perKm(r.type()).times(r.distanceKm()))
+                                     .plus(rate_.perMin(r.type()).times(r.etaMin()));
+    double surge = surge_.multiplierAt(r.pickupCell(), clock_.now());    // locked into the quote
+    return base.times(surge);
+}
+```
+<h4>Twist: surge pricing, and a driver accepting two rides at once</h4>
+<ul><li><strong>Surge:</strong> per geo cell, compute demand (requests in the last 5 minutes) over supply (available drivers), mapped to a multiplier with caps and smoothing (no jumps every second). Show it in the quote, and <strong>lock the quoted multiplier</strong> into the ride (with a quote ID and expiry) so the rider pays what they accepted. A <code>SurgeDecorator</code> wraps the fare calculator, so pricing stays open for other modifiers (tolls, airport fee).</li>
+<li><strong>Double accept:</strong> driver status is the guard. Matching claims a driver with compare-and-set AVAILABLE to RESERVED; accepting moves RESERVED (for that ride) to ON_TRIP. A second ride's claim fails because the status isn't AVAILABLE. In the DB: <code>UPDATE drivers SET status='RESERVED', ride_id=? WHERE id=? AND status='AVAILABLE'</code>. Reservations expire (driver didn't respond), returning the driver to AVAILABLE.</li></ul>
+
+@@ P21
+<h4>Requirements</h4>
+<ul><li>A user wallet: top up through a gateway, pay merchants, transfer peer-to-peer, refunds, statements.</li>
+<li>Never lose or create money; idempotent APIs; reconcile with gateways and banks.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>Ledger: double-entry; Account (user wallet, merchant, gateway-clearing, fees); Entry (txnId, account, debit/credit, amount)
+Transaction (id, idempotencyKey, type, status: INITIATED/PENDING/SUCCESS/FAILED/REVERSED)   ← State
+PaymentGateway «interface» + Razorpay/Cashfree adapters                                   ← Adapter (+ circuit breaker decorator)
+IdempotencyStore (key → txnId/response)   ReconciliationJob (gateway settlement files vs ledger)</code></pre>
+<h4>Core code</h4>
+```cpp
+// Every money movement = balanced entries in one DB transaction
+void Ledger::post(TxnId id, std::vector<Entry> entries) {
+    int64_t sum = 0; for (auto& e : entries) sum += e.signedAmount();       // debits +, credits −
+    if (sum != 0) throw LedgerError("unbalanced");
+    db_.inTransaction([&]{
+        for (auto& e : entries) {
+            if (e.isDebitOf(AccountKind::USER_WALLET) &&
+                !db_.decrementIfEnough(e.account, e.amount))                    // balance >= amount, atomically
+                throw InsufficientFunds(e.account);
+            db_.insertEntry(id, e);                                             // append-only
+        }
+    });
+}
+
+std::expected<TxnId, PayError> WalletService::topUp(UserId u, Money amt, IdempotencyKey k) {
+    if (auto prev = idem_.find(k)) return prev->txnId;                         // retry → same answer
+    auto txn = txns_.create(k, TxnType::TOPUP, u, amt);                         // INITIATED (unique on key)
+    auto r = gateway_.charge(amt, k);
+    switch (r.status) {
+        case GwStatus::SUCCESS: ledger_.post(txn.id, {debit(gatewayClearing, amt), credit(wallet(u), amt)});
+                                txns_.mark(txn.id, TxnStatus::SUCCESS); break;
+        case GwStatus::FAILED:  txns_.mark(txn.id, TxnStatus::FAILED); break;
+        case GwStatus::UNKNOWN: txns_.mark(txn.id, TxnStatus::PENDING);          // timeout: don't guess
+                                statusPoller_.schedule(txn.id); break;
+    }
+    return txn.id;
+}
+```
+<h4>Twist: gateway timeout, refunds, daily reconciliation</h4>
+<ul><li><strong>Timeout:</strong> the outcome is unknown, so mark the transaction PENDING; don't credit and don't retry the charge blindly. Poll the gateway's status API with the same idempotency key, and accept its webhook. Whichever arrives first resolves the transaction (idempotently, through a conditional status transition). Show the user "processing".</li>
+<li><strong>Refunds:</strong> a new transaction referencing the original, with reverse ledger entries (credit the merchant's debit back), an idempotency key per refund request, and a check that the total refunded doesn't exceed the captured amount. Never edit or delete old entries; the ledger is append-only.</li>
+<li><strong>Reconciliation:</strong> a daily job compares the gateway settlement report against the ledger by gateway transaction ID. Mismatches (success at the gateway but PENDING or FAILED here, amounts differing, missing on either side) go to a queue for automated fixes (post the missing entries) or manual review. Ledger invariants checked daily: every transaction's entries sum to zero, and wallet balances equal the sum of their entries.</li></ul>
+
+@@ P22
+<h4>Requirements</h4>
+<ul><li>Topics with partitions; producers publish messages (with a key); consumers read; consumer groups share the partitions; offsets let consumers resume and replay.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>Broker (topics)   Topic (name, partitions[])   Partition (append-only log: vector&lt;Message&gt;, mutex, cv)
+Message (offset, key, value, timestamp)
+Producer: partitioner(key) → hash % n (Strategy)        ConsumerGroup (members, assignment, committedOffsets[partition])
+Consumer: poll(maxMessages) from assigned partitions at group offset; commit(offsets)
+Rebalancer: on join/leave, reassign partitions (range / round robin)    ← Strategy, Observer for membership</code></pre>
+<h4>Core code</h4>
+```cpp
+class Partition {
+    std::vector<Message> log_; mutable std::shared_mutex m_; std::condition_variable_any cv_;
+public:
+    int64_t append(std::string key, std::string value) {
+        std::unique_lock l(m_);
+        int64_t off = log_.size(); log_.push_back({off, std::move(key), std::move(value), Clock::now()});
+        l.unlock(); cv_.notify_all(); return off;
+    }
+    std::vector<Message> read(int64_t from, size_t max, std::chrono::milliseconds wait) {
+        std::shared_lock l(m_);
+        cv_.wait_for(l, wait, [&]{ return int64_t(log_.size()) > from; });              // long poll
+        auto end = std::min<int64_t>(log_.size(), from + max);
+        return from < end ? std::vector<Message>(log_.begin() + from, log_.begin() + end) : std::vector<Message>{};
+    }
+};
+
+std::vector<Message> Consumer::poll(size_t max) {
+    std::vector<Message> out;
+    for (auto p : group_.assignmentFor(id_)) {
+        auto from = group_.committed(p);                     // group-level offset
+        auto batch = topic_.partition(p).read(from, max, 100ms);
+        out.insert(out.end(), batch.begin(), batch.end());
+    }
+    return out;                                              // app processes, then commit(lastOffset+1)
+}
+```
+<h4>Twist: consumer groups and replay from an offset</h4>
+<ul><li><strong>Groups:</strong> each partition is assigned to exactly one consumer in a group, so a group processes each message once. Different groups each get every message (pub-sub). Offsets are stored per (group, partition). When members join or leave (heartbeat timeouts), a rebalance reassigns partitions, and the new owner starts from the committed offset.</li>
+<li><strong>Delivery semantics:</strong> commit after processing gives at-least-once (duplicates after a crash, so handlers must be idempotent); commit before processing gives at-most-once.</li>
+<li><strong>Replay:</strong> because the log is retained (not deleted on consumption), <code>seek(group, partition, offset)</code> or <code>seekToTimestamp</code> just rewrites the group's committed offset. Retention by time or size trims old segments.</li>
+<li><strong>Ordering:</strong> guaranteed per partition only, so the same key always maps to the same partition.</li></ul>
+
+@@ P23
+<h4>Requirements</h4>
+<ul><li>Schedule one-off jobs (run at T) and recurring jobs (cron expression); run them on a worker pool with priorities; retries; timeouts; history.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>JobDefinition (id, schedule: Once(T) | Cron(expr), handler name, payload, retryPolicy, priority)   ← Command (handler)
+JobRun (id, jobId, scheduledFor, attempt, status, startedAt, finishedAt, error)
+Scheduler: min-heap by nextRunAt + dispatcher thread (see 5.4)         WorkerPool (bounded, per-priority queues)
+RetryPolicy «interface»: ExponentialBackoff(base, max, jitter)                                     ← Strategy
+CronParser → nextAfter(time)    MisfirePolicy: RunOnce / RunAll / Skip                              ← Strategy
+JobStore (durable) with leases for multi-instance</code></pre>
+<h4>Core code</h4>
+```cpp
+Duration ExponentialBackoff::delay(int attempt) const {
+    auto d = std::min(max_, base_ * (1LL << std::min(attempt, 20)));
+    std::uniform_int_distribution<int64_t> jitter(0, d.count() / 2);
+    return Duration(d.count() / 2 + jitter(rng_));                      // "equal jitter" to avoid herds
+}
+
+void Scheduler::onRunFinished(JobRun run, bool ok) {
+    auto job = store_.get(run.jobId);
+    if (!ok && run.attempt + 1 < job.retry.maxAttempts) {
+        store_.scheduleRun(job.id, clock_.now() + job.retry.delay(run.attempt), run.attempt + 1);
+    } else if (!ok) { store_.markDead(run.id); alerts_.jobFailed(job, run); }
+    if (job.isRecurring() && run.attempt == 0) {
+        // next occurrence is computed from the schedule, not from "now", so runs don't drift
+        store_.scheduleRun(job.id, job.cron.nextAfter(run.scheduledFor), 0);
+    }
+}
+```
+<h4>Twist: exponential backoff, and catching up on runs missed during downtime</h4>
+<p>Backoff is above (capped, with jitter). For downtime: on startup, for each recurring job compare <code>lastScheduledFor</code> with now and compute the missed occurrences through <code>cron.nextAfter</code> repeatedly. Then apply the job's <strong>misfire policy</strong>:</p>
+<ul><li><em>run once now</em> (most jobs: "generate today's report");</li>
+<li><em>run all missed</em> in order (each run is for a specific period, like hourly billing aggregation; the handler receives <code>scheduledFor</code> so it processes the right window);</li>
+<li><em>skip</em> (only the latest matters).</li></ul>
+<p>Persist runs in a durable store, and claim them with a lease (<code>UPDATE runs SET owner=?, lease_until=? WHERE id=? AND (owner IS NULL OR lease_until &lt; now)</code>) so multiple scheduler instances never double-run a job, and a crashed worker's run is picked up after its lease expires. Handlers must be idempotent for that reason.</p>
+
+@@ P24
+<h4>Requirements</h4>
+<ul><li><code>GET</code>, <code>SET</code>, <code>DELETE</code>, <code>COUNT value</code>; transactions with <code>BEGIN</code>, <code>ROLLBACK</code> and <code>COMMIT</code>, nestable. <code>ROLLBACK</code> undoes only the innermost transaction; <code>COMMIT</code> applies all open ones.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>KvStore (data: map&lt;key,value&gt;, valueCounts: map&lt;value,int&gt;)
+Transaction stack: vector&lt;UndoLog&gt;, UndoLog = map&lt;key, optional&lt;old value&gt;&gt; (first write wins)  ← Memento (delta) / Command
+CommandParser → Command objects (Set, Get, Delete, Count, Begin, Rollback, Commit)                  ← Command</code></pre>
+<h4>Core code</h4>
+```cpp
+class KvStore {
+    std::unordered_map<std::string, std::string> data_;
+    std::unordered_map<std::string, int> counts_;                       // value -> number of keys
+    std::vector<std::unordered_map<std::string, std::optional<std::string>>> undo_;   // one log per open txn
+
+    void rawSet(const std::string& k, std::optional<std::string> v) {
+        if (auto it = data_.find(k); it != data_.end()) { if (--counts_[it->second] == 0) counts_.erase(it->second); data_.erase(it); }
+        if (v) { data_[k] = *v; ++counts_[*v]; }
+    }
+    void record(const std::string& k) {                                // remember old value once per txn
+        if (undo_.empty() || undo_.back().contains(k)) return;
+        auto it = data_.find(k);
+        undo_.back()[k] = it == data_.end() ? std::nullopt : std::optional(it->second);
+    }
+public:
+    void set(const std::string& k, std::string v) { record(k); rawSet(k, std::move(v)); }
+    void del(const std::string& k)                { record(k); rawSet(k, std::nullopt); }
+    std::optional<std::string> get(const std::string& k) const { auto it = data_.find(k); return it == data_.end() ? std::nullopt : std::optional(it->second); }
+    int count(const std::string& v) const { auto it = counts_.find(v); return it == counts_.end() ? 0 : it->second; }
+    void begin() { undo_.emplace_back(); }
+    bool rollback() {                                                   // O(keys changed in this txn)
+        if (undo_.empty()) return false;
+        for (auto& [k, old] : undo_.back()) rawSet(k, old);
+        undo_.pop_back(); return true;
+    }
+    bool commit() {                                                     // changes already applied
+        if (undo_.empty()) return false;
+        undo_.clear(); return true;
+    }
+};
+```
+<h4>Twist: nested <code>BEGIN</code>/<code>ROLLBACK</code>/<code>COMMIT</code> in O(changes)</h4>
+<p>Write-through with an <strong>undo log per transaction level</strong>: each level records only the <em>first</em> old value of each key it touches. ROLLBACK replays one level's log (O(keys changed in that level)), and reads stay O(1) because data is always current. COMMIT discards all logs (O(1) with <code>clear</code>, or O(changes) to free them). <code>COUNT</code> stays O(1) through the value-count map, which the rollback also restores via <code>rawSet</code>. The alternative is a layered overlay per transaction (writes go to the top layer, reads check layers top-down): rollback is O(1), but reads become O(depth) and commit must merge layers. Mention both and why you picked one.</p>
+
+@@ P25
+<h4>Requirements</h4>
+<ul><li>Users place limit and market orders (buy or sell) per symbol; match by price-time priority; partial fills; cancellations; trade reports.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>Order (id, user, symbol, side, type, price, qty, filled, timestamp/seq, status)
+OrderBook per symbol: bids map&lt;price, deque&lt;Order&gt;, greater&gt;, asks map&lt;price, deque&lt;Order&gt;&gt;, index id → (side, price, iterator)
+MatchingEngine: one thread per symbol (single writer) consuming an input queue            ← avoids locks on the book
+Trade (buyOrder, sellOrder, price, qty, seq) → TradeListeners (positions, market data)      ← Observer</code></pre>
+<h4>Core code</h4>
+```cpp
+std::vector<Trade> OrderBook::submit(Order o) {
+    std::vector<Trade> trades;
+    auto& opposite = o.side == Side::BUY ? asks_ : bids_;           // asks ascending, bids descending
+    auto crosses = [&](Price best) {
+        return o.type == OrderType::MARKET || (o.side == Side::BUY ? best <= o.price : best >= o.price);
+    };
+    while (o.remaining() > 0 && !opposite.empty() && crosses(opposite.begin()->first)) {
+        auto& [price, queue] = *opposite.begin();
+        Order& resting = queue.front();                              // oldest at best price: time priority
+        Qty q = std::min(o.remaining(), resting.remaining());
+        trades.push_back({o.id, resting.id, price, q, nextSeq_++});  // trade at the RESTING order's price
+        o.fill(q); resting.fill(q);
+        if (resting.remaining() == 0) { index_.erase(resting.id); queue.pop_front(); }
+        if (queue.empty()) opposite.erase(opposite.begin());
+    }
+    if (o.remaining() > 0 && o.type == OrderType::LIMIT) rest(std::move(o));   // market remainder is cancelled
+    return trades;
+}
+bool OrderBook::cancel(OrderId id) {
+    auto it = index_.find(id); if (it == index_.end()) return false;           // already filled or cancelled
+    it->second.erase();                                                        // O(1) through a stored list iterator
+    index_.erase(it); return true;
+}
+```
+<p>Use <code>std::list</code> per price level (rather than <code>deque</code>) if you store iterators for O(1) cancellation.</p>
+<h4>Twist: partial fills, cancellations, price-time priority</h4>
+<ul><li><strong>Price-time priority:</strong> best price first (an ordered map per side), then earliest at that price (a FIFO per level, with a sequence number rather than wall-clock time).</li>
+<li><strong>Partial fills:</strong> the incoming order walks levels, producing several trades. The remainder rests as a limit order, or is cancelled for market orders (or IOC/FOK variants: fill-or-kill checks available quantity first).</li>
+<li><strong>Cancellation:</strong> the ID index points at the order's position for O(1) removal. A cancel racing with a fill is resolved by processing both through the symbol's single-threaded engine queue in arrival order, so whichever arrives first wins and the other gets "too late" or "already cancelled".</li>
+<li><strong>Concurrency:</strong> one writer per symbol (the LMAX disruptor style) makes matching deterministic, replayable from the input log, and lock-free on the book.</li></ul>
+
+@@ P26
+<h4>Requirements</h4>
+<ul><li>Define coupons and offers as rules ("cart ≥ ₹999 AND category = electronics AND (new user OR has HDFC card)") with actions (10% off up to ₹200, free delivery).</li>
+<li>Evaluate for a cart; choose or stack applicable offers; explain why an offer did or didn't apply.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>Condition «interface» eval(ctx) → EvalResult{ok, explanation}
+  Leaf: MinCartValue, CategoryIn, UserSegment, PaymentMethodIs, DateBetween, UsageLimitNotExceeded
+  Composite: And, Or, Not                                                        ← Composite / Interpreter
+Action «interface»: PercentOff(cap), FlatOff, FreeDelivery, BuyXGetY             ← Strategy
+Offer (id, condition, action, priority, stackable, validity)
+RuleParser: JSON/DSL → Condition tree                                            ← Interpreter
+OfferEngine: evaluate all → resolve conflicts (best-for-user / priority / stack rules)   ← Chain / policy</code></pre>
+<h4>Core code</h4>
+```cpp
+struct EvalResult { bool ok; std::string why; std::vector<EvalResult> children; };
+
+class Condition { public: virtual ~Condition() = default; virtual EvalResult eval(const CartContext&) const = 0; };
+
+class MinCartValue : public Condition {
+    Money min_;
+public:
+    explicit MinCartValue(Money m) : min_(m) {}
+    EvalResult eval(const CartContext& c) const override {
+        bool ok = c.subtotal() >= min_;
+        return {ok, "cart " + c.subtotal().str() + (ok ? " >= " : " < ") + min_.str()};
+    }
+};
+class AllOf : public Condition {                       // AND
+    std::vector<std::unique_ptr<Condition>> parts_;
+public:
+    EvalResult eval(const CartContext& c) const override {
+        EvalResult r{true, "ALL of", {}};
+        for (auto& p : parts_) { auto x = p->eval(c); r.ok = r.ok && x.ok; r.children.push_back(std::move(x)); }
+        return r;                                      // no short-circuit: full explanation (or short-circuit for speed)
+    }
+};
+class AnyOf : public Condition { /* OR: ok if any child ok */ };
+class NotC  : public Condition { /* negates */ };
+
+std::vector<AppliedOffer> OfferEngine::apply(const CartContext& c) {
+    std::vector<AppliedOffer> eligible;
+    for (auto& o : offers_) if (auto r = o.condition->eval(c); r.ok) eligible.push_back({&o, o.action->discount(c), r});
+    return resolver_.choose(eligible, c);              // e.g. best single non-stackable + all stackables, capped at subtotal
+}
+```
+<h4>Twist: AND/OR combinations and explaining which rule applied</h4>
+<p>Composite conditions (<code>AllOf</code>, <code>AnyOf</code>, <code>NotC</code>) build arbitrary boolean trees from leaf rules, typically parsed from JSON stored by the marketing team, so new offers need no deploy (the Interpreter pattern). Every <code>eval</code> returns an <strong>explanation tree</strong>, so the engine can say "Offer HDFC10 applied: cart ₹1,240 ≥ ₹999 AND payment method HDFC credit card", or "not applied: user is not new (3 previous orders)". Persist the applied offer ID and its explanation on the order for support and audit. Conflict resolution (stacking, best-for-customer, priority, per-user usage limits checked atomically at order placement) is a separate, swappable policy.</p>

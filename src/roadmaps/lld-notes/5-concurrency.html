@@ -1,0 +1,482 @@
+@@ 5.1
+<p>A <strong>race condition</strong> is when correctness depends on the timing of threads. The usual shape is <em>check-then-act</em> or <em>read-modify-write</em> on shared state without exclusion. A <strong>critical section</strong> is the code that must run without interleaving. Three properties matter:</p>
+<ul><li><strong>Atomicity:</strong> an operation happens entirely or not at all, as seen by others. <code>balance -= 100</code> is a load, a subtract and a store: three steps.</li>
+<li><strong>Visibility:</strong> a write by one thread is seen by another. Without synchronisation, the compiler and CPU may keep values in registers or caches, or reorder.</li>
+<li><strong>Ordering:</strong> the order in which writes become visible. Locks and atomics create <em>happens-before</em> edges that guarantee it.</li></ul>
+<pre><code>// Race: both threads can pass the check before either subtracts
+bool withdraw(int amt) {
+    if (balance_ &gt;= amt) {          // T1 reads 150, T2 reads 150
+        balance_ -= amt;            // T1 writes 50, T2 writes 50 (or -50 with separate loads)
+        return true;
+    }
+    return false;
+}
+// Fix: make check+act one critical section
+bool withdraw(int amt) { std::lock_guard l(m_); if (balance_ &lt; amt) return false; balance_ -= amt; return true; }</code></pre>
+<h4>Deadlock, livelock, starvation</h4>
+<ul><li><strong>Deadlock:</strong> threads wait for each other forever. All four <strong>Coffman conditions</strong> hold: mutual exclusion, hold-and-wait, no preemption, circular wait.</li>
+<li><strong>Livelock:</strong> threads keep reacting to each other and make no progress (both back off and retry in sync).</li>
+<li><strong>Starvation:</strong> a thread never gets the resource (a writer behind endless readers, or a low-priority task).</li></ul>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li><strong>In C++ a data race is undefined behaviour</strong>, not just a wrong value. Any unsynchronised concurrent access where at least one is a write is UB.</li>
+<li><code>volatile</code> in C++ is <em>not</em> a threading tool (unlike Java). Use <code>std::atomic&lt;T&gt;</code> or a mutex. Saying this distinguishes C++ engineers.</li>
+<li>Default <code>std::atomic</code> operations are <code>memory_order_seq_cst</code>. Weaker orders (acquire and release, relaxed) are an optimisation; use relaxed only for counters whose value isn't used to publish other data.</li>
+<li><code>std::lock_guard</code> / <code>std::scoped_lock</code> / <code>std::unique_lock</code> are RAII: the lock is released on every path, including exceptions. Never call <code>m.lock()</code> manually in business code.</li>
+<li><code>std::scoped_lock l(m1, m2)</code> locks several mutexes with a deadlock-avoidance algorithm, which is the easy fix for transfer-style deadlocks.</li>
+<li>Stateless or immutable objects are thread-safe for free. Shrinking shared mutable state is the best concurrency strategy.</li>
+</ul></div>
+--
+<p>Balance 150; T1 and T2 both call <code>withdraw(100)</code>:</p>
+<ol><li>T1 checks <code>150 &gt;= 100</code>: true.</li>
+<li>T2 checks <code>150 &gt;= 100</code>: true (T1 hasn't written yet).</li>
+<li>T1 computes 150 − 100 and writes 50.</li>
+<li>T2 computes 50 − 100 and writes −50 (or computes from its stale 150 and writes 50: a lost update).</li></ol>
+<p>Both return success; ₹200 was dispensed from ₹150. The fix is to put the check and the update inside one critical section (a mutex), or a CAS loop on an atomic, or a conditional DB update (<code>UPDATE ... SET bal = bal - 100 WHERE id = ? AND bal &gt;= 100</code>, then check rows affected).</p>
+--
+<p>Without synchronisation, the compiler may legally hoist the read out of the loop (<code>while (running) {}</code> becomes <code>if (running) for(;;)</code>), because it assumes no other thread changes a non-atomic variable. And the CPU cache may also delay visibility. In Java you'd mark it <code>volatile</code>. <strong>In C++ use <code>std::atomic&lt;bool&gt; running</code></strong> (loads and stores are synchronised and can't be hoisted); C++ <code>volatile</code> doesn't give inter-thread guarantees and the plain-bool version is a data race (UB). Better still for shutdown: <code>std::jthread</code> with <code>std::stop_token</code>, or a condition variable so the thread sleeps instead of spinning.</p>
+--
+<pre><code>// Deadlock: T1 transfer(A,B) locks A then waits for B; T2 transfer(B,A) locks B then waits for A
+void transfer(Account&amp; from, Account&amp; to, Money amt) {
+    std::lock_guard l1(from.m); std::lock_guard l2(to.m);
+    from.debit(amt); to.credit(amt);
+}
+// Fix 1: global lock ordering (always lock lower id first)
+void transfer(Account&amp; from, Account&amp; to, Money amt) {
+    Account&amp; first  = from.id() &lt; to.id() ? from : to;
+    Account&amp; second = from.id() &lt; to.id() ? to : from;
+    std::lock_guard l1(first.m); std::lock_guard l2(second.m);
+    from.debit(amt); to.credit(amt);
+}
+// Fix 2 (C++17): std::scoped_lock l(from.m, to.m);   // deadlock-avoiding multi-lock</code></pre>
+<p>Ordering breaks the <em>circular wait</em> condition. Also handle <code>from == to</code> (locking the same mutex twice deadlocks).</p>
+--
+<ul><li><strong>Thread-safe:</strong> correct under concurrent use because shared mutable state is properly synchronised. Example: a <code>RateLimiter</code> whose per-key buckets are protected by mutexes or atomics.</li>
+<li><strong>Stateless:</strong> has no mutable fields at all, so concurrent calls can't interfere. Example: a <code>FeeCalculator</code> whose <code>fee(ticket, exitTime)</code> uses only its arguments and immutable config.</li></ul>
+<p>Stateless implies thread-safe; thread-safe doesn't imply stateless. Prefer designing services stateless (state in repositories that handle concurrency) so locking concentrates in a few places.</p>
+--
+<p>The four Coffman conditions:</p>
+<ul><li><strong>Mutual exclusion:</strong> resources can't be shared.</li>
+<li><strong>Hold and wait:</strong> a thread holds one resource while waiting for another.</li>
+<li><strong>No preemption:</strong> resources can't be taken away.</li>
+<li><strong>Circular wait:</strong> a cycle of waiting threads.</li></ul>
+<p>Usually you break <strong>circular wait</strong> with a global lock order, or with <code>std::scoped_lock</code> acquiring all locks together. Other options: break hold-and-wait by acquiring everything at once, or by <code>try_lock</code> with timeout and back-off (which approximates preemption); or avoid holding locks across calls into unknown code.</p>
+--
+<ul><li><strong>Node.js:</strong> one event loop thread per process, so no data races on in-process JS objects between awaits. But <em>logical</em> races still happen across <code>await</code> points (check, await DB, act), and across multiple processes or instances. Fix with DB constraints, atomic updates, Redis locks, idempotency.</li>
+<li><strong>Java:</strong> shared-memory threads; <code>synchronized</code>, <code>ReentrantLock</code>, <code>volatile</code>, <code>java.util.concurrent</code> (ConcurrentHashMap, executors, atomics), and virtual threads since 21.</li>
+<li><strong>Go:</strong> goroutines (cheap, multiplexed onto OS threads); the idiom is "share memory by communicating" through channels, with <code>sync.Mutex</code> and atomics also available; there's a race detector.</li>
+<li><strong>C++</strong> (your answer language): OS threads (<code>std::thread</code>/<code>jthread</code>), mutexes, condition variables, atomics, a precise memory model, and data races are UB.</li></ul>
+
+@@ 5.2
+<div class="tbl"><table><thead><tr><th>Mechanism</th><th>Use when</th><th>C++</th><th>Java</th></tr></thead><tbody>
+<tr><td>Mutex</td><td>Short critical sections, mixed reads and writes</td><td><code>std::mutex</code> + <code>lock_guard</code></td><td><code>synchronized</code>, <code>ReentrantLock</code></td></tr>
+<tr><td>Recursive mutex</td><td>Same thread re-enters (usually a design smell)</td><td><code>std::recursive_mutex</code></td><td>Java locks are reentrant by default</td></tr>
+<tr><td>Read–write lock</td><td>Many readers, rare writers, non-trivial read time</td><td><code>std::shared_mutex</code> + <code>shared_lock</code> / <code>unique_lock</code></td><td><code>ReentrantReadWriteLock</code>, <code>StampedLock</code></td></tr>
+<tr><td>Optimistic (version / CAS)</td><td>Low contention; conflicts rare; can retry</td><td><code>std::atomic::compare_exchange_*</code>, version field</td><td><code>AtomicReference</code>, <code>@Version</code></td></tr>
+<tr><td>Condition variable</td><td>Wait until a condition holds</td><td><code>std::condition_variable</code></td><td><code>wait/notify</code>, <code>Condition</code></td></tr>
+</tbody></table></div>
+<h4>Granularity</h4>
+<p>Coarse locks (one per system) are simple and correct but serialise everything. Fine locks (one per seat or spot) scale but risk deadlock when an operation needs several, so lock in a fixed order. A good middle ground is <strong>striping</strong>: N locks, each covering the keys that hash to it.</p>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li><strong>Never hold a lock across slow I/O</strong> (network, payment, disk). Change state under the lock (mark seats LOCKED with an expiry), release it, do the I/O, then re-lock to commit.</li>
+<li><code>std::shared_mutex</code> can be slower than a plain mutex for tiny critical sections, and may starve writers depending on implementation. Measure before choosing it.</li>
+<li>Optimistic locking needs a <strong>retry policy</strong> (bounded attempts, backoff) and is bad under high contention (retry storms).</li>
+<li>Condition variables: always wait with a <strong>predicate</strong> (<code>cv.wait(lock, pred)</code>) because of spurious wakeups. Modify the condition under the mutex.</li>
+<li>Copying a <code>std::mutex</code> is impossible, so classes containing one are non-copyable. Make the mutex <code>mutable</code> so <code>const</code> getters can lock it.</li>
+</ul></div>
+--
+<p><strong>Lock per seat</strong> (or per show with striping), not the whole show, because people booking different seats shouldn't wait for each other. Booking several seats must lock them in a <strong>consistent order</strong> (sorted seat IDs) to avoid deadlock, and be all-or-nothing:</p>
+<pre><code>std::expected&lt;HoldId, BookingError&gt; SeatInventory::hold(std::vector&lt;SeatId&gt; ids, UserId u, TimePoint now) {
+    std::sort(ids.begin(), ids.end());
+    std::vector&lt;std::unique_lock&lt;std::mutex&gt;&gt; locks;
+    for (auto id : ids) locks.emplace_back(seat(id).m);              // fixed order: no deadlock
+    for (auto id : ids) if (!seat(id).isFree(now)) return std::unexpected(BookingError::SEAT_UNAVAILABLE);
+    auto hold = newHoldId();
+    for (auto id : ids) seat(id).lock(u, hold, now + 10min);
+    return hold;
+}</code></pre>
+<p>A simpler correct alternative for an interview: one mutex per <em>show</em>. The contention is limited to that show and it's trivially deadlock-free; say you'd move to per-seat locks if one show gets hot.</p>
+--
+<p>A <strong>read–write lock</strong> (<code>std::shared_mutex</code>): many readers hold <code>shared_lock</code> concurrently, writers take <code>unique_lock</code>. It wins when reads are frequent and non-trivial. Caveats:</p>
+<ul><li>An LRU cache's <code>get</code> <em>is a write</em> (it moves the entry to the front of the recency list), so a pure RW lock doesn't help unless you approximate LRU (sampled or CLOCK, or per-entry access timestamps updated atomically).</li>
+<li>For tiny critical sections a plain mutex can be faster.</li>
+<li>For high concurrency, <strong>shard</strong> the cache (N segments, each with its own lock).</li></ul>
+--
+<pre><code>struct Stock { std::atomic&lt;uint64_t&gt; versionedQty; };   // pack version (high 32) + qty (low 32)
+
+bool updateStock(Stock&amp; s, int delta, int maxRetries = 5) {
+    for (int i = 0; i &lt; maxRetries; ++i) {
+        uint64_t cur = s.versionedQty.load();
+        uint32_t ver = cur &gt;&gt; 32; int32_t qty = static_cast&lt;int32_t&gt;(cur &amp; 0xffffffff);
+        if (qty + delta &lt; 0) return false;                               // business check
+        uint64_t next = (uint64_t(ver + 1) &lt;&lt; 32) | uint32_t(qty + delta);
+        if (s.versionedQty.compare_exchange_weak(cur, next)) return true; // nobody changed it meanwhile
+        std::this_thread::sleep_for(std::chrono::microseconds(1 &lt;&lt; i));  // backoff, retry
+    }
+    return false;                                                         // contention: surface to caller
+}</code></pre>
+<p>Database version: <code>UPDATE stock SET qty = qty + :d, version = version + 1 WHERE sku = :s AND version = :v AND qty + :d &gt;= 0</code>; if 0 rows changed, re-read and retry. (For a single integer, an atomic <code>fetch_add</code> with a check, or <code>WHERE qty &gt;= :n</code>, is enough. The version matters when the update depends on several fields.)</p>
+--
+<ul><li><strong>One global lock:</strong> trivially correct and simple; every entry and exit is serialised, which is fine for a small lot or an interview first version.</li>
+<li><strong>Per-floor locks:</strong> parallel across floors; finding "any free spot" may need to try floors in order (lock one at a time, never two at once).</li>
+<li><strong>Per-spot locks:</strong> maximum parallelism, but allocation must scan and <code>try_lock</code> or CAS a spot's state.</li></ul>
+<p>The best practical answer is per-spot-type free lists (e.g. a concurrent queue of free compact spots per floor): allocation pops atomically, release pushes back, so there's no scanning and no global lock. Say you'd start global, then move to free lists if entry gates contend.</p>
+--
+<p><strong>Ticket booking: pessimistic</strong> (lock or hold the seat first). Contention is high and concentrated (hot shows), a conflict means a user-visible failure, and the hold must last minutes while paying. <strong>Wiki edit: optimistic</strong> (a version number checked on save). Conflicts are rare, edits take minutes, and you can't hold a lock while someone types; on conflict, show a diff and merge. Rule: high contention or expensive retries favour pessimistic; low contention and cheap retries favour optimistic.</p>
+--
+<p>Split the work into three phases:</p>
+<ol><li>Under the lock: validate and mark the resource reserved with an expiry (seat LOCKED until T+10m, booking PENDING), then release the lock.</li>
+<li>Outside any lock: call the payment gateway with an idempotency key and a timeout.</li>
+<li>Under the lock again: if the reservation is still ours and unexpired, commit (BOOKED); otherwise compensate (refund).</li></ol>
+<p>The reservation state replaces holding the mutex. This is also how it works across processes: the "lock" is a row status or Redis key with a TTL, not a mutex.</p>
+--
+<pre><code>struct SeatState { enum S { FREE, HELD, BOOKED } s = FREE; UserId holder; TimePoint expiresAt; };
+
+class SeatHolds {
+    std::unordered_map&lt;SeatId, SeatState&gt; seats_; std::mutex m_; Clock&amp; clock_;
+public:
+    bool hold(SeatId id, UserId u) {
+        std::lock_guard l(m_);
+        auto&amp; st = seats_[id]; auto now = clock_.now();
+        if (st.s == SeatState::HELD &amp;&amp; st.expiresAt &lt;= now) st = {};        // lazy expiry
+        if (st.s != SeatState::FREE) return false;
+        st = {SeatState::HELD, u, now + std::chrono::minutes(10)};
+        return true;
+    }
+    bool confirm(SeatId id, UserId u) {
+        std::lock_guard l(m_);
+        auto&amp; st = seats_[id];
+        if (st.s != SeatState::HELD || st.holder != u || st.expiresAt &lt;= clock_.now()) return false;
+        st.s = SeatState::BOOKED; return true;
+    }
+};</code></pre>
+<p><strong>Lazy expiry</strong> (check the timestamp on access) is enough for correctness. Add a background sweeper (a delay queue or a scheduled task) so seat maps show freed seats promptly. Inject the <code>Clock</code> so tests can advance time. In Redis: <code>SET seat:{show}:{id} user NX PX 600000</code>; in SQL, a <code>held_until</code> column checked in the <code>WHERE</code>.</p>
+
+@@ 5.3
+<p>Concurrent data structures move the synchronisation inside the container, so callers can't forget it. But compound operations across several calls are still racy: make them single operations.</p>
+<pre><code>// Bounded blocking queue (producer–consumer core)
+template &lt;class T&gt;
+class BlockingQueue {
+    std::deque&lt;T&gt; q_; size_t cap_; bool closed_ = false;
+    std::mutex m_; std::condition_variable notFull_, notEmpty_;
+public:
+    explicit BlockingQueue(size_t cap) : cap_(cap) {}
+    bool push(T v) {
+        std::unique_lock l(m_);
+        notFull_.wait(l, [&amp;]{ return q_.size() &lt; cap_ || closed_; });
+        if (closed_) return false;
+        q_.push_back(std::move(v)); l.unlock(); notEmpty_.notify_one(); return true;
+    }
+    std::optional&lt;T&gt; pop() {
+        std::unique_lock l(m_);
+        notEmpty_.wait(l, [&amp;]{ return !q_.empty() || closed_; });
+        if (q_.empty()) return std::nullopt;                  // closed and drained
+        T v = std::move(q_.front()); q_.pop_front(); l.unlock(); notFull_.notify_one(); return v;
+    }
+    void close() { { std::lock_guard l(m_); closed_ = true; } notFull_.notify_all(); notEmpty_.notify_all(); }
+};</code></pre>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>The C++ standard library has <strong>no concurrent map or queue</strong>. You build them (mutex plus container, or sharded), or use libraries (TBB, folly, Abseil). Java has <code>ConcurrentHashMap</code> and <code>BlockingQueue</code>.</li>
+<li><code>std::atomic&lt;int&gt;::fetch_add</code> is lock-free on mainstream platforms; check <code>is_always_lock_free</code>. <code>std::atomic&lt;BigStruct&gt;</code> may use a hidden lock.</li>
+<li>Hot atomic counters suffer from <strong>contention and false sharing</strong> (several threads updating the same cache line). Shard counters per thread (Java's <code>LongAdder</code> idea) and sum on read; pad with <code>alignas(64)</code>.</li>
+<li>Lock-free is not wait-free, and lock-free code has the <strong>ABA problem</strong> and memory reclamation issues (hazard pointers, epochs). Rarely worth it in application code.</li>
+<li>Unlocking before <code>notify</code> avoids waking a thread that immediately blocks on the mutex; both orders are correct.</li>
+</ul></div>
+--
+<pre><code>std::atomic&lt;uint64_t&gt; requests{0};
+void onRequest() { requests.fetch_add(1, std::memory_order_relaxed); }   // relaxed is fine for a pure counter
+
+// per-second rate: a reporter thread swaps it out each second
+void reporter() { for (;;) { std::this_thread::sleep_for(1s); auto n = requests.exchange(0); metrics.gauge("rps", n); } }</code></pre>
+<p>For very high rates, use per-thread or striped counters (each padded to its own cache line) and sum them when reporting. For a sliding per-second window, use a ring of 60 atomic buckets indexed by second.</p>
+--
+<p>Two threads can both see "absent" and both insert: a lost write or a double initialisation (two connections created, one overwritten). The check and the insert must be one atomic operation:</p>
+<ul><li>C++ with a mutex: <code>std::lock_guard l(m); auto [it, inserted] = map.try_emplace(k, v);</code>. <code>try_emplace</code> does check-and-insert in one call, but it's only atomic under your lock.</li>
+<li>Expensive value: lock, check, insert a placeholder (or a <code>std::shared_future</code>), unlock, compute outside, then publish. Other threads wait on the future, so the value is computed once.</li>
+<li>Java: <code>map.putIfAbsent(k, v)</code> or <code>computeIfAbsent(k, fn)</code> on <code>ConcurrentHashMap</code>. In Redis: <code>SET NX</code>. In SQL: a unique constraint plus <code>INSERT ... ON CONFLICT DO NOTHING</code>.</li></ul>
+--
+<p>The <code>BlockingQueue</code> above is the wait/notify version (condition variables with predicates, bounded capacity, close for shutdown). Producers block when it's full (backpressure), consumers block when it's empty, and <code>close()</code> wakes everyone: producers get <code>false</code>, consumers drain the remaining items and then get <code>nullopt</code>. In Go the same thing is a buffered channel: <code>ch := make(chan T, cap)</code>, <code>close(ch)</code>, and <code>for v := range ch</code>.</p>
+--
+<pre><code>template &lt;class K, class V&gt;
+class ConcurrentLru {
+    struct Shard {
+        std::mutex m;
+        std::list&lt;std::pair&lt;K, V&gt;&gt; order;                                  // front = most recent
+        std::unordered_map&lt;K, typename std::list&lt;std::pair&lt;K, V&gt;&gt;::iterator&gt; index;
+        size_t cap;
+    };
+    std::vector&lt;Shard&gt; shards_;
+    Shard&amp; shardFor(const K&amp; k) { return shards_[std::hash&lt;K&gt;{}(k) % shards_.size()]; }
+public:
+    ConcurrentLru(size_t capacity, size_t nShards) : shards_(nShards) { for (auto&amp; s : shards_) s.cap = std::max&lt;size_t&gt;(1, capacity / nShards); }
+    std::optional&lt;V&gt; get(const K&amp; k) {
+        auto&amp; s = shardFor(k); std::lock_guard l(s.m);                    // one lock: lookup + move-to-front
+        auto it = s.index.find(k); if (it == s.index.end()) return std::nullopt;
+        s.order.splice(s.order.begin(), s.order, it-&gt;second);             // O(1), iterators stay valid
+        return it-&gt;second-&gt;second;
+    }
+    void put(const K&amp; k, V v) {
+        auto&amp; s = shardFor(k); std::lock_guard l(s.m);
+        if (auto it = s.index.find(k); it != s.index.end()) { it-&gt;second-&gt;second = std::move(v); s.order.splice(s.order.begin(), s.order, it-&gt;second); return; }
+        if (s.index.size() == s.cap) { s.index.erase(s.order.back().first); s.order.pop_back(); }
+        s.order.emplace_front(k, std::move(v)); s.index[k] = s.order.begin();
+    }
+};</code></pre>
+<p>Locks explained: each shard has one mutex covering both its list and map, because they must change together (an invariant across two structures). <code>get</code> needs the exclusive lock because it reorders. Sharding gives N-way parallelism, at the cost of LRU being per-shard (approximate globally), which is accepted in practice. Values are returned by copy so no reference escapes the lock.</p>
+--
+<p>Rarely in application code. It's worth it when a structure is extremely hot, contention on a lock dominates latency (profiled, not guessed), and the operations are simple (counters, single-producer single-consumer ring buffers, MPMC queues in low-latency trading or logging paths). Costs: very hard to get right (ABA, memory ordering, memory reclamation), hard to test, and often <em>not faster</em> under low contention. Prefer a well-tested library, or sharding a locked structure.</p>
+--
+<pre><code>class Broker {
+    struct Topic {
+        std::mutex m;
+        std::vector&lt;std::shared_ptr&lt;BlockingQueue&lt;Message&gt;&gt;&gt; subscribers;    // one queue per subscriber
+    };
+    std::unordered_map&lt;std::string, Topic&gt; topics_; std::shared_mutex topicsM_;
+public:
+    std::shared_ptr&lt;BlockingQueue&lt;Message&gt;&gt; subscribe(const std::string&amp; t, size_t cap = 1000) {
+        auto q = std::make_shared&lt;BlockingQueue&lt;Message&gt;&gt;(cap);
+        std::unique_lock l(topicsM_); auto&amp; topic = topics_[t];
+        std::lock_guard tl(topic.m); topic.subscribers.push_back(q); return q;
+    }
+    void publish(const std::string&amp; t, Message msg) {
+        std::vector&lt;std::shared_ptr&lt;BlockingQueue&lt;Message&gt;&gt;&gt; subs;
+        { std::shared_lock l(topicsM_); auto it = topics_.find(t); if (it == topics_.end()) return;
+          std::lock_guard tl(it-&gt;second.m); subs = it-&gt;second.subscribers; }   // copy, then release
+        for (auto&amp; q : subs) q-&gt;push(msg);         // blocks if a consumer is slow: backpressure (or use try_push + drop policy)
+    }
+};</code></pre>
+<p>Each consumer thread pops from its own queue, so slow consumers don't block each other's reads. Decide the slow-consumer policy explicitly: block the publisher (backpressure), drop the oldest, or disconnect. Ordering is per topic per subscriber.</p>
+
+@@ 5.4
+<p>Creating a thread per task is expensive and unbounded. A <strong>thread pool</strong> keeps N workers pulling from a task queue. <strong>Futures</strong> represent results that arrive later; <strong>schedulers</strong> run tasks at times.</p>
+<pre><code>class ThreadPool {
+    std::vector&lt;std::jthread&gt; workers_;
+    BlockingQueue&lt;std::function&lt;void()&gt;&gt; tasks_;
+public:
+    explicit ThreadPool(size_t n, size_t queueCap = 10'000) : tasks_(queueCap) {
+        for (size_t i = 0; i &lt; n; ++i)
+            workers_.emplace_back([this]{ while (auto t = tasks_.pop()) (*t)(); });
+    }
+    template &lt;class F&gt; auto submit(F f) -&gt; std::future&lt;decltype(f())&gt; {
+        auto task = std::make_shared&lt;std::packaged_task&lt;decltype(f())()&gt;&gt;(std::move(f));
+        auto fut = task-&gt;get_future();
+        if (!tasks_.push([task]{ (*task)(); })) throw std::runtime_error("pool closed");
+        return fut;
+    }
+    ~ThreadPool() { tasks_.close(); }   // workers drain the queue and exit; jthreads join automatically
+};</code></pre>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>A <code>std::future</code> from <code>std::async</code> <strong>blocks in its destructor</strong> until the task finishes. Discarding it makes the "async" call synchronous.</li>
+<li><code>std::thread</code> must be joined or detached before destruction, or the program calls <code>std::terminate</code>. <code>std::jthread</code> joins automatically and supports cooperative cancellation through <code>std::stop_token</code>.</li>
+<li>Cancellation in C++ (and Java) is <strong>cooperative</strong>: the task must check a token. You can't kill a thread safely.</li>
+<li>Bounded queues plus a rejection policy (block, reject, caller-runs) stop memory blowing up under load. An unbounded executor queue is a latent outage.</li>
+<li>A task that blocks on another task in the same bounded pool can deadlock the pool (thread starvation deadlock).</li>
+<li>Exceptions thrown inside a <code>packaged_task</code> are captured and rethrown at <code>future.get()</code>. If nobody calls <code>get()</code>, the error is silent.</li>
+</ul></div>
+--
+<ul><li><strong>CPU-bound:</strong> about the number of cores (<code>std::thread::hardware_concurrency()</code>), maybe +1. More threads only add context switching.</li>
+<li><strong>I/O-bound:</strong> cores × (1 + wait time / compute time). If a task waits 90 ms on the network for each 10 ms of CPU, that's cores × 10. In practice it's bounded by downstream limits (DB connection pool size, the partner's rate limit), so size the pool to what the dependency can take, and measure.</li></ul>
+<p>Separate pools per workload type (bulkheads), so slow I/O can't starve CPU tasks.</p>
+--
+<pre><code>auto deadline = std::chrono::steady_clock::now() + 2s;
+auto fa = pool.submit([&amp;]{ return users.fetch(id); });
+auto fb = pool.submit([&amp;]{ return orders.recent(id); });
+auto fc = pool.submit([&amp;]{ return recs.forUser(id); });
+
+auto ready = [&amp;](auto&amp; f) { return f.wait_until(deadline) == std::future_status::ready; };
+if (!ready(fa) || !ready(fb) || !ready(fc)) {
+    stop.request_stop();                 // tell tasks to give up (they check a stop_token / pass a timeout to their clients)
+    return Response::partialOrTimeout(); // decide: fail the request, or degrade (e.g. no recommendations)
+}
+return Response{fa.get(), fb.get(), fc.get()};   // get() rethrows a task's exception</code></pre>
+<p>Key points: one shared deadline (not 2 seconds each), and decide per dependency whether it's required or optional (a fallback value). Also pass timeouts down into the HTTP clients themselves, because abandoning a future doesn't stop the network call.</p>
+--
+<pre><code>struct Job { JobId id; TimePoint runAt; int attempt = 0; std::function&lt;void()&gt; fn; };
+struct Later { bool operator()(const Job&amp; a, const Job&amp; b) const { return a.runAt &gt; b.runAt; } };
+
+class Scheduler {
+    std::priority_queue&lt;Job, std::vector&lt;Job&gt;, Later&gt; pq_;   // min-heap by runAt
+    std::mutex m_; std::condition_variable cv_; ThreadPool&amp; pool_; Clock&amp; clock_; bool stop_ = false;
+public:
+    void schedule(Job j) { { std::lock_guard l(m_); pq_.push(std::move(j)); } cv_.notify_one(); }  // wake if new earliest
+    void loop() {
+        std::unique_lock l(m_);
+        while (!stop_) {
+            if (pq_.empty()) { cv_.wait(l); continue; }
+            auto next = pq_.top().runAt;
+            if (clock_.now() &lt; next) { cv_.wait_until(l, next); continue; }   // re-check: an earlier job may have arrived
+            Job j = pq_.top(); pq_.pop(); l.unlock();
+            pool_.submit([this, j]() mutable {
+                try { j.fn(); } catch (...) {
+                    if (++j.attempt &lt; 5) { j.runAt = clock_.now() + std::chrono::seconds(1 &lt;&lt; j.attempt); schedule(j); }
+                    else deadLetter(j);
+                }
+            });
+            l.lock();
+        }
+    }
+};</code></pre>
+<p>One dispatcher thread sleeps until the earliest due time (woken early when an earlier job arrives) and hands jobs to a worker pool. Retries use exponential backoff, then a dead-letter list. For durability, persist jobs and use leases so a crash doesn't lose or double-run them.</p>
+--
+<p>The scheduler above plus <strong>priorities</strong>: order the heap by <code>(runAt, priority)</code> for due-time scheduling, or use separate ready queues per priority, where workers always take from the highest non-empty queue. Guard against starvation with <em>aging</em> (bump the priority of tasks waiting longer than X) or weighted round robin (e.g. 5 high : 2 medium : 1 low). The fixed worker pool provides the concurrency limit; give critical work a reserved pool (bulkhead) so a flood of low-priority tasks can't occupy every worker.</p>
+--
+<ul><li>Give each task a <strong>cancellation token</strong> (<code>std::stop_token</code>) and have it check at safe points (between batches, before each I/O). Pass deadlines into blocking calls (HTTP timeouts, <code>cv.wait_until</code>) so they return.</li>
+<li>On cancel, the task cleans up through RAII and leaves state consistent: either it never committed, or it compensates.</li>
+<li>Mark the job CANCELLED so it isn't retried.</li>
+<li>Never kill threads forcibly. Not cleanly possible in C++, and <code>Thread.stop</code> is deprecated in Java for this reason: it can leave locks and invariants broken.</li></ul>
+--
+<p>You choose a <strong>shutdown policy</strong> and implement it explicitly:</p>
+<ol><li>Stop accepting new tasks (close the queue, return 503).</li>
+<li>Either <strong>drain</strong> (let workers finish queued tasks, up to a deadline) or <strong>discard</strong> them, but persist or nack them so they aren't lost: return them to the broker, or mark the jobs PENDING in the DB.</li>
+<li>Signal in-flight tasks to stop cooperatively and wait (join) with a timeout.</li>
+<li>Flush logs and metrics.</li></ol>
+<p>In-memory queues lose tasks on a crash, so durable work belongs in a broker or DB with at-least-once delivery and idempotent handlers. Kubernetes sends SIGTERM and then waits a grace period; handle the signal.</p>
+
+@@ 5.5
+<p>Interview concurrency questions are almost always one of a handful of classic shapes. Map the question to the shape, then reuse the known solution.</p>
+<div class="tbl"><table><thead><tr><th>Classic</th><th>Shape</th><th>Shows up as</th></tr></thead><tbody>
+<tr><td>Producer–consumer</td><td>Bounded buffer, wait and notify</td><td>Order processing, log shipping, job queues</td></tr>
+<tr><td>Readers–writers</td><td>Shared reads, exclusive writes</td><td>Caches, config, seat maps</td></tr>
+<tr><td>Mutual exclusion on a scarce resource</td><td>Lock or CAS on check-then-act</td><td>Last seat, last item, wallet balance</td></tr>
+<tr><td>Ordering or turn-taking</td><td>Semaphores, condition variables</td><td>Print in order, alternate printing, pipelines</td></tr>
+<tr><td>Dining philosophers</td><td>Multiple locks, deadlock avoidance</td><td>Transfers between accounts, multi-seat booking</td></tr>
+</tbody></table></div>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>C++20 added <code>std::counting_semaphore</code>, <code>std::binary_semaphore</code>, <code>std::latch</code> and <code>std::barrier</code>. They're great for turn-taking problems.</li>
+<li>"Print in order" needs a <em>happens-before</em> edge, not just a flag: a semaphore, a promise or future, or an atomic with release and acquire.</li>
+<li>Testing concurrency: races are probabilistic. Use many iterations, a start barrier so threads collide, and ThreadSanitizer (<code>-fsanitize=thread</code>).</li>
+<li>Graceful shutdown is part of every producer–consumer answer: a close flag or poison pill per consumer.</li>
+</ul></div>
+--
+<pre><code>BlockingQueue&lt;Order&gt; q(100);                                   // bounded buffer (5.3)
+std::vector&lt;std::jthread&gt; consumers;
+for (int i = 0; i &lt; 4; ++i)
+    consumers.emplace_back([&amp;]{ while (auto o = q.pop()) process(*o); });   // exits when closed + drained
+std::jthread producer([&amp;]{ for (auto&amp; o : incoming()) if (!q.push(o)) break; });
+
+// graceful shutdown
+producer.join();     // stop producing
+q.close();           // consumers finish remaining items, then pop() returns nullopt
+// consumers join in their destructors</code></pre>
+<p>Alternative without a close flag: push one poison-pill message per consumer. Mention backpressure (a full queue blocks producers) and what happens to unprocessed items on crash (they're lost unless durable).</p>
+--
+<p>The basic RW lock lets new readers in while a writer waits, so a steady stream of readers starves the writer. Fix: <strong>writer preference</strong>. When a writer is waiting, new readers block.</p>
+<pre><code>class FairRwLock {
+    std::mutex m_; std::condition_variable cv_;
+    int readers_ = 0, waitingWriters_ = 0; bool writing_ = false;
+public:
+    void lockRead()   { std::unique_lock l(m_); cv_.wait(l, [&amp;]{ return !writing_ &amp;&amp; waitingWriters_ == 0; }); ++readers_; }
+    void unlockRead() { std::lock_guard l(m_); if (--readers_ == 0) cv_.notify_all(); }
+    void lockWrite()  { std::unique_lock l(m_); ++waitingWriters_;
+                        cv_.wait(l, [&amp;]{ return !writing_ &amp;&amp; readers_ == 0; });
+                        --waitingWriters_; writing_ = true; }
+    void unlockWrite(){ std::lock_guard l(m_); writing_ = false; cv_.notify_all(); }
+};</code></pre>
+<p>Writer preference can starve readers in turn under constant writes; a fair FIFO (ticket-based) ordering avoids both.</p>
+--
+<pre><code>class TokenBucket {
+    std::mutex m_; double tokens_; const double capacity_, refillPerSec_; TimePoint last_; Clock&amp; clock_;
+public:
+    TokenBucket(double cap, double rate, Clock&amp; c) : tokens_(cap), capacity_(cap), refillPerSec_(rate), last_(c.now()), clock_(c) {}
+    bool allow(double cost = 1) {
+        std::lock_guard l(m_);                     // refill + check + take must be one atomic step
+        auto now = clock_.now();
+        double elapsed = std::chrono::duration&lt;double&gt;(now - last_).count();
+        tokens_ = std::min(capacity_, tokens_ + elapsed * refillPerSec_); last_ = now;
+        if (tokens_ &lt; cost) return false;
+        tokens_ -= cost; return true;
+    }
+};</code></pre>
+<p>With 100 threads, the lock makes refill-check-take indivisible, so exactly <code>capacity</code> requests pass in a burst. Per-key buckets live in a sharded map (lock the shard to find or create the bucket, then lock the bucket). Across servers, the same logic runs as a Redis Lua script, which is atomic on the server.</p>
+--
+<pre><code>// 1114 Print in Order
+class Foo {
+    std::binary_semaphore firstDone{0}, secondDone{0};
+public:
+    void first(std::function&lt;void()&gt; p)  { p(); firstDone.release(); }
+    void second(std::function&lt;void()&gt; p) { firstDone.acquire(); p(); secondDone.release(); }
+    void third(std::function&lt;void()&gt; p)  { secondDone.acquire(); p(); }
+};
+// 1115 Print FooBar Alternately
+class FooBar {
+    int n; std::binary_semaphore fooTurn{1}, barTurn{0};
+public:
+    explicit FooBar(int n) : n(n) {}
+    void foo(std::function&lt;void()&gt; printFoo) { for (int i = 0; i &lt; n; ++i) { fooTurn.acquire(); printFoo(); barTurn.release(); } }
+    void bar(std::function&lt;void()&gt; printBar) { for (int i = 0; i &lt; n; ++i) { barTurn.acquire(); printBar(); fooTurn.release(); } }
+};</code></pre>
+<p>Semaphores pass the "turn" between threads and create the happens-before edges. Dining philosophers: order the forks (always pick up the lower-numbered first) or use <code>std::scoped_lock(left, right)</code>.</p>
+--
+<p><strong>"Book the last seat"</strong> is mutual exclusion on a scarce resource (check-then-act), the same shape as a bank withdrawal; solve it with a lock or CAS on the seat, or a conditional update or unique constraint in the DB. <strong>"Order processing queue"</strong> is producer–consumer: a bounded queue between API handlers (producers) and workers (consumers), with backpressure and graceful shutdown, and at-least-once delivery with idempotent handlers if the queue is durable.</p>
+--
+<pre><code>// 1. Meyers singleton (best): thread-safe lazy init guaranteed by C++11
+static Config&amp; instance() { static Config c; return c; }
+
+// 2. std::call_once
+static Config* instance() { static std::once_flag f; static Config* p; std::call_once(f, []{ p = new Config(); }); return p; }
+
+// 3. Double-checked locking with atomics
+static Config* instance() {
+    Config* p = inst_.load(std::memory_order_acquire);
+    if (!p) { std::lock_guard l(m_); p = inst_.load(std::memory_order_relaxed);
+              if (!p) { p = new Config(); inst_.store(p, std::memory_order_release); } }
+    return p;
+}</code></pre>
+<p>Ranking: <strong>1</strong> (simplest, correct, the compiler handles it), then <strong>2</strong> (explicit, useful when initialisation needs arguments), then <strong>3</strong> (correct only with the right memory orders; error-prone and no faster in practice). Also mention eager initialisation (a namespace-scope static), which risks the static initialisation order fiasco. In Java the equivalents are the enum singleton, the holder idiom, and DCL with <code>volatile</code>.</p>
+--
+<ul><li><strong>Maximise collisions:</strong> start N threads, have them all wait on a <code>std::latch</code> or barrier, then release them together.</li>
+<li><strong>Repeat</strong> thousands of times; assert invariants after each run (exactly one booking succeeded, the balance equals the sum of deposits).</li>
+<li><strong>Run under ThreadSanitizer</strong> (<code>-fsanitize=thread</code>) to catch data races even when the output looks right.</li>
+<li><strong>Inject delays</strong> at suspicious points (a test hook that sleeps between check and act) to force the bad interleaving deterministically.</li>
+<li><strong>Use fake clocks</strong> for expiry logic.</li>
+<li>For Java, tools like jcstress; for Go, <code>-race</code>.</li></ul>
+<pre><code>TEST(Booking, exactlyOneWins) {
+    for (int run = 0; run &lt; 1000; ++run) {
+        SeatHolds holds(clock); std::latch go(100); std::atomic&lt;int&gt; wins{0};
+        std::vector&lt;std::jthread&gt; ts;
+        for (int i = 0; i &lt; 100; ++i) ts.emplace_back([&amp;, i]{ go.arrive_and_wait(); if (holds.hold(A7, UserId(i))) ++wins; });
+        ts.clear();                                  // join
+        ASSERT_EQ(wins, 1);
+    }
+}</code></pre>
+
+@@ 5.6
+<p>Once there's more than one process (three app instances behind a load balancer), in-memory mutexes protect nothing: each instance has its own. Coordination moves to a shared system.</p>
+<div class="tbl"><table><thead><tr><th>Tool</th><th>How</th><th>Strengths</th><th>Watch out</th></tr></thead><tbody>
+<tr><td>DB unique constraint</td><td><code>UNIQUE(show_id, seat_id)</code> on bookings; insert fails for the loser</td><td>Simplest, strongly consistent, no lock management</td><td>Conflicts surface as errors you must map</td></tr>
+<tr><td>Conditional update</td><td><code>UPDATE seats SET status='HELD', holder=? WHERE id=? AND status='FREE'</code>; check rows affected</td><td>Atomic, no explicit lock</td><td>Design the expiry (held_until)</td></tr>
+<tr><td>Row lock</td><td><code>SELECT ... FOR UPDATE</code> inside a transaction</td><td>Read-then-decide logic with consistency</td><td>Hold briefly; lock order; deadlock detection aborts one</td></tr>
+<tr><td>Redis lock</td><td><code>SET key token NX PX ttl</code>; release with a Lua compare-and-delete</td><td>Fast, cross-service, TTL</td><td>Not safe under GC pauses or clock jumps without fencing tokens</td></tr>
+<tr><td>Idempotency key</td><td>Store <code>key → result</code>; repeat requests return the stored result</td><td>Makes retries safe</td><td>Key scope, TTL, concurrent first requests</td></tr>
+</tbody></table></div>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>A Redis lock with a TTL can <strong>expire while the holder is still working</strong> (a GC pause or slow call), and then two holders exist. Use <strong>fencing tokens</strong> (a monotonically increasing number checked by the resource), or rely on DB constraints for correctness and the lock only for efficiency.</li>
+<li>Releasing must check ownership (<code>if GET key == myToken then DEL</code>, atomically in Lua). Otherwise you can delete someone else's lock.</li>
+<li>Redlock (multi-node) is debated; Kleppmann's critique: it relies on timing assumptions. Say "for correctness I'd use the database".</li>
+<li>Idempotency keys must be stored <strong>atomically with the effect</strong> (same transaction), or you can charge and then crash before recording the key.</li>
+<li>Exactly-once delivery doesn't exist across a network. You get at-least-once delivery plus idempotent processing, which gives exactly-once <em>effects</em>.</li>
+</ul></div>
+--
+<ol><li>Each server runs <code>SET lock:show42:A7 &lt;uuid&gt; NX PX 10000</code>. Redis is single-threaded, so exactly one <code>SET NX</code> succeeds; the other gets nil and returns "seat unavailable".</li>
+<li>The winner does its work (marks the seat HELD in the DB), then releases with a Lua script that deletes only if the value is still its UUID.</li>
+<li>The TTL frees the lock if the holder crashes.</li></ol>
+<p>Caveat to state: if the holder stalls past the TTL, the lock can be acquired twice. So the DB write itself should be conditional (<code>WHERE status = 'FREE'</code>) or guarded by a unique constraint. The Redis lock reduces contention; the DB guarantees correctness.</p>
+--
+<ul><li><strong><code>SELECT ... FOR UPDATE</code>:</strong> in a transaction, lock the seat rows, check they're FREE, update them to HELD or BOOKED, commit. Concurrent transactions block on the row lock and then see the updated status. Good when the decision needs reads across several rows (all seats free, user limit not exceeded). Lock rows in a consistent order (sorted IDs) to avoid deadlocks.</li>
+<li><strong>Unique constraint:</strong> <code>booked_seats(show_id, seat_id) UNIQUE</code>, then just <code>INSERT</code>; the second insert fails with a duplicate-key error, which you map to SEAT_UNAVAILABLE. No explicit locks, can't be bypassed by buggy code, and it's the ultimate safety net.</li></ul>
+<p>Best answer: both. Conditional updates or <code>FOR UPDATE</code> for the hold workflow, and a unique constraint as the invariant the database enforces no matter what.</p>
+--
+<ol><li>The client generates an <strong>idempotency key</strong> (UUID) per logical payment attempt and sends it with every retry.</li>
+<li>The server, in one transaction: <code>INSERT INTO idempotency(key, status='IN_PROGRESS', request_hash)</code>. If the key exists: COMPLETED returns the stored response; IN_PROGRESS returns 409 or "processing"; a different request hash returns 422 (key reused for a different request).</li>
+<li>Call the gateway passing the <em>same key</em> (gateways dedupe on it too).</li>
+<li>Store the result against the key (COMPLETED plus response) and return it.</li>
+<li>On a gateway timeout (unknown outcome), don't re-charge blindly: query the gateway's status by key, or wait for the webhook, then reconcile.</li></ol>
+--
+<p>Each instance has its own memory, so its mutex only excludes threads in that process. Requests for the same seat hitting instances A and B both "acquire" their local locks and both proceed. Correctness must live in shared state: the database (constraints, conditional updates, row locks), or a distributed lock service (Redis, ZooKeeper or etcd), ideally with fencing tokens. In-memory locks remain useful only as a local optimisation (fewer DB round trips for the same key on one instance).</p>
+--
+<ul><li><strong>Duplicate clicks:</strong> the client disables the button and sends one idempotency key per checkout attempt (generated when the checkout page loads).</li>
+<li><strong>Server:</strong> <code>orders</code> has <code>UNIQUE(idempotency_key)</code>. <code>placeOrder</code> inserts the order with the key in the same transaction as the stock reservation; a duplicate insert returns the existing order instead of creating a new one.</li>
+<li><strong>Payment:</strong> keyed by order ID, so a retry can't double charge.</li>
+<li><strong>Events</strong> (<code>OrderPlaced</code>): written to an outbox table in the same transaction, then published; consumers dedupe by event ID.</li>
+<li><strong>Retries after a timeout:</strong> the client resends the same key and gets the same order back (HTTP 200 with the original response).</li></ul>
+--
+<p>Answer from your own pipelines. Typical spots: (1) consumers that write to ClickHouse or Postgres, where redelivery after a rebalance or crash would double count, so use deterministic row IDs plus <code>ReplacingMergeTree</code>, upserts (<code>ON CONFLICT DO NOTHING</code>), or a processed-offsets or event-ID table; (2) consumers that trigger side effects (emails, POS or vendor API calls), so use a dedupe table keyed by event ID, checked and written in the same transaction as the effect, or an idempotency key sent to the downstream API; (3) committing offsets only after processing (at-least-once), never before. Name the real topic and what would have double-counted.</p>

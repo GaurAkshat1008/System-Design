@@ -1,6 +1,7 @@
 (function () {
   // Saves ticked topics and problem statuses in this browser; drives the progress bar and TOC ticks.
-  var KEY = "sd-roadmap:" + document.title;
+  var store = document.querySelector('meta[name="roadmap-store"]');
+  var KEY = "sd-roadmap:" + (store ? store.content : document.title);
   var state = {};
   try { state = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { state = {}; }
   var save = function () { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };

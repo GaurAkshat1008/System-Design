@@ -1,0 +1,1189 @@
+<title>LLD Level 2: Modelling and design patterns</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="roadmap-store" content="LLD Roadmap: Basic to Expert">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>/* Layout: header band, then a sticky contents rail beside a single 46rem reading column. Engineering-notebook feel. */
+:root {
+  --bg: #F4F5F8;
+  --surface: #FFFFFF;
+  --fg: #151A22;
+  --muted: #586273;
+  --line: #DCE0E8;
+  --accent: #2F4BD0;
+  --accent-soft: #E7EBFC;
+  --key: #0E6B59;
+  --key-soft: #E1F3EE;
+  --tip: #8F5500;
+  --tip-soft: #FFF2DC;
+  --warn: #B3261E;
+  --warn-soft: #FCE8E6;
+  --code-bg: #ECEFF4;
+  --f-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0E1116; --surface: #161A21; --fg: #E5E8EE; --muted: #98A1B0; --line: #29303B;
+    --accent: #93A6FF; --accent-soft: #1D2646; --key: #5FD0B5; --key-soft: #112C26;
+    --tip: #F0B458; --tip-soft: #2D2313; --warn: #FF8D84; --warn-soft: #321A18; --code-bg: #1B2029;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0E1116; --surface: #161A21; --fg: #E5E8EE; --muted: #98A1B0; --line: #29303B;
+  --accent: #93A6FF; --accent-soft: #1D2646; --key: #5FD0B5; --key-soft: #112C26;
+  --tip: #F0B458; --tip-soft: #2D2313; --warn: #FF8D84; --warn-soft: #321A18; --code-bg: #1B2029;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  background: var(--bg); color: var(--fg);
+  font-family: var(--f-body); font-size: 16px; line-height: 1.65;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+a { color: var(--accent); text-underline-offset: 2px; }
+a:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+
+.masthead { max-width: 76rem; margin: 0 auto; padding-block: 2.5rem 1.75rem; border-bottom: 1px solid var(--line); }
+.crumbs { font-family: var(--f-mono); font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); display: flex; gap: 0.75rem; flex-wrap: wrap; }
+.crumbs .lvl { color: var(--accent); font-weight: 600; }
+.masthead h1 { font-family: var(--f-display); font-size: clamp(2rem, 5vw, 3.1rem); line-height: 1.08; margin: 0.6rem 0 0.8rem; letter-spacing: -0.02em; text-wrap: balance; }
+.masthead .lede { max-width: 46rem; color: var(--muted); font-size: 1.08rem; margin: 0; }
+.meta-row { display: flex; flex-wrap: wrap; gap: 1.5rem 2.5rem; margin-top: 1.5rem; }
+.meta-row div { min-width: 0; }
+.meta-row dt { font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.meta-row dd { margin: 0.15rem 0 0; font-weight: 500; }
+.progress { margin-top: 1.5rem; display: flex; align-items: center; gap: 0.9rem; font-family: var(--f-mono); font-size: 0.82rem; color: var(--muted); }
+.progress .bar { flex: 0 1 16rem; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.progress .bar i { display: block; height: 100%; width: 0; background: var(--key); transition: width .3s; }
+
+.layout { max-width: 76rem; margin: 0 auto; display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 3rem; padding-block: 2rem 5rem; }
+@media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; } }
+.toc { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 1rem); align-self: start; max-height: calc(100vh - 2rem); overflow-y: auto; font-size: 0.88rem; }
+@media (max-width: 900px) { .toc { position: static; max-height: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0.75rem 1rem; } }
+.toc summary { font-family: var(--f-mono); font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); cursor: pointer; padding-block: 0.25rem; }
+.toc ol { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.1rem; }
+.toc a { display: flex; gap: 0.55rem; text-decoration: none; color: var(--muted); padding: 0.28rem 0.5rem; border-radius: 5px; line-height: 1.35; }
+.toc a:hover { color: var(--fg); background: var(--accent-soft); }
+.toc a.active { color: var(--accent); background: var(--accent-soft); font-weight: 500; }
+.toc a .n { font-family: var(--f-mono); font-size: 0.75rem; min-width: 1.4rem; padding-top: 0.1rem; }
+.toc a.done .n::after { content: " ✓"; color: var(--key); }
+.toc .grp { font-family: var(--f-mono); font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 0.9rem 0.5rem 0.2rem; opacity: 0.8; }
+
+article { max-width: 48rem; min-width: 0; }
+article > section { padding-block: 0.5rem 2.5rem; border-bottom: 1px solid var(--line); margin-bottom: 2rem; scroll-margin-top: 1rem; }
+article > section:last-child { border-bottom: 0; }
+.part-label { font-family: var(--f-mono); font-size: 0.74rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); margin: 3rem 0 1rem; padding-top: 1rem; border-top: 2px solid var(--accent); }
+h2 { font-family: var(--f-display); font-size: 1.85rem; line-height: 1.15; letter-spacing: -0.015em; margin: 0.5rem 0 0.4rem; text-wrap: balance; }
+h2 .num { font-family: var(--f-mono); font-size: 0.95rem; color: var(--muted); font-weight: 500; display: block; margin-bottom: 0.3rem; letter-spacing: 0; }
+h3 { font-family: var(--f-display); font-size: 1.28rem; margin: 2rem 0 0.5rem; letter-spacing: -0.01em; text-wrap: balance; }
+h4 { font-size: 1rem; margin: 1.5rem 0 0.4rem; }
+p, li { max-width: 68ch; }
+ul, ol { padding-left: 1.3rem; }
+li { margin-block: 0.25rem; }
+li::marker { color: var(--muted); }
+strong { font-weight: 600; }
+code { font-family: var(--f-mono); font-size: 0.86em; background: var(--code-bg); padding: 0.1em 0.35em; border-radius: 4px; }
+pre { background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.1rem; overflow-x: auto; font-size: 0.84rem; line-height: 1.55; }
+pre code { background: none; padding: 0; font-size: inherit; }
+pre.mermaid { background: var(--surface); text-align: center; }
+.done-mark { display: inline-flex; align-items: center; gap: 0.45rem; font-family: var(--f-mono); font-size: 0.76rem; color: var(--muted); cursor: pointer; margin-bottom: 0.75rem; user-select: none; }
+.done-mark input { accent-color: var(--key); width: 1rem; height: 1rem; }
+
+.tbl { overflow-x: auto; margin: 1rem 0 1.25rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+th, td { text-align: left; padding: 0.55rem 0.8rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 500; background: var(--bg); }
+tr:last-child td { border-bottom: 0; }
+td.num, .tabnum { font-variant-numeric: tabular-nums; font-family: var(--f-mono); font-size: 0.85rem; white-space: nowrap; }
+
+.callout { border-radius: 8px; padding: 0.85rem 1.1rem; margin: 1.25rem 0; border: 1px solid; }
+.callout > :first-child { margin-top: 0; } .callout > :last-child { margin-bottom: 0; }
+.callout .lbl { display: block; font-family: var(--f-mono); font-size: 0.7rem; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 600; margin-bottom: 0.3rem; }
+.callout.key { background: var(--key-soft); border-color: color-mix(in srgb, var(--key) 30%, transparent); }
+.callout.key .lbl { color: var(--key); }
+.callout.tip { background: var(--tip-soft); border-color: color-mix(in srgb, var(--tip) 30%, transparent); }
+.callout.tip .lbl { color: var(--tip); }
+.callout.warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
+.callout.warn .lbl { color: var(--warn); }
+
+.case-head { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.2rem; margin: 1rem 0 1.5rem; display: grid; gap: 0.4rem; }
+.case-head .skills { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.chip { font-family: var(--f-mono); font-size: 0.72rem; padding: 0.15rem 0.5rem; border-radius: 999px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; margin: 1rem 0; }
+.grid2 > div { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0.9rem 1rem; min-width: 0; }
+.grid2 > div h4 { margin-top: 0; }
+.grid2 > div > :last-child { margin-bottom: 0; }
+
+details.q { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; margin: 0.6rem 0; }
+details.q summary { cursor: pointer; padding: 0.7rem 1rem; font-weight: 500; }
+details.q[open] summary { border-bottom: 1px solid var(--line); }
+details.q .a { padding: 0.6rem 1rem 0.9rem; }
+details.q .a > :first-child { margin-top: 0; } details.q .a > :last-child { margin-bottom: 0; }
+.foot { max-width: 76rem; margin: 0 auto; padding-block: 2rem 3rem; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.88rem; }
+
+/* Roadmap pages (DSA, LLD): checklists, status pickers and the 6-week plan, on top of shared.css. */
+ul.checks { list-style: none; padding-left: 0; }
+ul.checks li { display: flex; gap: 0.6rem; align-items: flex-start; }
+ul.checks input { accent-color: var(--key); width: 1rem; height: 1rem; margin-top: 0.32rem; flex: none; cursor: pointer; }
+ul.checks label { cursor: pointer; }
+ul.checks input:checked + label { color: var(--muted); }
+h4.sub { font-family: var(--f-mono); font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 500; margin: 1.6rem 0 0.4rem; }
+select.status { font: inherit; font-family: var(--f-mono); font-size: 0.76rem; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 0.15rem 0.5rem; cursor: pointer; }
+select.status:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+select.status[data-v="good"] { background: var(--key-soft); color: var(--key); border-color: color-mix(in srgb, var(--key) 35%, transparent); }
+select.status[data-v="warn"] { background: var(--tip-soft); color: var(--tip); border-color: color-mix(in srgb, var(--tip) 35%, transparent); }
+tr.row-done td:not(.st) { color: var(--muted); }
+td.st { white-space: nowrap; }
+
+.plan { margin: 1.25rem 0 1.5rem; }
+.plan-title { font-family: var(--f-display); font-weight: 600; font-size: 1.1rem; margin: 0; }
+.plan-sub { color: var(--muted); font-size: 0.9rem; margin: 0.15rem 0 1rem; }
+.plan-blocks { display: grid; gap: 0.75rem; }
+.plan-blocks.cols { grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr)); }
+.pb { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0.8rem 1rem; display: grid; gap: 0.25rem; align-content: start; }
+.pb .wk { font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+.pb strong { font-family: var(--f-display); font-size: 1.02rem; }
+.pb span.d { font-size: 0.9rem; }
+.pb span.q { font-size: 0.86rem; color: var(--muted); }
+.gate { display: flex; gap: 0.7rem; align-items: center; font-size: 0.92rem; padding: 0.1rem 0.2rem; }
+.gate::before { content: ""; flex: none; width: 0.8rem; height: 0.8rem; transform: rotate(45deg); border: 1.5px solid var(--muted); border-radius: 2px; }
+.gate.main::before { border-color: var(--accent); background: var(--accent-soft); border-width: 2px; }
+.gate b { font-weight: 600; }
+.plan-blocks.cols .gate { align-items: flex-start; }
+.plan-blocks.cols .gate::before { margin-top: 0.3rem; }
+
+/* Study notes and hidden answers (LLD). */
+.notes > :first-child { margin-top: 0.4rem; }
+.notes h4 { margin: 1.2rem 0 0.35rem; }
+ul.checks li > .ci { flex: 1; min-width: 0; }
+details.ans { margin: 0.3rem 0 0.7rem; }
+details.ans > summary { cursor: pointer; width: fit-content; list-style: none; font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); padding: 0.1rem 0; }
+details.ans > summary::-webkit-details-marker { display: none; }
+details.ans > summary::before { content: "▸ "; }
+details.ans[open] > summary::before { content: "▾ "; }
+details.ans > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+details.ans .a { border-left: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); padding: 0.3rem 0 0.3rem 0.9rem; margin-top: 0.3rem; font-size: 0.95rem; }
+details.ans .a > :first-child { margin-top: 0; } details.ans .a > :last-child { margin-bottom: 0; }
+details.ans pre, .notes pre, details.sol pre { font-size: 0.8rem; }
+details.sol summary .pn { display: inline-block; min-width: 1.8rem; font-family: var(--f-mono); font-size: 0.78rem; color: var(--accent); }
+details.sol .a h4 { margin: 1rem 0 0.3rem; }
+
+/* Level stepper and pager on the LLD study pages. */
+nav.levels { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 1rem 0 0.2rem; }
+nav.levels a { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.86rem; text-decoration: none; color: var(--fg); border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 0.2rem 0.75rem 0.2rem 0.3rem; }
+nav.levels a .n { display: inline-grid; place-items: center; width: 1.3rem; height: 1.3rem; border-radius: 50%; background: var(--line); font-family: var(--f-mono); font-size: 0.72rem; }
+nav.levels a[aria-current] { border-color: var(--accent); color: var(--accent); }
+nav.levels a[aria-current] .n { background: var(--accent); color: var(--bg); }
+nav.pager { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin: 2.5rem 0 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+p.study-link a { font-family: var(--f-mono); font-size: 0.8rem; }
+.crumbs a { color: inherit; }
+.toc li.sub a { padding-left: 2.1rem; font-size: 0.82rem; color: var(--muted); }
+p.levels-lead { margin: 1.1rem 0 0; font-size: 0.9rem; color: var(--muted); }
+</style>
+<header class="masthead">
+  <div class="crumbs"><span>System Design Course</span><a href="https://claude.ai/artifact/N2NVYCQFUwPRkTRrtumVec">LLD Roadmap</a><span class="lvl">Level 2 of 5</span><span>Intermediate</span></div>
+  <h1>LLD Level 2: Modelling and design patterns</h1>
+  <p class="lede">Turning a one-line prompt into requirements, entities, UML, sequence and state diagrams and method signatures, then the creational, structural and behavioural patterns with C++ code and when not to use them.</p>
+  <nav class="levels" aria-label="LLD levels"><a href="https://claude.ai/artifact/29F6JVcmbu1BKH1KLeDQSN"><span class="n">1</span>Basic</a><a href="https://claude.ai/artifact/52sWDnqvizV36q7R7uAc7p" aria-current=page><span class="n">2</span>Intermediate</a><a href="https://claude.ai/artifact/RFFPGmUrkTRC6XbFqDrnGG"><span class="n">3</span>Concurrency</a><a href="https://claude.ai/artifact/NztAWHGkhejQrgCwJAESJq"><span class="n">4</span>Advanced</a><a href="https://claude.ai/artifact/AZ3JzVM4n7qD9i3aTGbiCA"><span class="n">5</span>Expert</a></nav>
+  <dl class="meta-row"><div><dt>Phases</dt><dd>3 and 4</dd></div><div><dt>Time</dt><dd>about 12 days</dd></div><div><dt>Next</dt><dd>Level 3: Concurrency</dd></div><div><dt>Sections</dt><dd>2</dd></div></dl>
+  <div class="progress"><div class="bar"><i id="pbar"></i></div><span id="ptext">0 of 41 topics and problems done</span></div>
+</header>
+<div class="layout">
+  <nav class="toc" aria-label="Contents"><details open id="toc-details"><summary>Contents</summary><ol><li class="grp">Phases</li><li><a href="#phase-3-modelling" data-sec="phase-3-modelling"><span class="n">01</span><span>Phase 3 · Modelling</span></a></li><li class="sub"><a href="#t3-1">3.1 Requirement gathering</a></li><li class="sub"><a href="#t3-2">3.2 Finding entities and responsibilities</a></li><li class="sub"><a href="#t3-3">3.3 UML class diagrams</a></li><li class="sub"><a href="#t3-4">3.4 Sequence and state diagrams</a></li><li class="sub"><a href="#t3-5">3.5 API and method signatures</a></li><li><a href="#phase-4-design-patterns" data-sec="phase-4-design-patterns"><span class="n">02</span><span>Phase 4 · Design patterns</span></a></li><li class="sub"><a href="#t4-1">4.1 Creational patterns</a></li><li class="sub"><a href="#t4-2">4.2 Structural patterns</a></li><li class="sub"><a href="#t4-3">4.3 Behavioural patterns</a></li><li class="sub"><a href="#t4-4">4.4 Using patterns well</a></li></ol></details></nav>
+  <article>
+<div class="callout tip"><span class="lbl">How to study this page</span><p>Read a topic's notes, then answer every question under <b>Check yourself</b> out loud or on paper before opening its <b>Answer</b>. Tick a subtopic only when you got it without peeking. Ticks are shared with the roadmap overview.</p></div>
+<div class="part-label">Phases</div>
+<section id="phase-3-modelling" data-toc="Phase 3 · Modelling"><h2><span class="num">§01</span>Phase 3 — Modelling: from requirements to a class diagram (Basic → Intermediate, ~4 days)</h2>
+<p>Goal: turn a one-line prompt into a clear scope and a class diagram in 15 minutes. Most rejected LLD rounds go wrong here, before any pattern or code.</p>
+<h3 id="t3-1">3.1 Requirement gathering</h3>
+<div class="notes"><p>The first 5 minutes decide the round. A vague prompt ("design BookMyShow") is deliberately underspecified: the interviewer is checking whether you <strong>drive scope</strong>. Write requirements down where the interviewer can see them, and get a nod before modelling.</p>
+<div class="grid2">
+<div><h4>Functional requirements</h4><p>What the system does: the use cases. "A user can search shows by city and movie", "a user can hold seats for 10 minutes". Each one usually becomes a service method.</p></div>
+<div><h4>Non-functional requirements</h4><p>How well it does it: concurrency (no double booking), consistency, latency, extensibility, auditability. In LLD these show up as locks, interfaces and validation rather than as servers.</p></div>
+</div>
+<h4>A clarification checklist that works for any prompt</h4>
+<ol><li><strong>Actors:</strong> who uses it (customer, admin, partner, system jobs)?</li>
+<li><strong>Core use cases:</strong> the 3–5 flows that must work. Ask "which are must-have?"</li>
+<li><strong>Entities and variants:</strong> types of vehicles, payments, splits, rooms. What will grow?</li>
+<li><strong>Rules:</strong> pricing, limits, expiry, cancellation and refund policy.</li>
+<li><strong>Concurrency:</strong> can two actors touch the same thing at once?</li>
+<li><strong>Interface:</strong> CLI or driver, API, in-memory only? Persistence in scope?</li>
+<li><strong>Out of scope:</strong> say what you are <em>not</em> building.</li></ol>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>Ask questions whose answers <strong>change the design</strong>. "Should the parking lot support multiple floors?" does; "what colour is the ticket?" doesn't.</li>
+<li>Propose, don't interrogate: "I'll assume single city and card/UPI payments; tell me if you want more" is faster than ten open questions.</li>
+<li>In machine coding the requirements are often given in writing. Still restate them as a numbered list and mark must-have vs nice-to-have.</li>
+<li>Keep the out-of-scope list visible; when the twist comes, it's often one of those items, and you can say "I left a seam for that".</li>
+</ul></div></div><h4 class="sub">Check yourself</h4>
+<ul class="checks"><li><input type="checkbox" id="lld-t36"><div class="ci"><label for="lld-t36">Functional vs non-functional — Q: For "design BookMyShow", list five functional and three non-functional requirements in two minutes.</label><details class="ans"><summary>Answer</summary><div class="a"><p><strong>Functional:</strong></p>
+<ol><li>Browse movies and shows by city, date and theatre.</li>
+<li>View a show's seat map with live availability.</li>
+<li>Select seats and hold them for a limited time (say 10 minutes).</li>
+<li>Pay and confirm the booking; issue a ticket.</li>
+<li>Cancel a booking with a refund per policy.</li></ol>
+<p><strong>Non-functional:</strong> (1) no seat is ever double-booked under concurrent requests; (2) held seats are released automatically on expiry or payment failure; (3) pricing and payment methods are extensible (new seat categories, offers, gateways) without editing booking logic.</p></div></details></div></li><li><input type="checkbox" id="lld-t37"><div class="ci"><label for="lld-t37">Actors and use cases — Q: Who are the actors in a food-delivery app, and what does each one do?</label><details class="ans"><summary>Answer</summary><div class="a"><ul><li><strong>Customer:</strong> browse restaurants and menus, build a cart, place an order, pay, track it live, cancel, rate.</li>
+<li><strong>Restaurant:</strong> manage the menu and availability, accept or reject orders, mark food ready, pause the outlet.</li>
+<li><strong>Delivery partner:</strong> go online or offline, accept or reject an assignment, mark picked up and delivered (with OTP), share location.</li>
+<li><strong>Admin or support:</strong> refunds, reassignment, blocking users and outlets, resolving disputes.</li>
+<li><strong>System actors</strong> (often missed): the assignment engine, payment gateway callbacks, timers (auto-cancel if the restaurant doesn't accept in N minutes).</li></ul></div></details></div></li><li><input type="checkbox" id="lld-t38"><div class="ci"><label for="lld-t38">Scoping out loud — Q: Write the "out of scope" list for a Splitwise design, and say why each item is out.</label><details class="ans"><summary>Answer</summary><div class="a"><p>Out of scope for Splitwise:</p>
+<ul><li><strong>Real money movement or payment integration:</strong> settling up is recorded, not executed. It's a separate system with compliance needs.</li>
+<li><strong>Multi-currency and FX:</strong> it adds conversion-rate storage and rounding policy without changing the core split logic. I'll keep <code>Money</code> with a currency field as a seam.</li>
+<li><strong>Auth, sign-up and friend requests:</strong> standard and not what the round tests.</li>
+<li><strong>Receipt scanning, comments, activity feed:</strong> peripheral features.</li>
+<li><strong>Persistence and APIs:</strong> in-memory repositories behind interfaces, so a DB can replace them.</li></ul>
+<p>Each item is out because it doesn't change the class model of expenses, splits and balances, which is what the interviewer is assessing.</p></div></details></div></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Run a 5-minute mock clarification for "design a vending machine" and record every question you would ask.<details class="ans"><summary>Answer</summary><div class="a"><ul><li>"Which products and denominations? Coins, notes, cards, UPI?" (payment strategies)</li>
+<li>"One product per transaction, or a cart?" (state machine shape)</li>
+<li>"Insert money first then select, or select then pay?" (state order)</li>
+<li>"Must it give change? What if it can't make exact change?" (change-making algorithm and a refusal state)</li>
+<li>"What happens on cancel?" (refund path)</li>
+<li>"What if the product runs out after money is inserted?" (refund plus OutOfStock)</li>
+<li>"Is there an admin to restock and collect cash?" (admin operations)</li>
+<li>"Multiple slots with the same product? Slot codes like A1?" (inventory model)</li>
+<li>"Any timeout if the user walks away?" (a timer in the HasMoney state)</li></ul>
+<p>Then summarise: "So: single item per transaction, coins and notes, gives change, refunds on cancel or out-of-stock, admin restock. Out of scope: card payments and networking."</p></div></details></li><li>Which clarifying questions change the design, and which are filler?<details class="ans"><summary>Answer</summary><div class="a"><p><strong>Design-changing</strong> questions alter entities, relationships, state machines or concurrency:</p>
+<ul><li>"Can two users book the same seat at the same time?" (locking)</li>
+<li>"Are there multiple types of X?" (a strategy or hierarchy)</li>
+<li>"Can an expense be split unequally?" (split strategies)</li>
+<li>"Is there a hold or expiry?" (timers and states)</li>
+<li>"Multiple floors or elevators?" (a scheduler)</li></ul>
+<p><strong>Filler</strong> questions don't affect the class model: UI details, colours, exact error messages, names of fields you can rename later, and scale numbers in a pure LLD round (unless a concurrency or data-structure choice depends on them). Ask the first kind; assume the second aloud.</p></div></details></li><li>How do you recover when you realise mid-design that you misunderstood a requirement?<details class="ans"><summary>Answer</summary><div class="a"><ol><li>Say it immediately and calmly: "I've realised I assumed X, but the requirement means Y."</li>
+<li>Assess the blast radius. Usually it's one entity or relationship, or a strategy, not the whole design.</li>
+<li>Propose the smallest change: "This becomes a strategy instead of a field; the rest stays."</li>
+<li>Update the diagram or code and re-run the driver.</li></ol>
+<p>Interviewers value recovery over never erring: it's exactly what happens at work. Designs built on interfaces make this cheaper, which is a good point to make.</p></div></details></li></ol>
+<h3 id="t3-2">3.2 Finding entities and responsibilities</h3>
+<div class="notes"><p>Turning prose into classes is a repeatable technique, not inspiration.</p>
+<ol><li><strong>Nouns become candidate classes or attributes.</strong> Keep the ones with identity or behaviour (Member, Book, Loan); demote ones that are just data (name, due date) to attributes or value objects.</li>
+<li><strong>Verbs become methods.</strong> Put each method on the class that owns the data it needs (information expert).</li>
+<li><strong>"Kinds of" become strategies, subclasses or enums.</strong></li>
+<li><strong>States and lifecycles become enums or State objects.</strong></li>
+<li><strong>Rules become value objects, policies or validators.</strong></li></ol>
+<h4>CRC cards</h4>
+<p>For each class write: the <strong>class</strong> name, its <strong>responsibilities</strong> (what it knows and does), and its <strong>collaborators</strong> (whom it talks to). If a card has too many responsibilities, split it; if it has none, it's probably an attribute.</p>
+<h4>Rich vs anaemic domain model</h4>
+<div class="grid2">
+<div><h4>Anaemic</h4><p>Entities are data bags with getters and setters; all logic lives in services. It's easy to start but rules scatter, and nothing stops invalid state.</p></div>
+<div><h4>Rich</h4><p>Entities enforce their own invariants and transitions (<code>booking.cancel(now)</code>). Services orchestrate across entities and infrastructure (repos, payment, notifications).</p></div>
+</div>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>Rule of thumb: <strong>a rule about one entity's own state goes in the entity; a rule needing other entities or external systems goes in a service</strong> (or a domain policy object).</li>
+<li>Watch for the "Manager" class that does everything: it's the god class wearing a name tag.</li>
+<li>Not every noun is a class: "system", "user interface" and "database" are not domain entities.</li>
+<li>Prefer domain words the interviewer used ("hold", "show", "screen"). It makes your design readable to them instantly.</li>
+</ul></div></div><h4 class="sub">Check yourself</h4>
+<ul class="checks"><li><input type="checkbox" id="lld-t39"><div class="ci"><label for="lld-t39">Noun–verb analysis — Q: Extract candidate classes and methods from a 6-line library-management prompt.</label><details class="ans"><summary>Answer</summary><div class="a"><p>Prompt: "Members can search books by title or author. A book can have several copies. Members borrow copies for 14 days, up to 5 at a time. Late returns incur a fine per day. Members can reserve a book that's fully borrowed. Librarians add books and copies."</p>
+<ul><li><strong>Classes:</strong> <code>Member</code>, <code>Librarian</code>, <code>Book</code> (title, author, ISBN), <code>BookCopy</code> (barcode, status), <code>Loan</code> (copy, member, borrowedAt, dueAt, returnedAt), <code>Reservation</code>, <code>Fine</code>, <code>Catalog</code> (search).</li>
+<li><strong>Value objects:</strong> <code>Isbn</code>, <code>DateRange</code>, <code>Money</code>.</li>
+<li><strong>Methods:</strong> <code>Catalog::search(query)</code>, <code>LendingService::borrow(memberId, copyId)</code>, <code>return(copyId)</code>, <code>Loan::isOverdue(now)</code>, <code>FinePolicy::fineFor(loan, now)</code>, <code>ReservationService::reserve(memberId, isbn)</code>, <code>Inventory::addCopy(isbn)</code>.</li>
+<li><strong>Rules as policies:</strong> <code>LoanPolicy</code> (14 days, max 5), <code>FinePolicy</code> (per day).</li></ul></div></details></div></li><li><input type="checkbox" id="lld-t40"><div class="ci"><label for="lld-t40">CRC cards (class, responsibility, collaborators) — Q: Write CRC cards for <code>ParkingLot</code>, <code>Floor</code>, <code>Spot</code> and <code>Ticket</code>.</label><details class="ans"><summary>Answer</summary><div class="a"><div class="tbl"><table><thead><tr><th>Class</th><th>Responsibilities</th><th>Collaborators</th></tr></thead><tbody>
+<tr><td>ParkingLot</td><td>Knows its floors; entry and exit entry points; finds a spot through the allocation strategy; issues a ticket</td><td>Floor, SpotAllocationStrategy, Ticket, FeeCalculator</td></tr>
+<tr><td>Floor</td><td>Knows its spots by type; reports free spots of a type; display board counts</td><td>Spot</td></tr>
+<tr><td>Spot</td><td>Knows its ID, type and whether it's occupied; can fit a vehicle type; park and unpark</td><td>Vehicle</td></tr>
+<tr><td>Ticket</td><td>Knows its ID, vehicle, spot and entry time; computes duration; marks paid</td><td>Spot, Vehicle, FeeCalculator (at exit)</td></tr>
+</tbody></table></div></div></details></div></li><li><input type="checkbox" id="lld-t41"><div class="ci"><label for="lld-t41">Rich vs anemic domain model — Q: Should <code>Booking.cancel()</code> hold the refund rules, or should <code>BookingService</code>?</label><details class="ans"><summary>Answer</summary><div class="a"><p><strong>The booking</strong>, for the rules about its own state: whether it can be cancelled (status, show not started) and the transition to CANCELLED. The <strong>refund amount</strong> depends on a policy that changes independently (time to show, offer used, theatre rules), so model it as a <code>RefundPolicy</code> strategy that <code>Booking::cancel(now, policy)</code> consults or that the service passes in. The <strong>BookingService</strong> orchestrates what crosses boundaries: load the booking, call <code>cancel</code>, release seats, call the payment gateway's refund with an idempotency key, save, notify. This is a rich model: invariants in the entity, policy in a strategy, workflow in the service.</p></div></details></div></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Model an elevator system's entities and say which one owns the scheduling decision.<details class="ans"><summary>Answer</summary><div class="a"><ul><li><strong>Entities:</strong> <code>Building</code>, <code>Elevator</code> (ID, current floor, direction, state, stop set), <code>Floor</code> (up and down call buttons), <code>Request</code> (external: floor plus direction; internal: target floor), <code>Door</code>, <code>Display</code>.</li>
+<li><strong>Controller:</strong> <code>ElevatorController</code> (dispatcher) receives external hall calls and assigns each to an elevator.</li>
+<li><strong>Scheduling decision:</strong> owned by a <code>DispatchStrategy</code> used by the controller (nearest car, SCAN or LOOK, zone-based). Each <code>Elevator</code> owns <em>its own</em> stop ordering (serve stops in the current direction, then reverse: LOOK), typically through two ordered sets of up-stops and down-stops.</li></ul>
+<p>Split: the controller decides <em>which car</em>; the car decides <em>in what order to visit its stops</em>. Swapping algorithms is a strategy change.</p></div></details></li><li>Where do you draw the line between a model class and a service class?<details class="ans"><summary>Answer</summary><div class="a"><ul><li><strong>Model classes</strong> (entities, value objects) hold state and the rules about <em>their own</em> state and transitions: <code>Order::addItem</code>, <code>Seat::lock</code>, <code>Money::plus</code>. No I/O, no knowledge of repositories or gateways.</li>
+<li><strong>Service classes</strong> coordinate multiple models and infrastructure: load from repositories, call domain methods, call external ports (payment, notification), handle transactions and locks, save. They should be thin on business rules.</li></ul>
+<p>Test: if the logic needs only the entity's fields, it goes in the model; if it needs a repository, a clock, another aggregate or an external system, it goes in a service or a policy object passed in.</p></div></details></li><li>Which entities need an identity (ID), and which are plain values?<details class="ans"><summary>Answer</summary><div class="a"><ul><li><strong>Need an ID (entities):</strong> anything tracked over time or referenced by others. User, Booking, Order, Ticket, Vehicle (by registration number), Spot, Show, Payment, Expense.</li>
+<li><strong>Plain values:</strong> Money, Address, Location, DateRange, TimeSlot, SeatNumber (row plus number within a screen), Percentage, Email, PhoneNumber, Split (user plus amount, inside an expense).</li></ul>
+<p>Heuristic: if two instances with identical data are interchangeable, it's a value. Also choose ID types deliberately: <code>UserId</code> and <code>OrderId</code> as distinct strong types, generated by an <code>IdGenerator</code> interface (UUID or Snowflake), never <code>int</code> counters shared across types.</p></div></details></li></ol>
+<h3 id="t3-3">3.3 UML class diagrams</h3>
+<div class="notes"><p>A class diagram communicates structure: classes, their key attributes and methods, and relationships with multiplicity. In interviews it's a <strong>communication tool</strong>, not a specification. Show only what explains your design.</p>
+<h4>Notation</h4>
+<ul><li>Visibility: <code>+</code> public, <code>-</code> private, <code>#</code> protected, <code>~</code> package.</li>
+<li>Attribute: <code>- balance: Money</code>; method: <code>+ deposit(amount: Money): void</code>.</li>
+<li>Abstract or interface names in <em>italics</em>, or marked «interface».</li>
+<li>Arrows: inheritance (solid line, hollow triangle), realization (dashed, hollow triangle), composition (filled diamond on the owner), aggregation (hollow diamond), association (plain line, optional arrow for navigability), dependency (dashed arrow).</li></ul>
+<pre class="mermaid">classDiagram
+  class PaymentStrategy {
+    &lt;&lt;interface&gt;&gt;
+    +pay(amount: Money) PaymentResult
+  }
+  class UpiPayment {
+    -vpa: string
+    +pay(amount: Money) PaymentResult
+  }
+  class CardPayment {
+    -token: CardToken
+    +pay(amount: Money) PaymentResult
+  }
+  class Order {
+    -id: OrderId
+    -items: List~OrderItem~
+    +total() Money
+    +checkout(p: PaymentStrategy) Receipt
+  }
+  class OrderItem {
+    -qty: int
+    -price: Money
+  }
+  class Product {
+    -sku: string
+  }
+  UpiPayment ..|&gt; PaymentStrategy
+  CardPayment ..|&gt; PaymentStrategy
+  Order "1" *-- "1..*" OrderItem
+  OrderItem "*" --&gt; "1" Product
+  Order ..&gt; PaymentStrategy</pre>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>Interviewers want <strong>entities, key methods, interfaces and relationships</strong>, not every getter. Skip constructors, getters, setters and obvious fields.</li>
+<li>Multiplicity sits at the far end of the association: "Order 1 — 1..* OrderItem" reads "an order has one or more items".</li>
+<li>Draw interfaces at the top and implementations below; it makes the extension points jump out.</li>
+<li>Keep names identical between diagram and code. Interviewers cross-check.</li>
+<li>Excalidraw, a whiteboard or even ASCII is fine. Speed and clarity beat tool polish.</li>
+</ul></div></div><h4 class="sub">Check yourself</h4>
+<ul class="checks"><li><input type="checkbox" id="lld-t42"><div class="ci"><label for="lld-t42">Notation: visibility, attributes, methods — Q: Draw <code>Account</code> with private balance, a public <code>deposit()</code> and a protected <code>audit()</code>.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>┌──────────────────────────────┐
+│ Account                      │
+├──────────────────────────────┤
+│ - id: AccountId              │
+│ - balance: Money             │
+├──────────────────────────────┤
+│ + deposit(amount: Money)     │
+│ + withdraw(amount: Money)    │
+│ # audit(entry: AuditEntry)   │
+└──────────────────────────────┘</code></pre>
+<p><code>-</code> private balance (only methods change it), <code>+</code> public deposit, <code>#</code> protected audit (subclasses like <code>SavingsAccount</code> can record audit entries, outsiders can't).</p></div></details></div></li><li><input type="checkbox" id="lld-t43"><div class="ci"><label for="lld-t43">Relationship arrows and multiplicity — Q: Draw <code>Order 1—* OrderItem *—1 Product</code> with the right arrows.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>Order ◆———————— OrderItem ————————▶ Product
+     1      1..*          *       1</code></pre>
+<p>Filled diamond on <code>Order</code>: composition (items live and die with the order). A navigable association from <code>OrderItem</code> to <code>Product</code>: many items, across orders, reference one product, and the product doesn't know about items. In code, <code>Order</code> holds <code>std::vector&lt;OrderItem&gt;</code> by value; <code>OrderItem</code> holds a <code>ProductId</code> plus a snapshot of price and name at order time (so later price changes don't rewrite history).</p></div></details></div></li><li><input type="checkbox" id="lld-t44"><div class="ci"><label for="lld-t44">Interfaces and realization — Q: Show <code>PaymentStrategy</code> with <code>UpiPayment</code> and <code>CardPayment</code> implementing it.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>        «interface»
+      PaymentStrategy
+   + pay(Money): PaymentResult
+          △        △
+          ┆        ┆          (dashed line + hollow triangle = realization)
+   UpiPayment   CardPayment</code></pre>
+<p>Realization uses a <strong>dashed</strong> line; inheritance from a concrete or abstract class uses a <strong>solid</strong> line with the same hollow triangle. Show <code>Checkout</code> with a dependency or association arrow to the interface, not to either implementation: that's DIP visible in the diagram.</p></div></details></div></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Draw the full class diagram for a parking lot in 10 minutes, on paper or in Excalidraw.<details class="ans"><summary>Answer</summary><div class="a"><pre><code>«interface» SpotAllocationStrategy  + findSpot(lot, VehicleType): optional&lt;SpotId&gt;
+   △ NearestToEntrance   △ FillFloorFirst
+«interface» PricingStrategy  + fee(ticket, exitTime): Money
+   △ HourlyPricing   △ SlabPricing
+
+ParkingLot 1 ◆— 1..* Floor 1 ◆— 1..* ParkingSpot ——0..1 Vehicle
+ParkingLot ——▶ SpotAllocationStrategy
+ParkingLot 1 ◆— * EntryGate, 1 ◆— * ExitGate
+EntryGate ..▶ TicketService ——▶ Ticket (id, vehicle, spotId, entryTime, status)
+ExitGate  ..▶ PaymentService ——▶ PricingStrategy, PaymentMethod(«interface»: Cash, Card, Upi)
+ParkingSpot: id, type(enum SpotType: BIKE, COMPACT, LARGE, EV), occupied
+Vehicle(abstract or enum type): number, type</code></pre>
+<p>Practise until you can produce this in 10 minutes: entities first (lot, floor, spot, vehicle, ticket), then the two strategies, then gates and services.</p></div></details></li><li>What level of detail does an interviewer actually want in the diagram?<details class="ans"><summary>Answer</summary><div class="a"><p>Enough to show: every entity and value object with its <strong>key</strong> fields (the ones rules depend on); relationships with multiplicity; every <strong>interface</strong> at an extension point with one or two implementations; the main service classes with their 2–4 public methods. Not needed: getters and setters, constructors, private helpers, persistence details, exhaustive enums (show one or two values plus "…"). Aim for one page you can explain in 2 minutes. If the interviewer wants more, they'll ask about a specific class.</p></div></details></li><li>Turn your diagram into C++ abstract classes (pure virtual interfaces) without changing any names.<details class="ans"><summary>Answer</summary><div class="a"><pre><code>enum class SpotType { BIKE, COMPACT, LARGE, EV };
+
+class SpotAllocationStrategy {
+public:
+    virtual ~SpotAllocationStrategy() = default;
+    virtual std::optional&lt;SpotId&gt; findSpot(const ParkingLot&amp; lot, VehicleType t) = 0;
+};
+class PricingStrategy {
+public:
+    virtual ~PricingStrategy() = default;
+    virtual Money fee(const Ticket&amp; t, TimePoint exitTime) const = 0;
+};
+class PaymentMethod {
+public:
+    virtual ~PaymentMethod() = default;
+    virtual PaymentResult pay(const Money&amp; amount) = 0;
+};
+class ParkingSpot {
+public:
+    virtual ~ParkingSpot() = default;
+    SpotId id() const; SpotType type() const; bool isFree() const;
+    virtual bool canFit(VehicleType) const = 0;
+    void park(const Vehicle&amp;); void release();
+};
+class TicketService {
+public:
+    virtual ~TicketService() = default;
+    virtual Ticket issue(const Vehicle&amp; v, GateId entry) = 0;
+    virtual Receipt close(TicketId id, PaymentMethod&amp; pm) = 0;
+};</code></pre>
+<p>Names, method names and multiplicities match the diagram one to one, which is the point of the exercise.</p></div></details></li></ol>
+<h3 id="t3-4">3.4 Sequence and state diagrams</h3>
+<div class="notes"><p>Class diagrams show <em>structure</em>; interviews also probe <em>behaviour</em>. Two diagrams cover it:</p>
+<ul><li><strong>Sequence diagram:</strong> objects across the top, time flowing down, messages as arrows. Use it for the 1–2 flows that cross several classes and have a failure path (booking, payment, assignment).</li>
+<li><strong>State diagram:</strong> states as boxes, transitions as arrows labelled <code>event [guard] / action</code>. Use it for any entity with a lifecycle (order, ride, booking, vending machine). Illegal transitions become explicit, which is the main value.</li></ul>
+<pre class="mermaid">sequenceDiagram
+  participant C as Client
+  participant B as BookingService
+  participant L as SeatLock
+  participant P as PaymentService
+  participant N as NotificationService
+  C-&gt;&gt;B: holdSeats(showId, seatIds, userId)
+  B-&gt;&gt;L: lockAll(seatIds, userId, ttl=10m)
+  L--&gt;&gt;B: ok (or SEAT_UNAVAILABLE)
+  B--&gt;&gt;C: bookingId (PENDING, expiresAt)
+  C-&gt;&gt;B: confirm(bookingId, paymentToken)
+  B-&gt;&gt;L: verifyHeld(bookingId)
+  B-&gt;&gt;P: charge(amount, token, idemKey=bookingId)
+  alt payment ok
+    P--&gt;&gt;B: success(txnId)
+    B-&gt;&gt;L: markBooked(seatIds)
+    B-&gt;&gt;N: sendTicket(userId, booking)
+    B--&gt;&gt;C: CONFIRMED
+  else payment failed or timed out
+    P--&gt;&gt;B: failure
+    B-&gt;&gt;L: release(seatIds)
+    B--&gt;&gt;C: PAYMENT_FAILED
+  end</pre>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>A state machine is only complete when you've considered <strong>every event in every state</strong>. Do the mental table; that's how missing requirements surface.</li>
+<li>Show the <strong>failure path</strong> in sequence diagrams. Interviewers ask "what if payment fails here?" almost every time.</li>
+<li>Timers are events too: "hold expired", "driver didn't accept in 30 s".</li>
+<li>Put transition logic in one place (a <code>transitionTo</code> method with an allowed-transitions table, or the State pattern), never as scattered status assignments.</li>
+<li>Terminal states (Delivered, Refunded, Cancelled) accept no further transitions; say so explicitly.</li>
+</ul></div></div><h4 class="sub">Check yourself</h4>
+<ul class="checks"><li><input type="checkbox" id="lld-t45"><div class="ci"><label for="lld-t45">Sequence diagrams — Q: Draw the "book a seat" flow across <code>Client</code>, <code>BookingService</code>, <code>SeatLock</code>, <code>PaymentService</code> and <code>NotificationService</code>.</label><details class="ans"><summary>Answer</summary><div class="a"><p>See the sequence diagram above. The key points to narrate:</p>
+<ol><li>Locking happens for <em>all</em> requested seats atomically, with a TTL.</li>
+<li>The booking is PENDING with an <code>expiresAt</code>.</li>
+<li><code>confirm</code> re-verifies the hold is still owned by this user and unexpired.</li>
+<li>Payment is called <strong>outside</strong> any in-process lock, with the booking ID as the idempotency key.</li>
+<li>Only on success are seats marked BOOKED and the ticket sent (notification can be async).</li></ol></div></details></div></li><li><input type="checkbox" id="lld-t46"><div class="ci"><label for="lld-t46">State machines — Q: Draw the states and transitions of an order: created, paid, shipped, delivered, cancelled, refunded.</label><details class="ans"><summary>Answer</summary><div class="a"><pre class="mermaid">stateDiagram-v2
+  [*] --&gt; CREATED
+  CREATED --&gt; PAID: paymentCaptured
+  CREATED --&gt; CANCELLED: cancel / payment timeout
+  PAID --&gt; SHIPPED: ship(trackingId)
+  PAID --&gt; CANCELLED: cancel / initiate refund
+  SHIPPED --&gt; DELIVERED: deliveredScan
+  SHIPPED --&gt; RETURN_REQUESTED: (if returns allowed)
+  CANCELLED --&gt; REFUNDED: refundSettled [was paid]
+  DELIVERED --&gt; REFUNDED: returnReceived / refund
+  DELIVERED --&gt; [*]
+  REFUNDED --&gt; [*]</pre>
+<p>Illegal examples: SHIPPED to CREATED, DELIVERED to SHIPPED, CANCELLED to PAID, any move out of REFUNDED. A CANCELLED order that was never paid is terminal; one that was paid must go to REFUNDED.</p></div></details></div></li><li><input type="checkbox" id="lld-t47"><div class="ci"><label for="lld-t47">Failure paths — Q: Add the "payment fails after the seat is locked" branch to the booking sequence.</label><details class="ans"><summary>Answer</summary><div class="a"><p>Add an <code>alt</code> branch after <code>charge()</code> (as in the diagram above): on failure or timeout, call <code>SeatLock.release(seatIds)</code>, mark the booking PAYMENT_FAILED, and return an error so the user can retry with the same booking while the hold is still valid. Edge cases to mention:</p>
+<ul><li><strong>Payment timeout (unknown result):</strong> don't release immediately. Keep the booking PENDING_PAYMENT and query the gateway, or wait for its webhook, using the idempotency key. Release only on definite failure or expiry.</li>
+<li><strong>Success after the hold expired:</strong> if the seats are still free, book them; otherwise refund automatically.</li></ul></div></details></div></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Which flows deserve a sequence diagram in a 60-minute round, and which do not?<details class="ans"><summary>Answer</summary><div class="a"><p><strong>Worth a sequence diagram:</strong> flows that cross 3 or more classes and have a failure path or concurrency issue (book and pay, assign a delivery partner, settle up, matching an order). Usually one or two per round. <strong>Not worth one:</strong> CRUD (add a book, register a user), single-class operations, and flows that are just "the service calls the repository". Spend the time on the class model and the tricky flow instead.</p></div></details></li><li>Model a ride's lifecycle as a state machine and list the illegal transitions.<details class="ans"><summary>Answer</summary><div class="a"><p>States: REQUESTED, then DRIVER_ASSIGNED, then DRIVER_ARRIVED, then IN_PROGRESS, then COMPLETED, then PAID. Also CANCELLED (by rider or driver), and NO_DRIVER_FOUND (timeout from REQUESTED).</p>
+<p>Illegal transitions:</p>
+<ul><li>REQUESTED to IN_PROGRESS (no driver)</li>
+<li>COMPLETED to CANCELLED</li>
+<li>IN_PROGRESS to DRIVER_ASSIGNED (reassignment mid-trip)</li>
+<li>CANCELLED to anything</li>
+<li>PAID to anything except a REFUNDED sub-flow</li>
+<li>DRIVER_ASSIGNED to COMPLETED (skipping the trip)</li></ul>
+<p>Guards: the rider can cancel free before DRIVER_ARRIVED plus 2 minutes, then a fee applies; the driver can't cancel once IN_PROGRESS.</p></div></details></li><li>Use a state diagram to find a missing requirement in a vending machine.<details class="ans"><summary>Answer</summary><div class="a"><p>Build the event-by-state table. States: IDLE, HAS_MONEY, DISPENSING, OUT_OF_SERVICE. Events: insertMoney, selectProduct, cancel, dispenseDone, timeout, restock. Asking "what happens on <em>selectProduct</em> in IDLE?" ("prompt for money") or "on <em>insertMoney</em> while DISPENSING?" ("reject and return it") is routine, but "<em>selectProduct</em> in HAS_MONEY when that slot is empty" reveals a missing requirement: refund, or let the user choose again? And "selectProduct when the machine can't make change" reveals another: refuse the sale and keep the user in HAS_MONEY. The empty cells in the table <em>are</em> the missing requirements.</p></div></details></li></ol>
+<h3 id="t3-5">3.5 API and method signatures</h3>
+<div class="notes"><p>Design the public API <strong>before</strong> implementation: it's the contract your driver, tests and interviewer read. Good signatures:</p>
+<ul><li>use domain types (<code>ShowId</code>, <code>Money</code>), not primitives;</li>
+<li>make failure explicit (<code>std::expected</code>, typed errors);</li>
+<li>are named after intent (<code>holdSeats</code>, not <code>process</code>);</li>
+<li>take what they need, no more.</li></ul>
+<pre><code>class RateLimiter {
+public:
+    virtual ~RateLimiter() = default;
+    // true if the request identified by key may proceed now; consumes a permit if so
+    virtual bool tryAcquire(const ClientKey&amp; key) = 0;
+    // optional richer form for headers like Retry-After
+    virtual Decision check(const ClientKey&amp; key, int permits = 1) = 0;   // {allowed, remaining, retryAfter}
+};</code></pre>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li><strong>DTOs</strong> carry data across a boundary (API request, event payload, CLI input) and have no behaviour. <strong>Domain models</strong> enforce rules. Map between them at the edge; don't let a request DTO become your entity.</li>
+<li>Prefer <em>all-or-nothing</em> semantics for multi-item commands; partial success makes callers write reconciliation code.</li>
+<li>Pass a <code>Clock&amp;</code> into anything time-based instead of calling <code>now()</code> inside: it makes the API testable and the behaviour explicit.</li>
+<li>In C++, signatures also communicate ownership: <code>const T&amp;</code> = read, <code>T&amp;</code> = mutate, <code>T</code> by value = I take a copy or move, <code>std::unique_ptr&lt;T&gt;</code> = you transfer ownership to me.</li>
+<li>Stability: add optional parameters through request objects or overloads; don't change the meaning of existing ones.</li>
+</ul></div></div><h4 class="sub">Check yourself</h4>
+<ul class="checks"><li><input type="checkbox" id="lld-t48"><div class="ci"><label for="lld-t48">Designing public methods — Q: Write the public API of <code>RateLimiter</code> before writing any implementation.</label><details class="ans"><summary>Answer</summary><div class="a"><p>Above: <code>tryAcquire(key)</code> for the common case and <code>check(key, permits)</code> returning a <code>Decision {bool allowed; int remaining; Duration retryAfter;}</code>, so the HTTP layer can set <code>X-RateLimit-Remaining</code> and <code>Retry-After</code>. Configuration (limits per key or tier) comes in through the constructor or a <code>LimitPolicy</code>, not per call. Writing this first forces decisions: what the key is (user, IP, API key, or a tuple), whether multi-permit requests are allowed, and what the caller learns on rejection.</p></div></details></div></li><li><input type="checkbox" id="lld-t49"><div class="ci"><label for="lld-t49">Inputs, outputs and errors — Q: What should <code>bookSeats(showId, seatIds, userId)</code> return on partial success?</label><details class="ans"><summary>Answer</summary><div class="a"><p><strong>Avoid partial success</strong>: either all requested seats are held or none. Return <code>std::expected&lt;Booking, BookingError&gt;</code>, where the error carries <code>code = SEATS_UNAVAILABLE</code> and <code>unavailable = {seatIds...}</code>, so the client can show exactly which seats were taken and the user can re-pick. Reason: users choose seats as a group (sitting together), and partial bookings create orphaned holds and confusing refunds. If the business explicitly wants "best effort", make it a separate, explicitly named method (<code>holdAvailableSeats</code>) returning both held and rejected lists.</p></div></details></div></li><li><input type="checkbox" id="lld-t50"><div class="ci"><label for="lld-t50">Naming — Q: Rename five vague methods (<code>process</code>, <code>handle</code>, <code>doWork</code>, <code>manage</code>, <code>execute</code>) in a sample design.</label><details class="ans"><summary>Answer</summary><div class="a"><ul><li><code>process(order)</code> becomes <code>placeOrder(cart)</code> / <code>chargeOrder(orderId)</code></li>
+<li><code>handle(event)</code> becomes <code>onPaymentCaptured(PaymentCaptured)</code></li>
+<li><code>doWork()</code> becomes <code>expireStaleSeatHolds(now)</code></li>
+<li><code>manage(driver)</code> becomes <code>assignDriver(rideId)</code> / <code>setDriverAvailability(driverId, online)</code></li>
+<li><code>execute(req)</code> becomes <code>settleUp(groupId, payer, payee, amount)</code></li></ul>
+<p>Rule: a verb plus a domain object, specific enough that you can guess the behaviour, its inputs and its failure modes from the name.</p></div></details></div></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Design the method signatures for a Splitwise <code>ExpenseService</code> covering equal, exact and percentage splits.<details class="ans"><summary>Answer</summary><div class="a"><pre><code>struct SplitInput { UserId user; std::optional&lt;Money&gt; exact; std::optional&lt;double&gt; percent; };
+
+class SplitStrategy {          // EQUAL, EXACT, PERCENT each implement this
+public:
+    virtual ~SplitStrategy() = default;
+    virtual std::expected&lt;std::vector&lt;Split&gt;, SplitError&gt;
+        split(const Money&amp; total, const std::vector&lt;SplitInput&gt;&amp; parts) const = 0;
+};
+
+class ExpenseService {
+public:
+    std::expected&lt;ExpenseId, SplitError&gt;
+    addExpense(GroupId g, UserId paidBy, Money total, SplitType type,
+               const std::vector&lt;SplitInput&gt;&amp; parts, std::string description);
+    std::vector&lt;Balance&gt; balancesOf(UserId u) const;          // who owes u, whom u owes
+    std::vector&lt;Balance&gt; groupBalances(GroupId g) const;
+    std::vector&lt;Transfer&gt; simplifyDebts(GroupId g) const;
+    void settle(GroupId g, UserId from, UserId to, Money amount);
+};</code></pre>
+<p>Errors: <code>EXACT_SUM_MISMATCH</code>, <code>PERCENT_NOT_100</code>, <code>USER_NOT_IN_GROUP</code>, <code>NON_POSITIVE_AMOUNT</code>. Rounding: give the leftover paise to the first participants, deterministically.</p></div></details></li><li>How do you keep an API stable when the interviewer adds a requirement later?<details class="ans"><summary>Answer</summary><div class="a"><ul><li><strong>Request objects</strong> instead of long parameter lists: <code>addExpense(AddExpenseRequest)</code>, so new optional fields don't break callers.</li>
+<li><strong>Strategies keyed by an enum or string</strong>, so a new variant is a new key, not a new method.</li>
+<li><strong>Overloads or new methods for new behaviour</strong> rather than changing semantics of existing ones.</li>
+<li><strong>Return result objects</strong> that can grow fields (<code>Decision{allowed, remaining, retryAfter}</code>) rather than a bare bool.</li>
+<li><strong>Keep interfaces narrow</strong>, so additions are additive.</li></ul>
+<p>Stability is a design property you earn in the first 20 minutes.</p></div></details></li><li>Where do DTOs end and domain models begin in an LLD answer?<details class="ans"><summary>Answer</summary><div class="a"><ul><li><strong>DTOs:</strong> at the edges. Parsed CLI or HTTP input (<code>BookSeatsRequest</code>), responses (<code>BookingView</code>), event payloads. Plain structs, serialisable, no invariants beyond shape.</li>
+<li><strong>Domain models:</strong> inside. <code>Booking</code>, <code>ShowSeat</code>, <code>Money</code> with invariants and behaviour.</li>
+<li><strong>Mapping</strong> happens in the controller or application service: validate the DTO, convert to domain types (the <code>ShowId</code> and <code>Money</code> constructors validate), call the domain, map results back.</li></ul>
+<p>In a machine coding round, a separate DTO layer is often overkill; mention it, and keep at least input parsing out of the domain classes.</p></div></details></li></ol>
+</section>
+<section id="phase-4-design-patterns" data-toc="Phase 4 · Design patterns"><h2><span class="num">§02</span>Phase 4 — Design patterns (Intermediate, ~8 days)</h2>
+<p>Goal: for each pattern, know the problem it solves, its class shape, one interview problem where it fits, and when it is overkill. Learn the <strong>must-know</strong> ones first; about eight patterns cover most interview problems: Strategy, Observer, State, Factory, Builder, Singleton, Decorator and Chain of Responsibility.</p>
+<p>Priority key: <strong>must-know</strong> = appears in most LLD rounds; <strong>good to know</strong> = shows up in specific problems; <strong>awareness</strong> = be able to explain it.</p>
+<h3 id="t4-1">4.1 Creational patterns</h3>
+<div class="notes"><p>Creational patterns control <strong>how objects get made</strong>, so callers depend on abstractions rather than on <code>new ConcreteThing</code>. For each pattern, know the problem it solves, its shape, and when it's overkill.</p>
+<div class="tbl"><table><thead><tr><th>Pattern</th><th>Problem</th><th>Shape</th><th>Overkill when</th></tr></thead><tbody>
+<tr><td>Singleton</td><td>Exactly one shared instance (config, registry)</td><td>Private constructor + static accessor</td><td>Almost always: prefer one instance created in <code>main</code> and injected</td></tr>
+<tr><td>Simple Factory / Factory Method</td><td>Choose a concrete type from data without callers knowing the types</td><td>A function or registry returning <code>unique_ptr&lt;Interface&gt;</code></td><td>Only one implementation exists</td></tr>
+<tr><td>Abstract Factory</td><td>Create <em>families</em> of related objects that must match</td><td>Interface with several <code>createX()</code> methods, one concrete factory per family</td><td>No real families</td></tr>
+<tr><td>Builder</td><td>Many optional parts, validation across fields, immutable result</td><td>Fluent setters + <code>build()</code></td><td>Two or three required fields (use a constructor)</td></tr>
+<tr><td>Prototype</td><td>Copy a configured object cheaply</td><td><code>virtual clone()</code></td><td>Construction is already cheap</td></tr>
+<tr><td>Object Pool</td><td>Expensive resources reused (connections, threads)</td><td>Borrow and return, capped size, timeout</td><td>Objects are cheap to make</td></tr>
+</tbody></table></div>
+<pre><code>// Thread-safe singleton in modern C++ ("Meyers singleton"): function-local static is initialised
+// exactly once, thread-safely, since C++11.
+class ConfigManager {
+public:
+    static ConfigManager&amp; instance() { static ConfigManager inst; return inst; }
+    ConfigManager(const ConfigManager&amp;) = delete;
+    ConfigManager&amp; operator=(const ConfigManager&amp;) = delete;
+    std::string get(const std::string&amp; k) const { std::shared_lock l(m_); return values_.at(k); }
+private:
+    ConfigManager() { load(); }
+    void load();
+    mutable std::shared_mutex m_;
+    std::unordered_map&lt;std::string, std::string&gt; values_;
+};</code></pre>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li><strong>Double-checked locking</strong> is the Java answer (<code>volatile</code> + <code>synchronized</code>). In C++ the function-local static is simpler and correct. Know both, because interviewers ask.</li>
+<li>Singletons are global state: hidden dependencies, test pollution between tests, and fixed lifetimes. The <strong>static initialisation order fiasco</strong> bites when one global's constructor uses another global defined in a different translation unit.</li>
+<li>"Factory" in interviews usually means simple factory (a function or registry). The GoF Factory Method is a virtual <code>create()</code> overridden by subclasses; know the difference.</li>
+<li>In C++, factories should return <code>std::unique_ptr&lt;Base&gt;</code>: clear ownership, and convertible to <code>shared_ptr</code> if needed.</li>
+<li>Builder in C++ can use designated initialisers (<code>Config{.timeout = 5s}</code>) for simple cases. Use a real builder when <code>build()</code> must validate across fields.</li>
+<li>Prototype in C++: <code>clone()</code> returns <code>std::unique_ptr&lt;Base&gt;</code> and uses the copy constructor. Watch members that are pointers: deep vs shallow copy.</li>
+</ul></div></div><h4 class="sub">Check yourself</h4>
+<ul class="checks"><li><input type="checkbox" id="lld-t51"><div class="ci"><label for="lld-t51">Singleton (must-know) — Q: Make a thread-safe <code>ConfigManager</code> singleton, then explain why it hurts testability and what you would use instead.</label><details class="ans"><summary>Answer</summary><div class="a"><p>The code above is the thread-safe version (C++11 guarantees one-time thread-safe initialisation of function-local statics). It hurts testability because:</p>
+<ul><li>every class calling <code>ConfigManager::instance()</code> has a hidden dependency, so you can't pass a test config;</li>
+<li>state leaks between tests;</li>
+<li>you can't run two configurations side by side.</li></ul>
+<p><strong>Instead:</strong> define a <code>Config</code> interface (or a plain struct), create exactly one instance in <code>main</code>, and inject it into constructors. You still get "one instance" by convention, without global access. If legacy code forces a singleton, at least have it implement an interface and make its consumers take the interface.</p></div></details></div></li><li><input type="checkbox" id="lld-t52"><div class="ci"><label for="lld-t52">Factory Method / Simple Factory (must-know) — Q: Create the right <code>Vehicle</code> or <code>PaymentMethod</code> from a string without <code>if/else</code> in the caller.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>class PaymentMethodFactory {
+    using Maker = std::function&lt;std::unique_ptr&lt;PaymentMethod&gt;(const PaymentDetails&amp;)&gt;;
+    std::unordered_map&lt;std::string, Maker&gt; makers_;
+public:
+    void registerMethod(std::string name, Maker m) { makers_.emplace(std::move(name), std::move(m)); }
+    std::unique_ptr&lt;PaymentMethod&gt; create(const std::string&amp; name, const PaymentDetails&amp; d) const {
+        auto it = makers_.find(name);
+        if (it == makers_.end()) throw UnknownPaymentMethod(name);
+        return it-&gt;second(d);
+    }
+};
+// main: factory.registerMethod("upi",  [](auto&amp; d){ return std::make_unique&lt;UpiPayment&gt;(d.vpa); });
+//       factory.registerMethod("card", [](auto&amp; d){ return std::make_unique&lt;CardPayment&gt;(d.token); });
+// caller: auto pm = factory.create(req.method, req.details);   // no if/else</code></pre>
+<p>The <code>if/else</code> chain is replaced by a map lookup, and adding a method is a registration line.</p></div></details></div></li><li><input type="checkbox" id="lld-t53"><div class="ci"><label for="lld-t53">Abstract Factory (good to know) — Q: Build UI components for light and dark themes as matching families.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>class Button   { public: virtual ~Button() = default;   virtual void render() const = 0; };
+class Checkbox { public: virtual ~Checkbox() = default; virtual void render() const = 0; };
+
+class UiFactory {                                    // abstract factory: one method per product
+public:
+    virtual ~UiFactory() = default;
+    virtual std::unique_ptr&lt;Button&gt;   button(std::string label) const = 0;
+    virtual std::unique_ptr&lt;Checkbox&gt; checkbox(bool on) const = 0;
+};
+class LightUiFactory : public UiFactory { /* returns LightButton, LightCheckbox */ };
+class DarkUiFactory  : public UiFactory { /* returns DarkButton,  DarkCheckbox  */ };
+
+void buildSettingsScreen(const UiFactory&amp; ui) {      // can never mix a dark button with a light checkbox
+    auto save = ui.button("Save"); auto notify = ui.checkbox(true);
+}</code></pre>
+<p>The guarantee Abstract Factory gives over a plain factory: the family stays consistent. A new theme is one new factory plus its products.</p></div></details></div></li><li><input type="checkbox" id="lld-t54"><div class="ci"><label for="lld-t54">Builder (must-know) — Q: Build an immutable <code>HttpRequest</code> or <code>Pizza</code> with many optional parts and validation in <code>build()</code>.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>class HttpRequest {
+public:
+    class Builder;
+    const std::string&amp; url() const { return url_; }  /* other getters */
+private:
+    HttpRequest() = default;
+    std::string method_ = "GET", url_, body_;
+    std::map&lt;std::string, std::string&gt; headers_;
+    std::chrono::milliseconds timeout_{5000};
+    int retries_ = 0;
+};
+class HttpRequest::Builder {
+    HttpRequest r_;
+public:
+    Builder&amp; url(std::string u)        { r_.url_ = std::move(u); return *this; }
+    Builder&amp; method(std::string m)     { r_.method_ = std::move(m); return *this; }
+    Builder&amp; header(std::string k, std::string v) { r_.headers_[std::move(k)] = std::move(v); return *this; }
+    Builder&amp; body(std::string b)       { r_.body_ = std::move(b); return *this; }
+    Builder&amp; timeout(std::chrono::milliseconds t) { r_.timeout_ = t; return *this; }
+    Builder&amp; retries(int n)            { r_.retries_ = n; return *this; }
+    HttpRequest build() {
+        if (r_.url_.empty()) throw std::invalid_argument("url required");
+        if (r_.method_ == "GET" &amp;&amp; !r_.body_.empty()) throw std::invalid_argument("GET cannot have a body");
+        if (r_.retries_ &gt; 0 &amp;&amp; r_.method_ == "POST" &amp;&amp; !r_.headers_.contains("Idempotency-Key"))
+            throw std::invalid_argument("retried POST needs an Idempotency-Key");
+        return r_;                                   // immutable from here: only getters
+    }
+};
+auto req = HttpRequest::Builder{}.url("https://api/x").method("POST").body("{}")
+               .header("Idempotency-Key", "k1").retries(2).build();</code></pre>
+<p>The builder earns its keep in <code>build()</code>: cross-field validation that a constructor with ten parameters can't express readably.</p></div></details></div></li><li><input type="checkbox" id="lld-t55"><div class="ci"><label for="lld-t55">Prototype (awareness) — Q: Clone a configured <code>Document</code> template cheaply; deep copy or shallow?</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>class Document {
+public:
+    virtual ~Document() = default;
+    virtual std::unique_ptr&lt;Document&gt; clone() const = 0;
+};
+class InvoiceTemplate : public Document {
+    std::string header_; std::vector&lt;Section&gt; sections_; std::shared_ptr&lt;const Logo&gt; logo_;
+public:
+    std::unique_ptr&lt;Document&gt; clone() const override { return std::make_unique&lt;InvoiceTemplate&gt;(*this); }
+};</code></pre>
+<p><strong>Deep copy for anything the copy will mutate</strong> (sections, the header): otherwise editing the copy edits the template. <strong>Share immutable heavy parts</strong> (the logo image, fonts) through <code>shared_ptr&lt;const T&gt;</code>: shallow copy is safe because nobody can change them. In C++, value members (<code>std::vector</code>, <code>std::string</code>) deep-copy automatically through the copy constructor; raw owning pointers are the danger.</p></div></details></div></li><li><input type="checkbox" id="lld-t56"><div class="ci"><label for="lld-t56">Object Pool (awareness) — Q: Design a DB connection pool with a maximum size and a borrow timeout.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>class ConnectionPool {
+public:
+    ConnectionPool(size_t maxSize, std::function&lt;std::unique_ptr&lt;Connection&gt;()&gt; factory)
+        : max_(maxSize), factory_(std::move(factory)) {}
+
+    // RAII handle: returns the connection to the pool when destroyed
+    class Lease {
+        ConnectionPool* pool_; std::unique_ptr&lt;Connection&gt; c_;
+    public:
+        Lease(ConnectionPool* p, std::unique_ptr&lt;Connection&gt; c) : pool_(p), c_(std::move(c)) {}
+        Lease(Lease&amp;&amp;) noexcept = default;
+        ~Lease() { if (c_) pool_-&gt;giveBack(std::move(c_)); }
+        Connection* operator-&gt;() { return c_.get(); }
+    };
+
+    std::optional&lt;Lease&gt; borrow(std::chrono::milliseconds timeout) {
+        std::unique_lock l(m_);
+        if (!cv_.wait_for(l, timeout, [&amp;]{ return !idle_.empty() || created_ &lt; max_; }))
+            return std::nullopt;                              // timed out: caller decides (503, retry)
+        if (idle_.empty()) { ++created_; l.unlock(); return Lease(this, factory_()); }  // create outside lock
+        auto c = std::move(idle_.back()); idle_.pop_back();
+        return Lease(this, std::move(c));
+    }
+private:
+    void giveBack(std::unique_ptr&lt;Connection&gt; c) {
+        { std::lock_guard l(m_); if (c-&gt;healthy()) idle_.push_back(std::move(c)); else --created_; }
+        cv_.notify_one();
+    }
+    size_t max_, created_ = 0;
+    std::function&lt;std::unique_ptr&lt;Connection&gt;()&gt; factory_;
+    std::vector&lt;std::unique_ptr&lt;Connection&gt;&gt; idle_;
+    std::mutex m_; std::condition_variable cv_;
+};</code></pre>
+<p>Points to mention: the cap on total connections, the borrow timeout, RAII return so connections can't leak, creating connections outside the lock, discarding unhealthy ones, and (in production) idle eviction and validation on borrow. A real implementation must also handle <code>factory_()</code> throwing: decrement <code>created_</code>.</p></div></details></div></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>In a parking lot, which creational patterns would you use and where exactly?<details class="ans"><summary>Answer</summary><div class="a"><ul><li><strong>Factory:</strong> create the right <code>ParkingSpot</code> subtype or <code>Vehicle</code> from input ("CAR", "EV"), and the <code>PaymentMethod</code> at exit.</li>
+<li><strong>Builder:</strong> build the <code>ParkingLot</code> configuration (floors, spot counts per type, gates, pricing) in setup, validating it in <code>build()</code>.</li>
+<li><strong>Singleton:</strong> traditionally the <code>ParkingLot</code> itself. Better: one instance created in <code>main</code> and injected; mention the singleton but prefer DI.</li>
+<li>Possibly <strong>Object Pool</strong> in spirit for <code>Ticket</code> IDs or display boards, but no need.</li></ul>
+<p>Say <em>where</em> each is used and why, not just that it's used.</p></div></details></li><li>Factory vs Abstract Factory vs Builder: when do you pick each? Give one line per choice.<details class="ans"><summary>Answer</summary><div class="a"><ul><li><strong>Factory:</strong> one object, type chosen at runtime from data ("which payment method?").</li>
+<li><strong>Abstract Factory:</strong> several related objects that must come from the same family ("all widgets dark", "all components for AWS vs GCP").</li>
+<li><strong>Builder:</strong> one complex object with many optional parts and cross-field validation, built step by step ("an HTTP request", "a search query").</li></ul></div></details></li><li>Is Singleton an anti-pattern? Argue both sides in under a minute.<details class="ans"><summary>Answer</summary><div class="a"><p><strong>Against:</strong> it's global mutable state behind a nice name. Dependencies are hidden, tests interfere with each other, it can't be replaced with a fake, its lifetime is fixed, there are hidden concurrency hazards, and it breaks SRP (it manages its own lifecycle plus its job).</p>
+<p><strong>For:</strong> some things genuinely are one per process (a logger sink, a metrics registry, hardware access). A Meyers singleton is thread-safe and cheap, and frameworks use it.</p>
+<p><strong>Verdict:</strong> "one instance" is fine; "globally accessible" is the problem. Create one in the composition root and inject it. Use a true singleton only for cross-cutting infrastructure, and even then behind an interface.</p></div></details></li></ol>
+<h3 id="t4-2">4.2 Structural patterns</h3>
+<div class="notes"><p>Structural patterns <strong>compose objects</strong> into larger structures, mostly by <em>wrapping</em> one object in another that has the same or a different interface. The trick in interviews is telling the wrappers apart by <strong>intent</strong>:</p>
+<div class="tbl"><table><thead><tr><th>Pattern</th><th>Intent</th><th>Interface of wrapper vs wrapped</th></tr></thead><tbody>
+<tr><td>Adapter</td><td>Make an incompatible interface fit the one you need</td><td>Different (translates)</td></tr>
+<tr><td>Decorator</td><td>Add behaviour, stackable, at runtime</td><td>Same (adds)</td></tr>
+<tr><td>Proxy</td><td>Control access: lazy loading, caching, auth, remote</td><td>Same (controls)</td></tr>
+<tr><td>Facade</td><td>One simple entry point over a subsystem</td><td>New, simpler</td></tr>
+<tr><td>Composite</td><td>Treat a tree of parts and single parts uniformly</td><td>Same for leaf and container</td></tr>
+<tr><td>Bridge</td><td>Two dimensions that vary independently</td><td>Abstraction holds an implementor</td></tr>
+<tr><td>Flyweight</td><td>Share intrinsic state across huge numbers of objects</td><td>Factory hands out shared instances</td></tr>
+</tbody></table></div>
+<pre><code>// Decorator: same interface, stacks
+class HttpClient { public: virtual ~HttpClient() = default; virtual Response send(const Request&amp;) = 0; };
+class CurlHttpClient : public HttpClient { Response send(const Request&amp;) override; };
+class LoggingClient : public HttpClient {
+    std::unique_ptr&lt;HttpClient&gt; inner_; Logger&amp; log_;
+public:
+    LoggingClient(std::unique_ptr&lt;HttpClient&gt; in, Logger&amp; l) : inner_(std::move(in)), log_(l) {}
+    Response send(const Request&amp; r) override {
+        log_.info("→ " + r.url()); auto res = inner_-&gt;send(r); log_.info("← " + std::to_string(res.status())); return res;
+    }
+};
+class RetryClient : public HttpClient { /* retries inner_-&gt;send on 5xx with backoff */ };
+auto client = std::make_unique&lt;RetryClient&gt;(std::make_unique&lt;LoggingClient&gt;(std::make_unique&lt;CurlHttpClient&gt;(), log), 3);</code></pre>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li><strong>Decorator order matters:</strong> Retry(Logging(Http)) logs every attempt; Logging(Retry(Http)) logs once. Say which you want.</li>
+<li>A Proxy usually manages its subject's lifecycle or access (it may create it lazily); a Decorator is given its component and only adds behaviour.</li>
+<li>Adapters should translate <strong>errors and units</strong> too (gateway error codes to your <code>PaymentError</code>, paise vs rupees), not just method names.</li>
+<li>A Facade must not become a god class. It delegates; it doesn't own the business rules of the subsystems.</li>
+<li>Composite: decide where child-management methods live. Only on the container is type-safe; on the common interface is uniform but leaves throw. Prefer type safety.</li>
+<li>Flyweight objects must be <strong>immutable</strong>, since they're shared; extrinsic state (position) is passed in per call.</li>
+</ul></div></div><h4 class="sub">Check yourself</h4>
+<ul class="checks"><li><input type="checkbox" id="lld-t57"><div class="ci"><label for="lld-t57">Adapter (must-know) — Q: Wrap two payment gateways with different SDKs behind one <code>PaymentGateway</code> interface.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>class PaymentGateway {                                  // our port
+public:
+    virtual ~PaymentGateway() = default;
+    virtual ChargeResult charge(const Money&amp;, const std::string&amp; token, const std::string&amp; idemKey) = 0;
+};
+class RazorpayAdapter : public PaymentGateway {
+    razorpay::Client sdk_;
+public:
+    ChargeResult charge(const Money&amp; m, const std::string&amp; token, const std::string&amp; key) override {
+        try {
+            auto r = sdk_.payments().create({{"amount", m.paise()}, {"currency", "INR"},
+                                             {"token", token}, {"receipt", key}});
+            return r.status == "captured" ? ChargeResult::ok(r.id) : ChargeResult::pending(r.id);
+        } catch (const razorpay::BadRequest&amp; e) { return ChargeResult::declined(e.code()); }
+          catch (const razorpay::Timeout&amp;)     { return ChargeResult::unknown(); }   // must reconcile later
+    }
+};
+class StripeAdapter : public PaymentGateway { /* amount in smallest unit, PaymentIntents, maps errors */ };</code></pre>
+<p>Each adapter translates method shapes, units, statuses and exceptions into our types. The rest of the system never includes vendor headers.</p></div></details></div></li><li><input type="checkbox" id="lld-t58"><div class="ci"><label for="lld-t58">Decorator (must-know) — Q: Add toppings to a coffee, or logging and retry to an HTTP client, without subclass explosion.</label><details class="ans"><summary>Answer</summary><div class="a"><p>Coffee: <code>Beverage</code> interface (<code>cost()</code>, <code>description()</code>); <code>Espresso</code> is the base; <code>MilkDecorator</code>, <code>MochaDecorator</code> and <code>WhipDecorator</code> each wrap a <code>unique_ptr&lt;Beverage&gt;</code> and add their price and name. <code>Whip(Mocha(Mocha(Espresso)))</code> gives a double mocha with whip. Without decorators you'd need a subclass per combination (2^n). The HTTP client version is the code above: logging, retry, metrics and auth headers are each a decorator, stacked in <code>main</code> in the order you want.</p></div></details></div></li><li><input type="checkbox" id="lld-t59"><div class="ci"><label for="lld-t59">Facade (good to know) — Q: Hide inventory, payment and shipping behind a single <code>placeOrder()</code>.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>class OrderFacade {
+    InventoryService&amp; inv_; PaymentService&amp; pay_; ShippingService&amp; ship_; Notifier&amp; notify_;
+public:
+    std::expected&lt;OrderId, OrderError&gt; placeOrder(const Cart&amp; cart, const PaymentInfo&amp; p, const Address&amp; a) {
+        auto hold = inv_.reserve(cart.items());                    if (!hold) return std::unexpected(OrderError::OUT_OF_STOCK);
+        auto charge = pay_.charge(cart.total(), p, cart.id());     if (!charge) { inv_.release(*hold); return std::unexpected(OrderError::PAYMENT_FAILED); }
+        auto shipment = ship_.schedule(cart.items(), a);           // if this fails: refund + release (compensate)
+        notify_.orderPlaced(cart.userId(), shipment.eta());
+        return OrderId{cart.id()};
+    }
+};</code></pre>
+<p>Clients call one method; the facade sequences the subsystems and their compensation. The subsystems remain usable directly for other flows.</p></div></details></div></li><li><input type="checkbox" id="lld-t60"><div class="ci"><label for="lld-t60">Proxy (good to know) — Q: Add caching and access control in front of a slow <code>ReportService</code>.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>class ReportService { public: virtual ~ReportService() = default; virtual Report get(const ReportQuery&amp;, const User&amp;) = 0; };
+class SlowReportService : public ReportService { Report get(const ReportQuery&amp;, const User&amp;) override; };
+
+class ReportProxy : public ReportService {
+    ReportService&amp; real_; Cache&lt;ReportQuery, Report&gt;&amp; cache_; Authorizer&amp; auth_;
+public:
+    Report get(const ReportQuery&amp; q, const User&amp; u) override {
+        if (!auth_.canView(u, q.reportType())) throw Forbidden(u.id());     // access control
+        if (auto hit = cache_.get(q)) return *hit;                          // caching
+        auto r = real_.get(q, u); cache_.put(q, r); return r;
+    }
+};</code></pre>
+<p>Same interface, so callers don't know. Mention cache invalidation (TTL, or evict on data change) and that the cache key must include anything that changes the result, including the user's scope if reports are per-user.</p></div></details></div></li><li><input type="checkbox" id="lld-t61"><div class="ci"><label for="lld-t61">Composite (good to know) — Q: Model a file system where folders and files share <code>getSize()</code>.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>class FsNode {
+public:
+    virtual ~FsNode() = default;
+    virtual std::string name() const = 0;
+    virtual uint64_t size() const = 0;
+};
+class File : public FsNode {
+    std::string name_; uint64_t bytes_;
+public:
+    uint64_t size() const override { return bytes_; }
+    std::string name() const override { return name_; }
+};
+class Folder : public FsNode {
+    std::string name_;
+    std::map&lt;std::string, std::unique_ptr&lt;FsNode&gt;&gt; children_;
+public:
+    void add(std::unique_ptr&lt;FsNode&gt; n) { auto k = n-&gt;name(); children_[k] = std::move(n); }
+    uint64_t size() const override {
+        uint64_t s = 0; for (auto&amp; [_, c] : children_) s += c-&gt;size(); return s;
+    }
+    std::string name() const override { return name_; }
+};</code></pre>
+<p>Callers call <code>size()</code> on anything. Child management lives only on <code>Folder</code> (type-safe). For big trees, cache folder sizes and invalidate up the parent chain on change.</p></div></details></div></li><li><input type="checkbox" id="lld-t62"><div class="ci"><label for="lld-t62">Bridge (awareness) — Q: Separate <code>Notification</code> types from delivery channels so they can vary independently.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>class Channel { public: virtual ~Channel() = default; virtual void deliver(const Recipient&amp;, const std::string&amp; body) = 0; };
+class EmailChannel : public Channel { ... };  class SmsChannel : public Channel { ... };
+
+class Notification {                       // abstraction holds an implementor (the bridge)
+protected: Channel&amp; ch_;
+public:
+    explicit Notification(Channel&amp; c) : ch_(c) {}
+    virtual ~Notification() = default;
+    virtual void send(const Recipient&amp; r) = 0;
+};
+class OtpNotification   : public Notification { void send(const Recipient&amp; r) override { ch_.deliver(r, "Your OTP is " + otp_); } std::string otp_; };
+class PromoNotification : public Notification { ... };</code></pre>
+<p>M notification types plus N channels need M + N classes instead of M × N (<code>OtpSms</code>, <code>OtpEmail</code>, <code>PromoSms</code>...). Both hierarchies grow independently.</p></div></details></div></li><li><input type="checkbox" id="lld-t63"><div class="ci"><label for="lld-t63">Flyweight (awareness) — Q: Render a million chess or map tiles while sharing their intrinsic state.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>struct TileType {                    // intrinsic, shared, immutable
+    std::string texture; Color color; bool walkable;
+};
+class TileFactory {
+    std::unordered_map&lt;std::string, std::shared_ptr&lt;const TileType&gt;&gt; cache_;
+public:
+    std::shared_ptr&lt;const TileType&gt; get(const std::string&amp; key) {
+        auto&amp; slot = cache_[key];
+        if (!slot) slot = std::make_shared&lt;const TileType&gt;(loadTileType(key));
+        return slot;
+    }
+};
+struct Tile { int x, y; std::shared_ptr&lt;const TileType&gt; type; };   // extrinsic: x, y</code></pre>
+<p>A million tiles share maybe 20 <code>TileType</code> objects; each tile stores only coordinates plus a pointer. (A <code>uint16_t</code> index into a type table is even smaller.) Chess pieces work the same way: one shared object per kind and colour, positions stored on the board.</p></div></details></div></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Decorator vs Proxy vs Adapter: all three wrap an object, so how do you tell them apart?<details class="ans"><summary>Answer</summary><div class="a"><p>All three wrap one object; the difference is intent and interface.</p>
+<ul><li><strong>Adapter</strong> changes the interface to one the client expects (Razorpay SDK to <code>PaymentGateway</code>).</li>
+<li><strong>Decorator</strong> keeps the interface and <em>adds</em> behaviour, stackable (logging, retry).</li>
+<li><strong>Proxy</strong> keeps the interface and <em>controls access</em> to the real subject (lazy creation, caching, permissions, a remote stub). It often manages the subject's lifecycle.</li></ul>
+<p>Ask: "Does the interface change?" If yes, it's an Adapter. "Is it adding features or gatekeeping?" Adding is a Decorator; gatekeeping is a Proxy.</p></div></details></li><li>Design a pricing pipeline where coupons, taxes and delivery fees stack in any order.<details class="ans"><summary>Answer</summary><div class="a"><p>Use a <strong>Decorator</strong> chain (or a list of <code>PriceComponent</code> steps run in sequence) over a base price:</p>
+<pre><code>class PriceStep { public: virtual ~PriceStep() = default; virtual Money apply(Money current, const Order&amp;) const = 0;
+                  virtual std::string label() const = 0; };
+class CouponStep   : public PriceStep { ... };   // minus discount, capped
+class TaxStep      : public PriceStep { ... };   // plus GST on current
+class DeliveryStep : public PriceStep { ... };   // plus fee unless free-delivery threshold met
+
+class PricingPipeline {
+    std::vector&lt;std::unique_ptr&lt;PriceStep&gt;&gt; steps_;          // order is configuration
+public:
+    PriceBreakdown price(const Order&amp; o) const {
+        Money m = o.subtotal(); PriceBreakdown b{m};
+        for (auto&amp; s : steps_) { Money next = s-&gt;apply(m, o); b.add(s-&gt;label(), next.minus(m)); m = next; }
+        return b;
+    }
+};</code></pre>
+<p>Order matters for correctness (tax before or after the coupon is a legal question), so the order comes from configuration and the breakdown is recorded for the receipt.</p></div></details></li><li>Which structural pattern would you use for a menu with nested sub-menus, and why?<details class="ans"><summary>Answer</summary><div class="a"><p><strong>Composite.</strong> A <code>MenuComponent</code> interface with <code>MenuItem</code> (a leaf: name, price, <code>select()</code>) and <code>Menu</code> (a container of components, which can include sub-menus). Rendering, searching and "count all items" work uniformly over the tree with recursion, and nesting depth is unlimited. Iterator can walk it; Visitor can add operations such as "export to JSON".</p></div></details></li></ol>
+<h3 id="t4-3">4.3 Behavioural patterns</h3>
+<div class="notes"><p>Behavioural patterns organise <strong>who does what and who tells whom</strong>. Four of them (Strategy, Observer, State and Chain of Responsibility) appear in most LLD rounds; learn their code shapes cold.</p>
+<div class="grid2">
+<div><h4>Strategy</h4><p>A family of interchangeable algorithms behind one interface; the <em>client</em> picks one. Examples: fee rules, split types, matching algorithms.</p></div>
+<div><h4>State</h4><p>The object's behaviour changes with its internal state; the <em>state objects</em> drive transitions. Examples: vending machine, order lifecycle.</p></div>
+<div><h4>Observer</h4><p>A subject notifies subscribers of changes without knowing who they are. Examples: price alerts, order events, live scores.</p></div>
+<div><h4>Chain of Responsibility</h4><p>A request passes along handlers; each handles it, partly handles it, or passes it on. Examples: ATM notes, validation pipelines, middleware.</p></div>
+</div>
+<pre><code>// Observer, thread-safe and leak-safe enough for interviews
+template &lt;class Event&gt;
+class Subject {
+public:
+    using Handler = std::function&lt;void(const Event&amp;)&gt;;
+    using Token = uint64_t;
+    Token subscribe(Handler h) { std::lock_guard l(m_); subs_.emplace(++next_, std::move(h)); return next_; }
+    void unsubscribe(Token t) { std::lock_guard l(m_); subs_.erase(t); }
+    void publish(const Event&amp; e) {
+        std::vector&lt;Handler&gt; copy;
+        { std::lock_guard l(m_); for (auto&amp; [_, h] : subs_) copy.push_back(h); }   // don't call out under the lock
+        for (auto&amp; h : copy) {
+            try { h(e); } catch (...) { /* log; one bad subscriber must not stop the others */ }
+        }
+    }
+private:
+    std::mutex m_; Token next_ = 0;
+    std::map&lt;Token, Handler&gt; subs_;
+};</code></pre>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li><strong>Observer pitfalls:</strong> calling subscribers while holding a lock (deadlock if a subscriber calls back in), one slow subscriber blocking the publisher (use a queue or executor for async delivery), lapsed listeners that keep dangling references (always offer <code>unsubscribe</code>, or hold <code>weak_ptr</code>s), and an exception in one subscriber killing the loop.</li>
+<li>Delivery order and guarantees: in-process observer is synchronous and best-effort. Once you need durability or retries, it's a message queue.</li>
+<li><strong>State vs Strategy:</strong> same diagram; different control. Strategy is chosen from outside and rarely changes; State objects switch the context's state themselves as events arrive.</li>
+<li><strong>Command</strong> for undo must capture enough to reverse (the old value), not just the action. Some commands aren't reversible (sending an email): say so.</li>
+<li>Template Method uses inheritance (the base class calls hooks); Strategy uses composition. Prefer Strategy when steps vary independently.</li>
+<li>Iterator in C++ means providing <code>begin()</code>/<code>end()</code> (or a C++20 range); then range-for and algorithms just work.</li>
+<li>Visitor needs double dispatch; in modern C++, <code>std::variant</code> plus <code>std::visit</code> is often the simpler closed-set alternative.</li>
+</ul></div></div><h4 class="sub">Check yourself</h4>
+<ul class="checks"><li><input type="checkbox" id="lld-t64"><div class="ci"><label for="lld-t64">Strategy (must-know) — Q: Swap parking fee rules, split types in Splitwise, or ride-matching algorithms at runtime.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>class SplitStrategy {
+public:
+    virtual ~SplitStrategy() = default;
+    virtual std::vector&lt;Split&gt; split(Money total, const std::vector&lt;Participant&gt;&amp; ps) const = 0;
+};
+class EqualSplit   : public SplitStrategy { /* total / n, leftover paise to first ones */ };
+class ExactSplit   : public SplitStrategy { /* validate sum == total */ };
+class PercentSplit : public SplitStrategy { /* validate sum == 100, round, fix remainder */ };
+
+class ExpenseService {
+    std::unordered_map&lt;SplitType, std::unique_ptr&lt;SplitStrategy&gt;&gt; strategies_;
+public:
+    Expense add(Money total, SplitType t, const std::vector&lt;Participant&gt;&amp; ps) {
+        auto splits = strategies_.at(t)-&gt;split(total, ps);   // chosen at runtime per request
+        return Expense{total, std::move(splits)};
+    }
+};</code></pre>
+<p>The same shape works for parking fees (<code>PricingStrategy</code>) and ride matching (<code>MatchingStrategy::findDriver(ride, candidates)</code>: nearest, highest-rated, batched).</p></div></details></div></li><li><input type="checkbox" id="lld-t65"><div class="ci"><label for="lld-t65">Observer / pub-sub (must-know) — Q: Notify users when a stock price crosses their alert, without the stock knowing who listens.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>struct PriceTick { std::string symbol; Money price; };
+
+class StockFeed {                                    // the subject: knows only the interface
+    Subject&lt;PriceTick&gt; ticks_;
+public:
+    auto subscribe(std::function&lt;void(const PriceTick&amp;)&gt; h) { return ticks_.subscribe(std::move(h)); }
+    void onMarketData(const PriceTick&amp; t) { ticks_.publish(t); }
+};
+
+class AlertService {                                 // observer: owns the alert rules
+    std::unordered_map&lt;std::string, std::vector&lt;Alert&gt;&gt; bySymbol_;   // Alert{userId, threshold, direction, fired}
+    Notifier&amp; notifier_;
+public:
+    void onTick(const PriceTick&amp; t) {
+        for (auto&amp; a : bySymbol_[t.symbol])
+            if (!a.fired &amp;&amp; a.crossed(t.price)) { a.fired = true; notifier_.notify(a.userId, a.message(t)); }
+    }
+};
+// wiring: feed.subscribe([&amp;](auto&amp; t){ alerts.onTick(t); });</code></pre>
+<p>The stock doesn't know about users or alerts. Details worth mentioning: index alerts by symbol (and ideally keep them sorted by threshold so a tick checks only crossed ones), make alerts fire once (or re-arm with hysteresis), and send notifications asynchronously so the feed isn't blocked.</p></div></details></div></li><li><input type="checkbox" id="lld-t66"><div class="ci"><label for="lld-t66">State (must-know) — Q: Implement a vending machine whose behaviour changes in Idle, HasMoney, Dispensing and OutOfStock.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>class VendingMachine;
+class State {
+public:
+    virtual ~State() = default;
+    virtual void insertMoney(VendingMachine&amp;, Money) = 0;
+    virtual void select(VendingMachine&amp;, SlotId) = 0;
+    virtual void cancel(VendingMachine&amp;) = 0;
+};
+class IdleState : public State {
+    void insertMoney(VendingMachine&amp; m, Money x) override { m.addCredit(x); m.setState(m.hasMoney()); }
+    void select(VendingMachine&amp;, SlotId) override { throw InvalidOperation("insert money first"); }
+    void cancel(VendingMachine&amp;) override {}
+};
+class HasMoneyState : public State {
+    void insertMoney(VendingMachine&amp; m, Money x) override { m.addCredit(x); }
+    void select(VendingMachine&amp; m, SlotId s) override {
+        if (!m.inventory().available(s)) { m.refundAll(); m.setState(m.allEmpty() ? m.outOfStock() : m.idle()); return; }
+        if (m.credit() &lt; m.priceOf(s)) throw InsufficientCredit(m.priceOf(s).minus(m.credit()));
+        if (!m.canMakeChange(m.credit().minus(m.priceOf(s)))) throw ExactChangeOnly();
+        m.setState(m.dispensing()); m.dispense(s);   // dispense() moves to idle or outOfStock at the end
+    }
+    void cancel(VendingMachine&amp; m) override { m.refundAll(); m.setState(m.idle()); }
+};
+class DispensingState : public State { /* every input rejected until dispense completes */ };
+class OutOfStockState : public State { /* insertMoney refunds immediately; admin restock -&gt; Idle */ };
+
+class VendingMachine {
+    IdleState idle_; HasMoneyState hasMoney_; DispensingState dispensing_; OutOfStockState outOfStock_;
+    State* state_ = &amp;idle_;
+public:
+    void insertMoney(Money x) { state_-&gt;insertMoney(*this, x); }
+    void select(SlotId s)     { state_-&gt;select(*this, s); }
+    void cancel()             { state_-&gt;cancel(*this); }
+    void setState(State&amp; s)   { state_ = &amp;s; }
+    State&amp; idle() { return idle_; }  /* ... */
+};</code></pre>
+<p>Stateless state objects can be shared members (no allocation per transition). The machine's data (credit, inventory, cash box) stays in the context.</p></div></details></div></li><li><input type="checkbox" id="lld-t67"><div class="ci"><label for="lld-t67">Chain of Responsibility (must-know) — Q: Build an ATM cash dispenser (2000/500/100 notes) or a request validation pipeline.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>class NoteHandler {
+public:
+    NoteHandler(int denom, NoteHandler* next) : denom_(denom), next_(next) {}
+    // returns notes to dispense, or nullopt if the amount can't be made
+    std::optional&lt;std::map&lt;int,int&gt;&gt; handle(int amount, const CashBox&amp; box) const {
+        int use = std::min(amount / denom_, box.count(denom_));
+        int rest = amount - use * denom_;
+        for (; use &gt;= 0; --use, rest += denom_) {                // back off if the rest can't be made
+            if (rest == 0) return std::map&lt;int,int&gt;{{denom_, use}};
+            if (next_) if (auto r = next_-&gt;handle(rest, box)) { if (use) (*r)[denom_] = use; return r; }
+        }
+        return std::nullopt;
+    }
+private:
+    int denom_; NoteHandler* next_;
+};
+// NoteHandler h100(100, nullptr), h500(500, &amp;h100), h2000(2000, &amp;h500);
+// auto plan = h2000.handle(2600, box);   // {2000:1, 500:1, 100:1}</code></pre>
+<p>Each handler dispenses what it can and passes the remainder on. Two must-mention details: the simple greedy version fails when a denomination runs out (2000 with no 500s left needs a back-off, as above), and you <strong>compute the plan first, then debit the account and dispense</strong> atomically, never dispensing partially.</p></div></details></div></li><li><input type="checkbox" id="lld-t68"><div class="ci"><label for="lld-t68">Command (good to know) — Q: Add undo/redo to a text editor or queue commands for a smart-home controller.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>class Command {
+public:
+    virtual ~Command() = default;
+    virtual void execute() = 0;
+    virtual void undo() = 0;
+};
+class InsertText : public Command {
+    Document&amp; doc_; size_t pos_; std::string text_;
+public:
+    InsertText(Document&amp; d, size_t p, std::string t) : doc_(d), pos_(p), text_(std::move(t)) {}
+    void execute() override { doc_.insert(pos_, text_); }
+    void undo() override    { doc_.erase(pos_, text_.size()); }
+};
+class DeleteText : public Command { std::string removed_; /* saves what it deleted so undo can restore */ };
+
+class Editor {
+    std::vector&lt;std::unique_ptr&lt;Command&gt;&gt; undo_, redo_;
+public:
+    void run(std::unique_ptr&lt;Command&gt; c) { c-&gt;execute(); undo_.push_back(std::move(c)); redo_.clear(); }
+    void undo() { if (undo_.empty()) return; auto c = std::move(undo_.back()); undo_.pop_back(); c-&gt;undo(); redo_.push_back(std::move(c)); }
+    void redo() { if (redo_.empty()) return; auto c = std::move(redo_.back()); redo_.pop_back(); c-&gt;execute(); undo_.push_back(std::move(c)); }
+};</code></pre>
+<p>A new action clears the redo stack. For a smart home, commands (<code>TurnOn(light)</code>, <code>SetTemp(ac, 24)</code>) go into a queue or schedule, can be logged, retried and composed into macros (a <code>MacroCommand</code> holding a list).</p></div></details></div></li><li><input type="checkbox" id="lld-t69"><div class="ci"><label for="lld-t69">Template Method (good to know) — Q: Share the steps of report generation while letting CSV and PDF differ.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>class ReportGenerator {
+public:
+    virtual ~ReportGenerator() = default;
+    std::string generate(const ReportQuery&amp; q) {          // the template: fixed skeleton, not virtual
+        auto rows = fetch(q);
+        auto data = aggregate(rows);
+        return header(q) + format(data) + footer();
+    }
+protected:
+    virtual std::vector&lt;Row&gt; fetch(const ReportQuery&amp; q) { return repo_.query(q); }   // default step
+    virtual Data aggregate(const std::vector&lt;Row&gt;&amp; r) { return Data::from(r); }
+    virtual std::string header(const ReportQuery&amp;) { return ""; }                      // hook
+    virtual std::string format(const Data&amp;) = 0;                                       // must vary
+    virtual std::string footer() { return ""; }
+    Repo&amp; repo_;
+};
+class CsvReport : public ReportGenerator { std::string format(const Data&amp;) override; };
+class PdfReport : public ReportGenerator { std::string header(const ReportQuery&amp;) override; std::string format(const Data&amp;) override; };</code></pre>
+<p>The base class owns the order of steps; subclasses fill in the steps that differ. If formats multiply on several axes, switch the format step to a Strategy (a <code>Formatter</code>) instead.</p></div></details></div></li><li><input type="checkbox" id="lld-t70"><div class="ci"><label for="lld-t70">Iterator (good to know) — Q: Iterate a custom collection (e.g. a playlist with shuffle) without exposing its internals.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>class Playlist {
+    std::vector&lt;Song&gt; songs_;
+public:
+    class ShuffleIterator {
+        const std::vector&lt;Song&gt;* songs_; std::vector&lt;size_t&gt; order_; size_t i_;
+    public:
+        using value_type = Song; using difference_type = std::ptrdiff_t;
+        ShuffleIterator(const std::vector&lt;Song&gt;* s, std::vector&lt;size_t&gt; o, size_t i) : songs_(s), order_(std::move(o)), i_(i) {}
+        const Song&amp; operator*() const { return (*songs_)[order_[i_]]; }
+        ShuffleIterator&amp; operator++() { ++i_; return *this; }
+        bool operator==(const ShuffleIterator&amp; o) const { return i_ == o.i_; }
+    };
+    struct ShuffledView {
+        const Playlist&amp; p; std::vector&lt;size_t&gt; order;
+        ShuffleIterator begin() const { return {&amp;p.songs_, order, 0}; }
+        ShuffleIterator end()   const { return {&amp;p.songs_, order, order.size()}; }
+    };
+    ShuffledView shuffled(std::mt19937&amp; rng) const {
+        std::vector&lt;size_t&gt; idx(songs_.size()); std::iota(idx.begin(), idx.end(), 0);
+        std::shuffle(idx.begin(), idx.end(), rng); return {*this, std::move(idx)};
+    }
+};
+// for (const Song&amp; s : playlist.shuffled(rng)) play(s);</code></pre>
+<p>The vector stays private; callers get an iteration order without seeing the storage. The RNG is injected, so tests are deterministic. (Copying <code>order</code> into each iterator is fine for a sketch; production code would share it.)</p></div></details></div></li><li><input type="checkbox" id="lld-t71"><div class="ci"><label for="lld-t71">Mediator (good to know) — Q: Coordinate aircraft through a control tower, or users in a chat room.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>class ControlTower {                                     // mediator
+    std::unordered_map&lt;FlightId, Aircraft*&gt; inAirspace_;
+    std::optional&lt;FlightId&gt; runwayHolder_;
+    std::deque&lt;FlightId&gt; landingQueue_;
+    std::mutex m_;
+public:
+    void requestLanding(Aircraft&amp; a) {
+        std::lock_guard l(m_);
+        if (!runwayHolder_) { runwayHolder_ = a.id(); a.clearedToLand(); }
+        else { landingQueue_.push_back(a.id()); a.hold(landingQueue_.size()); }
+    }
+    void runwayVacated(FlightId f) {
+        std::lock_guard l(m_);
+        runwayHolder_.reset();
+        if (!landingQueue_.empty()) { auto n = landingQueue_.front(); landingQueue_.pop_front();
+            runwayHolder_ = n; inAirspace_[n]-&gt;clearedToLand(); }
+    }
+};</code></pre>
+<p>Aircraft talk only to the tower, never to each other: N-to-N communication becomes N-to-1. A chat room is the same: users send to the <code>ChatRoom</code>, which routes, filters and logs. Risk: the mediator becoming a god class; keep it to coordination.</p></div></details></div></li><li><input type="checkbox" id="lld-t72"><div class="ci"><label for="lld-t72">Memento (awareness) — Q: Save and restore an editor's state without breaking encapsulation.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>class Editor {
+public:
+    class Memento {                     // opaque to everyone except Editor
+        friend class Editor;
+        std::string text_; size_t cursor_;
+        Memento(std::string t, size_t c) : text_(std::move(t)), cursor_(c) {}
+    };
+    Memento save() const { return Memento(text_, cursor_); }
+    void restore(const Memento&amp; m) { text_ = m.text_; cursor_ = m.cursor_; }
+private:
+    std::string text_; size_t cursor_ = 0;
+};
+class History { std::vector&lt;Editor::Memento&gt; stack_; /* caretaker: stores, never inspects */ };</code></pre>
+<p>The caretaker (<code>History</code>) holds snapshots but can't read them, which preserves encapsulation. Trade-off vs Command: a memento stores whole state (simple, memory-heavy); a command stores deltas (compact, more code). Real editors use deltas plus periodic snapshots.</p></div></details></div></li><li><input type="checkbox" id="lld-t73"><div class="ci"><label for="lld-t73">Visitor (awareness) — Q: Add tax and export operations to a fixed set of product types without editing them.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>// Classic visitor: double dispatch
+class Book; class Electronics; class Grocery;
+class ProductVisitor { public: virtual ~ProductVisitor() = default;
+    virtual void visit(const Book&amp;) = 0; virtual void visit(const Electronics&amp;) = 0; virtual void visit(const Grocery&amp;) = 0; };
+class Product { public: virtual ~Product() = default; virtual void accept(ProductVisitor&amp; v) const = 0; };
+class Book : public Product { void accept(ProductVisitor&amp; v) const override { v.visit(*this); } };
+class TaxVisitor : public ProductVisitor { Money total; /* 0% books, 18% electronics, 5% grocery */ };
+class CsvExportVisitor : public ProductVisitor { std::ostringstream out; };
+
+// Modern C++ alternative for a closed set:
+using AnyProduct = std::variant&lt;Book, Electronics, Grocery&gt;;
+Money tax(const AnyProduct&amp; p) {
+    return std::visit([](const auto&amp; x) { return taxFor(x); }, p);   // overloads of taxFor per type
+}</code></pre>
+<p>New operations are new visitors with no edits to the product classes. The cost: adding a new product type edits every visitor. Use it when types are stable and operations grow.</p></div></details></div></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Strategy vs State: the class diagrams look the same, so what is the real difference?<details class="ans"><summary>Answer</summary><div class="a"><p>Structurally identical (a context holds an interface pointer); the difference is <strong>who changes it and why</strong>.</p>
+<ul><li><strong>Strategy:</strong> the <em>client</em> picks an algorithm, usually once. Strategies are independent and unaware of each other. "Pay with UPI."</li>
+<li><strong>State:</strong> the object's own <em>lifecycle</em> picks the behaviour, and state objects trigger transitions to other states as events happen. They know their successors. "After money is inserted, the machine is in HasMoney."</li></ul>
+<p>Quick test: if the implementation changes because of something that happened <em>to the object</em>, it's State.</p></div></details></li><li>Pick the patterns for an elevator system and justify each one in one sentence.<details class="ans"><summary>Answer</summary><div class="a"><ul><li><strong>State:</strong> each elevator's behaviour on requests differs when MOVING_UP, MOVING_DOWN, IDLE, DOORS_OPEN or MAINTENANCE.</li>
+<li><strong>Strategy:</strong> the dispatch algorithm (nearest car, LOOK, zoning) must be swappable and testable.</li>
+<li><strong>Observer:</strong> floor displays and the controller react to elevator position and status changes without coupling.</li>
+<li><strong>Command</strong> (optional): requests as objects queued per elevator, with priorities and logging.</li>
+<li><strong>Singleton-ish controller:</strong> one dispatcher per building, injected rather than global.</li></ul></div></details></li><li>Design a notification system using Observer plus Strategy plus Factory, and show where each fits.<details class="ans"><summary>Answer</summary><div class="a"><pre><code>// Observer: domain events
+bus.subscribe&lt;OrderPlaced&gt;([&amp;](const OrderPlaced&amp; e){ notifications.handle(e); });
+
+class NotificationService {
+    ChannelFactory&amp; factory_;            // Factory: "sms" -&gt; SmsChannel
+    PreferenceRepo&amp; prefs_;
+    TemplateRenderer&amp; templates_;
+public:
+    void handle(const DomainEvent&amp; e) {
+        for (const auto&amp; ch : prefs_.channelsFor(e.userId(), e.type())) {
+            auto channel = factory_.create(ch);                  // Strategy instance per channel
+            channel-&gt;send(e.userId(), templates_.render(e.type(), ch, e));
+        }
+    }
+};</code></pre>
+<ul><li><strong>Observer:</strong> decouples the order, payment and ride services from notifications.</li>
+<li><strong>Factory:</strong> maps preference strings to channel objects.</li>
+<li><strong>Strategy:</strong> each channel implements <code>send</code> differently.</li></ul>
+<p>Extras for a strong answer: an async queue between event and send, retries with idempotency keys per (event, channel), quiet hours as a <code>DeliveryPolicy</code>, and per-user rate caps.</p></div></details></li></ol>
+<h3 id="t4-4">4.4 Using patterns well</h3>
+<div class="notes"><p>Patterns are vocabulary for <em>known solutions to recurring forces</em>, not goals. Interviewers reward the reasoning: "this varies independently, so it goes behind an interface; that's Strategy".</p>
+<h4>Smell → pattern</h4>
+<div class="tbl"><table><thead><tr><th>Smell</th><th>Pattern that removes it</th></tr></thead><tbody>
+<tr><td><code>switch</code> on a type to pick an algorithm</td><td>Strategy (+ Factory or registry)</td></tr>
+<tr><td><code>switch</code> on status inside many methods</td><td>State</td></tr>
+<tr><td>One object must tell many others that something changed</td><td>Observer / event bus</td></tr>
+<tr><td>Subclass per combination of features</td><td>Decorator, or composition</td></tr>
+<tr><td>Long <code>if</code> chain of checks, each may handle or pass on</td><td>Chain of Responsibility</td></tr>
+<tr><td>Constructor with 8 optional params</td><td>Builder</td></tr>
+<tr><td>Need undo, queueing or logging of actions</td><td>Command</td></tr>
+<tr><td>Same algorithm skeleton with varying steps</td><td>Template Method (or Strategy for the steps)</td></tr>
+<tr><td>Third-party API doesn't fit</td><td>Adapter</td></tr>
+</tbody></table></div>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>In C++, <strong>a <code>std::function</code> or lambda is a perfectly good Strategy</strong> when there's one method and no state. Classes are for strategies with configuration, several methods or a name in logs.</li>
+<li>Name the pattern <em>after</em> explaining the force; "I used Strategy" alone earns little.</li>
+<li>Refactor towards patterns incrementally, behind tests: extract the interface, move one branch, repeat (the "strangler" style).</li>
+<li>Two or three well-chosen patterns per problem is typical. Seven is a red flag.</li>
+</ul></div></div><h4 class="sub">Check yourself</h4>
+<ul class="checks"><li><input type="checkbox" id="lld-t74"><div class="ci"><label for="lld-t74">Pattern smell detection — Q: Which pattern removes a 200-line <code>switch</code> on order status?</label><details class="ans"><summary>Answer</summary><div class="a"><p><strong>State</strong> (if the switch is about behaviour varying by status across several methods). Each status becomes a class implementing <code>OrderState</code> (<code>pay</code>, <code>ship</code>, <code>cancel</code>, <code>deliver</code>), and illegal operations become explicit errors in each state. If the switch only validates transitions, an enum plus a transition table (<code>allowed[from]</code>) in one <code>transitionTo()</code> is lighter and enough.</p></div></details></div></li><li><input type="checkbox" id="lld-t75"><div class="ci"><label for="lld-t75">Combining patterns — Q: Show Factory creating Strategies that an Observer triggers, in one flow.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>// Observer: order events trigger notifications
+eventBus.subscribe&lt;OrderShipped&gt;([&amp;](const OrderShipped&amp; e) {
+    auto prefs = prefsRepo.get(e.userId);
+    for (auto type : prefs.channels) {                          // e.g. {"sms", "push"}
+        auto channel = channelFactory.create(type);             // Factory creates...
+        auto msg = templateEngine.render("order_shipped", e);
+        channel-&gt;send(e.userId, msg);                           // ...Strategies (one per channel)
+    }
+});
+orderService.ship(orderId);   // publishes OrderShipped; knows nothing about notifications</code></pre>
+<p>The flow: a domain action publishes an event (<strong>Observer</strong>), a listener resolves the user's channels through a <strong>Factory</strong>, and each channel is a <strong>Strategy</strong> for sending. Each pattern handles one axis: who reacts, what gets created, how it's sent.</p></div></details></div></li><li><input type="checkbox" id="lld-t76"><div class="ci"><label for="lld-t76">When not to use a pattern — Q: When is a plain function better than Strategy?</label><details class="ans"><summary>Answer</summary><div class="a"><p>When there's one operation, no configuration or state, and no need to name or register it. For example, a comparator for sorting, or a one-off discount rule in a test. In C++, take <code>std::function&lt;Money(const Cart&amp;)&gt;</code> or a template parameter, and pass a lambda. Upgrade to a Strategy class when it gains state (rates, thresholds), several related methods (<code>applies</code> + <code>discount</code>), needs to be chosen by name from config, or appear in logs and audit ("rule FESTIVE10 applied").</p></div></details></div></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Explain your pattern choices to a sceptical interviewer who says "this is overengineered".<details class="ans"><summary>Answer</summary><div class="a"><p>Make it concrete and cost-aware: "I added exactly two interfaces, <code>PricingStrategy</code> and <code>SpotAllocationStrategy</code>, because you mentioned new vehicle types and pricing changes. Each extension is now one class. Everything else is plain classes. If those changes weren't expected I'd inline them; it's a five-minute refactor either way." Then offer to collapse one: "If you prefer, I'll make pricing a function for now." Show that you weigh cost against flexibility rather than defending patterns as dogma.</p></div></details></li><li>Retrofit a pattern into existing messy code without a big-bang rewrite.<details class="ans"><summary>Answer</summary><div class="a"><ol><li>Put a test or driver around current behaviour (characterisation tests).</li>
+<li>Extract the varying logic into an interface with one implementation that holds the <em>current</em> code unchanged.</li>
+<li>Route the existing caller through the interface. No behaviour change, so run the tests.</li>
+<li>Move one branch of the <code>switch</code> into its own implementation, register it, delete that branch, and run the tests.</li>
+<li>Repeat per branch; new behaviour goes straight into new classes.</li>
+<li>Delete the old switch when empty.</li></ol>
+<p>Each step is small, shippable and reversible. Mention feature flags if production traffic is involved.</p></div></details></li><li>Name three patterns you have already used at work, even if you did not call them by name.<details class="ans"><summary>Answer</summary><div class="a"><p>Answer with your own work, for example:</p>
+<ul><li><strong>Strategy:</strong> different pricing or rate-contract calculators chosen per vendor or contract type.</li>
+<li><strong>Observer / pub-sub:</strong> Kafka topics where producers emit events and multiple consumers (ClickHouse ingestion, notifications) react independently.</li>
+<li><strong>Adapter:</strong> wrappers around third-party APIs (POS integrations, payment or SMS providers) behind your own interface.</li>
+<li>Also likely: <strong>Template Method</strong> (a base job class with hooks), <strong>Builder</strong> (query builders), <strong>Chain of Responsibility</strong> (HTTP middleware: auth, then rate limit, then validation).</li></ul>
+<p>Name the real class and the force that made it necessary.</p></div></details></li></ol>
+</section>
+<nav class="pager"><a href="https://claude.ai/artifact/29F6JVcmbu1BKH1KLeDQSN">← Level 1: Basic</a><a href="https://claude.ai/artifact/RFFPGmUrkTRC6XbFqDrnGG">Level 3: Concurrency →</a></nav>
+  </article>
+</div>
+<footer class="foot">System Design Course · LLD Roadmap · Level 2 of 5 · Progress is saved in this browser only.</footer>
+<script>(function () {
+  // Saves ticked topics and problem statuses in this browser; drives the progress bar and TOC ticks.
+  var store = document.querySelector('meta[name="roadmap-store"]');
+  var KEY = "sd-roadmap:" + (store ? store.content : document.title);
+  var state = {};
+  try { state = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { state = {}; }
+  var save = function () { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
+  var GOOD = { "Solved": 1, "Mastered": 1, "Coded": 1 };
+  var WARN = { "Needed hint": 1, "Revisit": 1, "Designed": 1 };
+  var boxes = Array.prototype.slice.call(document.querySelectorAll("ul.checks input"));
+  var sels = Array.prototype.slice.call(document.querySelectorAll("select.status"));
+  function isDone(el) { return el.tagName === "SELECT" ? !!GOOD[el.value] : el.checked; }
+  function paint(sel) {
+    sel.dataset.v = GOOD[sel.value] ? "good" : (WARN[sel.value] ? "warn" : "");
+    var tr = sel.closest("tr"); if (tr) tr.classList.toggle("row-done", !!GOOD[sel.value]);
+  }
+  function render() {
+    var all = boxes.concat(sels), done = 0;
+    all.forEach(function (el) { if (isDone(el)) done++; });
+    var pct = all.length ? Math.round(done / all.length * 100) : 0;
+    document.getElementById("pbar").style.width = pct + "%";
+    document.getElementById("ptext").textContent = done + " of " + all.length + " topics and problems done";
+    document.querySelectorAll("article > section[id]").forEach(function (s) {
+      var items = s.querySelectorAll("ul.checks input, select.status"), n = 0;
+      items.forEach(function (el) { if (isDone(el)) n++; });
+      var link = document.querySelector('.toc a[data-sec="' + s.id + '"]');
+      if (link) link.classList.toggle("done", items.length > 0 && n === items.length);
+    });
+  }
+  boxes.forEach(function (b) {
+    b.checked = !!state[b.id];
+    b.addEventListener("change", function () { state[b.id] = b.checked; save(); render(); });
+  });
+  sels.forEach(function (s) {
+    if (state[s.id]) s.value = state[s.id];
+    paint(s);
+    s.addEventListener("change", function () { state[s.id] = s.value; save(); paint(s); render(); });
+  });
+  render();
+  if (window.matchMedia("(max-width: 900px)").matches) { var d = document.getElementById("toc-details"); if (d) d.open = false; }
+  var links = {};
+  document.querySelectorAll(".toc a[data-sec]").forEach(function (a) { links[a.dataset.sec] = a; });
+  if ("IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting) {
+          Object.keys(links).forEach(function (k) { links[k].classList.remove("active"); });
+          var l = links[e.target.id]; if (l) l.classList.add("active");
+        }
+      });
+    }, { rootMargin: "-10% 0px -80% 0px" });
+    document.querySelectorAll("article > section[id]").forEach(function (s) { io.observe(s); });
+  }
+})();
+</script>

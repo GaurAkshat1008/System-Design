@@ -1,0 +1,681 @@
+<title>LLD Level 3: Concurrency and thread safety</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="roadmap-store" content="LLD Roadmap: Basic to Expert">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>/* Layout: header band, then a sticky contents rail beside a single 46rem reading column. Engineering-notebook feel. */
+:root {
+  --bg: #F4F5F8;
+  --surface: #FFFFFF;
+  --fg: #151A22;
+  --muted: #586273;
+  --line: #DCE0E8;
+  --accent: #2F4BD0;
+  --accent-soft: #E7EBFC;
+  --key: #0E6B59;
+  --key-soft: #E1F3EE;
+  --tip: #8F5500;
+  --tip-soft: #FFF2DC;
+  --warn: #B3261E;
+  --warn-soft: #FCE8E6;
+  --code-bg: #ECEFF4;
+  --f-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0E1116; --surface: #161A21; --fg: #E5E8EE; --muted: #98A1B0; --line: #29303B;
+    --accent: #93A6FF; --accent-soft: #1D2646; --key: #5FD0B5; --key-soft: #112C26;
+    --tip: #F0B458; --tip-soft: #2D2313; --warn: #FF8D84; --warn-soft: #321A18; --code-bg: #1B2029;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0E1116; --surface: #161A21; --fg: #E5E8EE; --muted: #98A1B0; --line: #29303B;
+  --accent: #93A6FF; --accent-soft: #1D2646; --key: #5FD0B5; --key-soft: #112C26;
+  --tip: #F0B458; --tip-soft: #2D2313; --warn: #FF8D84; --warn-soft: #321A18; --code-bg: #1B2029;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  background: var(--bg); color: var(--fg);
+  font-family: var(--f-body); font-size: 16px; line-height: 1.65;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+a { color: var(--accent); text-underline-offset: 2px; }
+a:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+
+.masthead { max-width: 76rem; margin: 0 auto; padding-block: 2.5rem 1.75rem; border-bottom: 1px solid var(--line); }
+.crumbs { font-family: var(--f-mono); font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); display: flex; gap: 0.75rem; flex-wrap: wrap; }
+.crumbs .lvl { color: var(--accent); font-weight: 600; }
+.masthead h1 { font-family: var(--f-display); font-size: clamp(2rem, 5vw, 3.1rem); line-height: 1.08; margin: 0.6rem 0 0.8rem; letter-spacing: -0.02em; text-wrap: balance; }
+.masthead .lede { max-width: 46rem; color: var(--muted); font-size: 1.08rem; margin: 0; }
+.meta-row { display: flex; flex-wrap: wrap; gap: 1.5rem 2.5rem; margin-top: 1.5rem; }
+.meta-row div { min-width: 0; }
+.meta-row dt { font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.meta-row dd { margin: 0.15rem 0 0; font-weight: 500; }
+.progress { margin-top: 1.5rem; display: flex; align-items: center; gap: 0.9rem; font-family: var(--f-mono); font-size: 0.82rem; color: var(--muted); }
+.progress .bar { flex: 0 1 16rem; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.progress .bar i { display: block; height: 100%; width: 0; background: var(--key); transition: width .3s; }
+
+.layout { max-width: 76rem; margin: 0 auto; display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 3rem; padding-block: 2rem 5rem; }
+@media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; } }
+.toc { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 1rem); align-self: start; max-height: calc(100vh - 2rem); overflow-y: auto; font-size: 0.88rem; }
+@media (max-width: 900px) { .toc { position: static; max-height: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0.75rem 1rem; } }
+.toc summary { font-family: var(--f-mono); font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); cursor: pointer; padding-block: 0.25rem; }
+.toc ol { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.1rem; }
+.toc a { display: flex; gap: 0.55rem; text-decoration: none; color: var(--muted); padding: 0.28rem 0.5rem; border-radius: 5px; line-height: 1.35; }
+.toc a:hover { color: var(--fg); background: var(--accent-soft); }
+.toc a.active { color: var(--accent); background: var(--accent-soft); font-weight: 500; }
+.toc a .n { font-family: var(--f-mono); font-size: 0.75rem; min-width: 1.4rem; padding-top: 0.1rem; }
+.toc a.done .n::after { content: " ✓"; color: var(--key); }
+.toc .grp { font-family: var(--f-mono); font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 0.9rem 0.5rem 0.2rem; opacity: 0.8; }
+
+article { max-width: 48rem; min-width: 0; }
+article > section { padding-block: 0.5rem 2.5rem; border-bottom: 1px solid var(--line); margin-bottom: 2rem; scroll-margin-top: 1rem; }
+article > section:last-child { border-bottom: 0; }
+.part-label { font-family: var(--f-mono); font-size: 0.74rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); margin: 3rem 0 1rem; padding-top: 1rem; border-top: 2px solid var(--accent); }
+h2 { font-family: var(--f-display); font-size: 1.85rem; line-height: 1.15; letter-spacing: -0.015em; margin: 0.5rem 0 0.4rem; text-wrap: balance; }
+h2 .num { font-family: var(--f-mono); font-size: 0.95rem; color: var(--muted); font-weight: 500; display: block; margin-bottom: 0.3rem; letter-spacing: 0; }
+h3 { font-family: var(--f-display); font-size: 1.28rem; margin: 2rem 0 0.5rem; letter-spacing: -0.01em; text-wrap: balance; }
+h4 { font-size: 1rem; margin: 1.5rem 0 0.4rem; }
+p, li { max-width: 68ch; }
+ul, ol { padding-left: 1.3rem; }
+li { margin-block: 0.25rem; }
+li::marker { color: var(--muted); }
+strong { font-weight: 600; }
+code { font-family: var(--f-mono); font-size: 0.86em; background: var(--code-bg); padding: 0.1em 0.35em; border-radius: 4px; }
+pre { background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.1rem; overflow-x: auto; font-size: 0.84rem; line-height: 1.55; }
+pre code { background: none; padding: 0; font-size: inherit; }
+pre.mermaid { background: var(--surface); text-align: center; }
+.done-mark { display: inline-flex; align-items: center; gap: 0.45rem; font-family: var(--f-mono); font-size: 0.76rem; color: var(--muted); cursor: pointer; margin-bottom: 0.75rem; user-select: none; }
+.done-mark input { accent-color: var(--key); width: 1rem; height: 1rem; }
+
+.tbl { overflow-x: auto; margin: 1rem 0 1.25rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+th, td { text-align: left; padding: 0.55rem 0.8rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 500; background: var(--bg); }
+tr:last-child td { border-bottom: 0; }
+td.num, .tabnum { font-variant-numeric: tabular-nums; font-family: var(--f-mono); font-size: 0.85rem; white-space: nowrap; }
+
+.callout { border-radius: 8px; padding: 0.85rem 1.1rem; margin: 1.25rem 0; border: 1px solid; }
+.callout > :first-child { margin-top: 0; } .callout > :last-child { margin-bottom: 0; }
+.callout .lbl { display: block; font-family: var(--f-mono); font-size: 0.7rem; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 600; margin-bottom: 0.3rem; }
+.callout.key { background: var(--key-soft); border-color: color-mix(in srgb, var(--key) 30%, transparent); }
+.callout.key .lbl { color: var(--key); }
+.callout.tip { background: var(--tip-soft); border-color: color-mix(in srgb, var(--tip) 30%, transparent); }
+.callout.tip .lbl { color: var(--tip); }
+.callout.warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
+.callout.warn .lbl { color: var(--warn); }
+
+.case-head { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.2rem; margin: 1rem 0 1.5rem; display: grid; gap: 0.4rem; }
+.case-head .skills { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.chip { font-family: var(--f-mono); font-size: 0.72rem; padding: 0.15rem 0.5rem; border-radius: 999px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; margin: 1rem 0; }
+.grid2 > div { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0.9rem 1rem; min-width: 0; }
+.grid2 > div h4 { margin-top: 0; }
+.grid2 > div > :last-child { margin-bottom: 0; }
+
+details.q { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; margin: 0.6rem 0; }
+details.q summary { cursor: pointer; padding: 0.7rem 1rem; font-weight: 500; }
+details.q[open] summary { border-bottom: 1px solid var(--line); }
+details.q .a { padding: 0.6rem 1rem 0.9rem; }
+details.q .a > :first-child { margin-top: 0; } details.q .a > :last-child { margin-bottom: 0; }
+.foot { max-width: 76rem; margin: 0 auto; padding-block: 2rem 3rem; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.88rem; }
+
+/* Roadmap pages (DSA, LLD): checklists, status pickers and the 6-week plan, on top of shared.css. */
+ul.checks { list-style: none; padding-left: 0; }
+ul.checks li { display: flex; gap: 0.6rem; align-items: flex-start; }
+ul.checks input { accent-color: var(--key); width: 1rem; height: 1rem; margin-top: 0.32rem; flex: none; cursor: pointer; }
+ul.checks label { cursor: pointer; }
+ul.checks input:checked + label { color: var(--muted); }
+h4.sub { font-family: var(--f-mono); font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 500; margin: 1.6rem 0 0.4rem; }
+select.status { font: inherit; font-family: var(--f-mono); font-size: 0.76rem; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 0.15rem 0.5rem; cursor: pointer; }
+select.status:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+select.status[data-v="good"] { background: var(--key-soft); color: var(--key); border-color: color-mix(in srgb, var(--key) 35%, transparent); }
+select.status[data-v="warn"] { background: var(--tip-soft); color: var(--tip); border-color: color-mix(in srgb, var(--tip) 35%, transparent); }
+tr.row-done td:not(.st) { color: var(--muted); }
+td.st { white-space: nowrap; }
+
+.plan { margin: 1.25rem 0 1.5rem; }
+.plan-title { font-family: var(--f-display); font-weight: 600; font-size: 1.1rem; margin: 0; }
+.plan-sub { color: var(--muted); font-size: 0.9rem; margin: 0.15rem 0 1rem; }
+.plan-blocks { display: grid; gap: 0.75rem; }
+.plan-blocks.cols { grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr)); }
+.pb { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0.8rem 1rem; display: grid; gap: 0.25rem; align-content: start; }
+.pb .wk { font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+.pb strong { font-family: var(--f-display); font-size: 1.02rem; }
+.pb span.d { font-size: 0.9rem; }
+.pb span.q { font-size: 0.86rem; color: var(--muted); }
+.gate { display: flex; gap: 0.7rem; align-items: center; font-size: 0.92rem; padding: 0.1rem 0.2rem; }
+.gate::before { content: ""; flex: none; width: 0.8rem; height: 0.8rem; transform: rotate(45deg); border: 1.5px solid var(--muted); border-radius: 2px; }
+.gate.main::before { border-color: var(--accent); background: var(--accent-soft); border-width: 2px; }
+.gate b { font-weight: 600; }
+.plan-blocks.cols .gate { align-items: flex-start; }
+.plan-blocks.cols .gate::before { margin-top: 0.3rem; }
+
+/* Study notes and hidden answers (LLD). */
+.notes > :first-child { margin-top: 0.4rem; }
+.notes h4 { margin: 1.2rem 0 0.35rem; }
+ul.checks li > .ci { flex: 1; min-width: 0; }
+details.ans { margin: 0.3rem 0 0.7rem; }
+details.ans > summary { cursor: pointer; width: fit-content; list-style: none; font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); padding: 0.1rem 0; }
+details.ans > summary::-webkit-details-marker { display: none; }
+details.ans > summary::before { content: "▸ "; }
+details.ans[open] > summary::before { content: "▾ "; }
+details.ans > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+details.ans .a { border-left: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); padding: 0.3rem 0 0.3rem 0.9rem; margin-top: 0.3rem; font-size: 0.95rem; }
+details.ans .a > :first-child { margin-top: 0; } details.ans .a > :last-child { margin-bottom: 0; }
+details.ans pre, .notes pre, details.sol pre { font-size: 0.8rem; }
+details.sol summary .pn { display: inline-block; min-width: 1.8rem; font-family: var(--f-mono); font-size: 0.78rem; color: var(--accent); }
+details.sol .a h4 { margin: 1rem 0 0.3rem; }
+
+/* Level stepper and pager on the LLD study pages. */
+nav.levels { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 1rem 0 0.2rem; }
+nav.levels a { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.86rem; text-decoration: none; color: var(--fg); border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 0.2rem 0.75rem 0.2rem 0.3rem; }
+nav.levels a .n { display: inline-grid; place-items: center; width: 1.3rem; height: 1.3rem; border-radius: 50%; background: var(--line); font-family: var(--f-mono); font-size: 0.72rem; }
+nav.levels a[aria-current] { border-color: var(--accent); color: var(--accent); }
+nav.levels a[aria-current] .n { background: var(--accent); color: var(--bg); }
+nav.pager { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin: 2.5rem 0 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+p.study-link a { font-family: var(--f-mono); font-size: 0.8rem; }
+.crumbs a { color: inherit; }
+.toc li.sub a { padding-left: 2.1rem; font-size: 0.82rem; color: var(--muted); }
+p.levels-lead { margin: 1.1rem 0 0; font-size: 0.9rem; color: var(--muted); }
+</style>
+<header class="masthead">
+  <div class="crumbs"><span>System Design Course</span><a href="https://claude.ai/artifact/N2NVYCQFUwPRkTRrtumVec">LLD Roadmap</a><span class="lvl">Level 3 of 5</span><span>Concurrency</span></div>
+  <h1>LLD Level 3: Concurrency and thread safety</h1>
+  <p class="lede">Races, memory visibility, deadlock, mutexes, read-write and optimistic locking, atomics, blocking queues, thread pools and futures, the classic problems, and the distributed versions: Redis locks, row locks and idempotency keys.</p>
+  <nav class="levels" aria-label="LLD levels"><a href="https://claude.ai/artifact/29F6JVcmbu1BKH1KLeDQSN"><span class="n">1</span>Basic</a><a href="https://claude.ai/artifact/52sWDnqvizV36q7R7uAc7p"><span class="n">2</span>Intermediate</a><a href="https://claude.ai/artifact/RFFPGmUrkTRC6XbFqDrnGG" aria-current=page><span class="n">3</span>Concurrency</a><a href="https://claude.ai/artifact/NztAWHGkhejQrgCwJAESJq"><span class="n">4</span>Advanced</a><a href="https://claude.ai/artifact/AZ3JzVM4n7qD9i3aTGbiCA"><span class="n">5</span>Expert</a></nav>
+  <dl class="meta-row"><div><dt>Phase</dt><dd>5</dd></div><div><dt>Time</dt><dd>about 6 days</dd></div><div><dt>Next</dt><dd>Level 4: Advanced</dd></div><div><dt>Sections</dt><dd>1</dd></div></dl>
+  <div class="progress"><div class="bar"><i id="pbar"></i></div><span id="ptext">0 of 20 topics and problems done</span></div>
+</header>
+<div class="layout">
+  <nav class="toc" aria-label="Contents"><details open id="toc-details"><summary>Contents</summary><ol><li class="grp">Phases</li><li><a href="#phase-5-concurrency-and-thread-safety" data-sec="phase-5-concurrency-and-thread-safety"><span class="n">01</span><span>Phase 5 · Concurrency and thread safety</span></a></li><li class="sub"><a href="#t5-1">5.1 Core concepts</a></li><li class="sub"><a href="#t5-2">5.2 Locking mechanisms</a></li><li class="sub"><a href="#t5-3">5.3 Concurrent data structures and atomics</a></li><li class="sub"><a href="#t5-4">5.4 Executors, async and scheduling</a></li><li class="sub"><a href="#t5-5">5.5 Classic concurrency problems</a></li><li class="sub"><a href="#t5-6">5.6 Beyond one process</a></li></ol></details></nav>
+  <article>
+<div class="callout tip"><span class="lbl">How to study this page</span><p>Read a topic's notes, then answer every question under <b>Check yourself</b> out loud or on paper before opening its <b>Answer</b>. Tick a subtopic only when you got it without peeking. Ticks are shared with the roadmap overview.</p></div>
+<div class="part-label">Phases</div>
+<section id="phase-5-concurrency-and-thread-safety" data-toc="Phase 5 · Concurrency and thread safety"><h2><span class="num">§01</span>Phase 5 — Concurrency and thread safety (Intermediate → Advanced, ~6 days)</h2>
+<p>Goal: when the interviewer asks "what if two users do this at once?", name the race, pick a mechanism, and code it correctly. This is the most common SDE-2 follow-up. Practise these in C++ with std::thread, std::mutex, std::condition_variable and std::atomic, and also learn the distributed versions (Redis locks, DB row locks) that Node services rely on.</p>
+<h3 id="t5-1">5.1 Core concepts</h3>
+<div class="notes"><p>A <strong>race condition</strong> is when correctness depends on the timing of threads. The usual shape is <em>check-then-act</em> or <em>read-modify-write</em> on shared state without exclusion. A <strong>critical section</strong> is the code that must run without interleaving. Three properties matter:</p>
+<ul><li><strong>Atomicity:</strong> an operation happens entirely or not at all, as seen by others. <code>balance -= 100</code> is a load, a subtract and a store: three steps.</li>
+<li><strong>Visibility:</strong> a write by one thread is seen by another. Without synchronisation, the compiler and CPU may keep values in registers or caches, or reorder.</li>
+<li><strong>Ordering:</strong> the order in which writes become visible. Locks and atomics create <em>happens-before</em> edges that guarantee it.</li></ul>
+<pre><code>// Race: both threads can pass the check before either subtracts
+bool withdraw(int amt) {
+    if (balance_ &gt;= amt) {          // T1 reads 150, T2 reads 150
+        balance_ -= amt;            // T1 writes 50, T2 writes 50 (or -50 with separate loads)
+        return true;
+    }
+    return false;
+}
+// Fix: make check+act one critical section
+bool withdraw(int amt) { std::lock_guard l(m_); if (balance_ &lt; amt) return false; balance_ -= amt; return true; }</code></pre>
+<h4>Deadlock, livelock, starvation</h4>
+<ul><li><strong>Deadlock:</strong> threads wait for each other forever. All four <strong>Coffman conditions</strong> hold: mutual exclusion, hold-and-wait, no preemption, circular wait.</li>
+<li><strong>Livelock:</strong> threads keep reacting to each other and make no progress (both back off and retry in sync).</li>
+<li><strong>Starvation:</strong> a thread never gets the resource (a writer behind endless readers, or a low-priority task).</li></ul>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li><strong>In C++ a data race is undefined behaviour</strong>, not just a wrong value. Any unsynchronised concurrent access where at least one is a write is UB.</li>
+<li><code>volatile</code> in C++ is <em>not</em> a threading tool (unlike Java). Use <code>std::atomic&lt;T&gt;</code> or a mutex. Saying this distinguishes C++ engineers.</li>
+<li>Default <code>std::atomic</code> operations are <code>memory_order_seq_cst</code>. Weaker orders (acquire and release, relaxed) are an optimisation; use relaxed only for counters whose value isn't used to publish other data.</li>
+<li><code>std::lock_guard</code> / <code>std::scoped_lock</code> / <code>std::unique_lock</code> are RAII: the lock is released on every path, including exceptions. Never call <code>m.lock()</code> manually in business code.</li>
+<li><code>std::scoped_lock l(m1, m2)</code> locks several mutexes with a deadlock-avoidance algorithm, which is the easy fix for transfer-style deadlocks.</li>
+<li>Stateless or immutable objects are thread-safe for free. Shrinking shared mutable state is the best concurrency strategy.</li>
+</ul></div></div><h4 class="sub">Check yourself</h4>
+<ul class="checks"><li><input type="checkbox" id="lld-t77"><div class="ci"><label for="lld-t77">Race conditions and critical sections — Q: Show how two threads calling <code>withdraw(100)</code> on a balance of 150 can both succeed.</label><details class="ans"><summary>Answer</summary><div class="a"><p>Balance 150; T1 and T2 both call <code>withdraw(100)</code>:</p>
+<ol><li>T1 checks <code>150 &gt;= 100</code>: true.</li>
+<li>T2 checks <code>150 &gt;= 100</code>: true (T1 hasn't written yet).</li>
+<li>T1 computes 150 − 100 and writes 50.</li>
+<li>T2 computes 50 − 100 and writes −50 (or computes from its stale 150 and writes 50: a lost update).</li></ol>
+<p>Both return success; ₹200 was dispensed from ₹150. The fix is to put the check and the update inside one critical section (a mutex), or a CAS loop on an atomic, or a conditional DB update (<code>UPDATE ... SET bal = bal - 100 WHERE id = ? AND bal &gt;= 100</code>, then check rows affected).</p></div></details></div></li><li><input type="checkbox" id="lld-t78"><div class="ci"><label for="lld-t78">Atomicity, visibility and ordering — Q: Why can a thread loop forever on a non-volatile <code>running</code> flag?</label><details class="ans"><summary>Answer</summary><div class="a"><p>Without synchronisation, the compiler may legally hoist the read out of the loop (<code>while (running) {}</code> becomes <code>if (running) for(;;)</code>), because it assumes no other thread changes a non-atomic variable. And the CPU cache may also delay visibility. In Java you'd mark it <code>volatile</code>. <strong>In C++ use <code>std::atomic&lt;bool&gt; running</code></strong> (loads and stores are synchronised and can't be hoisted); C++ <code>volatile</code> doesn't give inter-thread guarantees and the plain-bool version is a data race (UB). Better still for shutdown: <code>std::jthread</code> with <code>std::stop_token</code>, or a condition variable so the thread sleeps instead of spinning.</p></div></details></div></li><li><input type="checkbox" id="lld-t79"><div class="ci"><label for="lld-t79">Deadlock, livelock and starvation — Q: Write two transfers (A→B and B→A) that deadlock, then fix them with lock ordering.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>// Deadlock: T1 transfer(A,B) locks A then waits for B; T2 transfer(B,A) locks B then waits for A
+void transfer(Account&amp; from, Account&amp; to, Money amt) {
+    std::lock_guard l1(from.m); std::lock_guard l2(to.m);
+    from.debit(amt); to.credit(amt);
+}
+// Fix 1: global lock ordering (always lock lower id first)
+void transfer(Account&amp; from, Account&amp; to, Money amt) {
+    Account&amp; first  = from.id() &lt; to.id() ? from : to;
+    Account&amp; second = from.id() &lt; to.id() ? to : from;
+    std::lock_guard l1(first.m); std::lock_guard l2(second.m);
+    from.debit(amt); to.credit(amt);
+}
+// Fix 2 (C++17): std::scoped_lock l(from.m, to.m);   // deadlock-avoiding multi-lock</code></pre>
+<p>Ordering breaks the <em>circular wait</em> condition. Also handle <code>from == to</code> (locking the same mutex twice deadlocks).</p></div></details></div></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Explain the difference between thread-safe and stateless, with an example of each.<details class="ans"><summary>Answer</summary><div class="a"><ul><li><strong>Thread-safe:</strong> correct under concurrent use because shared mutable state is properly synchronised. Example: a <code>RateLimiter</code> whose per-key buckets are protected by mutexes or atomics.</li>
+<li><strong>Stateless:</strong> has no mutable fields at all, so concurrent calls can't interfere. Example: a <code>FeeCalculator</code> whose <code>fee(ticket, exitTime)</code> uses only its arguments and immutable config.</li></ul>
+<p>Stateless implies thread-safe; thread-safe doesn't imply stateless. Prefer designing services stateless (state in repositories that handle concurrency) so locking concentrates in a few places.</p></div></details></li><li>Name the four conditions for deadlock and which one you usually break.<details class="ans"><summary>Answer</summary><div class="a"><p>The four Coffman conditions:</p>
+<ul><li><strong>Mutual exclusion:</strong> resources can't be shared.</li>
+<li><strong>Hold and wait:</strong> a thread holds one resource while waiting for another.</li>
+<li><strong>No preemption:</strong> resources can't be taken away.</li>
+<li><strong>Circular wait:</strong> a cycle of waiting threads.</li></ul>
+<p>Usually you break <strong>circular wait</strong> with a global lock order, or with <code>std::scoped_lock</code> acquiring all locks together. Other options: break hold-and-wait by acquiring everything at once, or by <code>try_lock</code> with timeout and back-off (which approximates preemption); or avoid holding locks across calls into unknown code.</p></div></details></li><li>How does concurrency differ in a Node.js service, a Java service and a Go service?<details class="ans"><summary>Answer</summary><div class="a"><ul><li><strong>Node.js:</strong> one event loop thread per process, so no data races on in-process JS objects between awaits. But <em>logical</em> races still happen across <code>await</code> points (check, await DB, act), and across multiple processes or instances. Fix with DB constraints, atomic updates, Redis locks, idempotency.</li>
+<li><strong>Java:</strong> shared-memory threads; <code>synchronized</code>, <code>ReentrantLock</code>, <code>volatile</code>, <code>java.util.concurrent</code> (ConcurrentHashMap, executors, atomics), and virtual threads since 21.</li>
+<li><strong>Go:</strong> goroutines (cheap, multiplexed onto OS threads); the idiom is "share memory by communicating" through channels, with <code>sync.Mutex</code> and atomics also available; there's a race detector.</li>
+<li><strong>C++</strong> (your answer language): OS threads (<code>std::thread</code>/<code>jthread</code>), mutexes, condition variables, atomics, a precise memory model, and data races are UB.</li></ul></div></details></li></ol>
+<h3 id="t5-2">5.2 Locking mechanisms</h3>
+<div class="notes"><div class="tbl"><table><thead><tr><th>Mechanism</th><th>Use when</th><th>C++</th><th>Java</th></tr></thead><tbody>
+<tr><td>Mutex</td><td>Short critical sections, mixed reads and writes</td><td><code>std::mutex</code> + <code>lock_guard</code></td><td><code>synchronized</code>, <code>ReentrantLock</code></td></tr>
+<tr><td>Recursive mutex</td><td>Same thread re-enters (usually a design smell)</td><td><code>std::recursive_mutex</code></td><td>Java locks are reentrant by default</td></tr>
+<tr><td>Read–write lock</td><td>Many readers, rare writers, non-trivial read time</td><td><code>std::shared_mutex</code> + <code>shared_lock</code> / <code>unique_lock</code></td><td><code>ReentrantReadWriteLock</code>, <code>StampedLock</code></td></tr>
+<tr><td>Optimistic (version / CAS)</td><td>Low contention; conflicts rare; can retry</td><td><code>std::atomic::compare_exchange_*</code>, version field</td><td><code>AtomicReference</code>, <code>@Version</code></td></tr>
+<tr><td>Condition variable</td><td>Wait until a condition holds</td><td><code>std::condition_variable</code></td><td><code>wait/notify</code>, <code>Condition</code></td></tr>
+</tbody></table></div>
+<h4>Granularity</h4>
+<p>Coarse locks (one per system) are simple and correct but serialise everything. Fine locks (one per seat or spot) scale but risk deadlock when an operation needs several, so lock in a fixed order. A good middle ground is <strong>striping</strong>: N locks, each covering the keys that hash to it.</p>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li><strong>Never hold a lock across slow I/O</strong> (network, payment, disk). Change state under the lock (mark seats LOCKED with an expiry), release it, do the I/O, then re-lock to commit.</li>
+<li><code>std::shared_mutex</code> can be slower than a plain mutex for tiny critical sections, and may starve writers depending on implementation. Measure before choosing it.</li>
+<li>Optimistic locking needs a <strong>retry policy</strong> (bounded attempts, backoff) and is bad under high contention (retry storms).</li>
+<li>Condition variables: always wait with a <strong>predicate</strong> (<code>cv.wait(lock, pred)</code>) because of spurious wakeups. Modify the condition under the mutex.</li>
+<li>Copying a <code>std::mutex</code> is impossible, so classes containing one are non-copyable. Make the mutex <code>mutable</code> so <code>const</code> getters can lock it.</li>
+</ul></div></div><h4 class="sub">Check yourself</h4>
+<ul class="checks"><li><input type="checkbox" id="lld-t80"><div class="ci"><label for="lld-t80">Mutex / synchronized / ReentrantLock — Q: Make <code>SeatInventory.book()</code> thread-safe; lock the whole show or each seat?</label><details class="ans"><summary>Answer</summary><div class="a"><p><strong>Lock per seat</strong> (or per show with striping), not the whole show, because people booking different seats shouldn't wait for each other. Booking several seats must lock them in a <strong>consistent order</strong> (sorted seat IDs) to avoid deadlock, and be all-or-nothing:</p>
+<pre><code>std::expected&lt;HoldId, BookingError&gt; SeatInventory::hold(std::vector&lt;SeatId&gt; ids, UserId u, TimePoint now) {
+    std::sort(ids.begin(), ids.end());
+    std::vector&lt;std::unique_lock&lt;std::mutex&gt;&gt; locks;
+    for (auto id : ids) locks.emplace_back(seat(id).m);              // fixed order: no deadlock
+    for (auto id : ids) if (!seat(id).isFree(now)) return std::unexpected(BookingError::SEAT_UNAVAILABLE);
+    auto hold = newHoldId();
+    for (auto id : ids) seat(id).lock(u, hold, now + 10min);
+    return hold;
+}</code></pre>
+<p>A simpler correct alternative for an interview: one mutex per <em>show</em>. The contention is limited to that show and it's trivially deadlock-free; say you'd move to per-seat locks if one show gets hot.</p></div></details></div></li><li><input type="checkbox" id="lld-t81"><div class="ci"><label for="lld-t81">Read–write locks — Q: A cache has 95% reads; which lock do you use and why?</label><details class="ans"><summary>Answer</summary><div class="a"><p>A <strong>read–write lock</strong> (<code>std::shared_mutex</code>): many readers hold <code>shared_lock</code> concurrently, writers take <code>unique_lock</code>. It wins when reads are frequent and non-trivial. Caveats:</p>
+<ul><li>An LRU cache's <code>get</code> <em>is a write</em> (it moves the entry to the front of the recency list), so a pure RW lock doesn't help unless you approximate LRU (sampled or CLOCK, or per-entry access timestamps updated atomically).</li>
+<li>For tiny critical sections a plain mutex can be faster.</li>
+<li>For high concurrency, <strong>shard</strong> the cache (N segments, each with its own lock).</li></ul></div></details></div></li><li><input type="checkbox" id="lld-t82"><div class="ci"><label for="lld-t82">Optimistic locking (version numbers, CAS) — Q: Implement <code>updateStock()</code> with a version check and a retry loop.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>struct Stock { std::atomic&lt;uint64_t&gt; versionedQty; };   // pack version (high 32) + qty (low 32)
+
+bool updateStock(Stock&amp; s, int delta, int maxRetries = 5) {
+    for (int i = 0; i &lt; maxRetries; ++i) {
+        uint64_t cur = s.versionedQty.load();
+        uint32_t ver = cur &gt;&gt; 32; int32_t qty = static_cast&lt;int32_t&gt;(cur &amp; 0xffffffff);
+        if (qty + delta &lt; 0) return false;                               // business check
+        uint64_t next = (uint64_t(ver + 1) &lt;&lt; 32) | uint32_t(qty + delta);
+        if (s.versionedQty.compare_exchange_weak(cur, next)) return true; // nobody changed it meanwhile
+        std::this_thread::sleep_for(std::chrono::microseconds(1 &lt;&lt; i));  // backoff, retry
+    }
+    return false;                                                         // contention: surface to caller
+}</code></pre>
+<p>Database version: <code>UPDATE stock SET qty = qty + :d, version = version + 1 WHERE sku = :s AND version = :v AND qty + :d &gt;= 0</code>; if 0 rows changed, re-read and retry. (For a single integer, an atomic <code>fetch_add</code> with a check, or <code>WHERE qty &gt;= :n</code>, is enough. The version matters when the update depends on several fields.)</p></div></details></div></li><li><input type="checkbox" id="lld-t83"><div class="ci"><label for="lld-t83">Lock granularity — Q: Compare one global lock, per-floor locks and per-spot locks for a parking lot.</label><details class="ans"><summary>Answer</summary><div class="a"><ul><li><strong>One global lock:</strong> trivially correct and simple; every entry and exit is serialised, which is fine for a small lot or an interview first version.</li>
+<li><strong>Per-floor locks:</strong> parallel across floors; finding "any free spot" may need to try floors in order (lock one at a time, never two at once).</li>
+<li><strong>Per-spot locks:</strong> maximum parallelism, but allocation must scan and <code>try_lock</code> or CAS a spot's state.</li></ul>
+<p>The best practical answer is per-spot-type free lists (e.g. a concurrent queue of free compact spots per floor): allocation pops atomically, release pushes back, so there's no scanning and no global lock. Say you'd start global, then move to free lists if entry gates contend.</p></div></details></div></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Pessimistic vs optimistic locking: which suits ticket booking and which suits a wiki edit?<details class="ans"><summary>Answer</summary><div class="a"><p><strong>Ticket booking: pessimistic</strong> (lock or hold the seat first). Contention is high and concentrated (hot shows), a conflict means a user-visible failure, and the hold must last minutes while paying. <strong>Wiki edit: optimistic</strong> (a version number checked on save). Conflicts are rare, edits take minutes, and you can't hold a lock while someone types; on conflict, show a diff and merge. Rule: high contention or expensive retries favour pessimistic; low contention and cheap retries favour optimistic.</p></div></details></li><li>How do you avoid holding a lock during a slow network call (e.g. payment)?<details class="ans"><summary>Answer</summary><div class="a"><p>Split the work into three phases:</p>
+<ol><li>Under the lock: validate and mark the resource reserved with an expiry (seat LOCKED until T+10m, booking PENDING), then release the lock.</li>
+<li>Outside any lock: call the payment gateway with an idempotency key and a timeout.</li>
+<li>Under the lock again: if the reservation is still ours and unexpired, commit (BOOKED); otherwise compensate (refund).</li></ol>
+<p>The reservation state replaces holding the mutex. This is also how it works across processes: the "lock" is a row status or Redis key with a TTL, not a mutex.</p></div></details></li><li>Design "lock a seat for 10 minutes, release if unpaid" with an expiry.<details class="ans"><summary>Answer</summary><div class="a"><pre><code>struct SeatState { enum S { FREE, HELD, BOOKED } s = FREE; UserId holder; TimePoint expiresAt; };
+
+class SeatHolds {
+    std::unordered_map&lt;SeatId, SeatState&gt; seats_; std::mutex m_; Clock&amp; clock_;
+public:
+    bool hold(SeatId id, UserId u) {
+        std::lock_guard l(m_);
+        auto&amp; st = seats_[id]; auto now = clock_.now();
+        if (st.s == SeatState::HELD &amp;&amp; st.expiresAt &lt;= now) st = {};        // lazy expiry
+        if (st.s != SeatState::FREE) return false;
+        st = {SeatState::HELD, u, now + std::chrono::minutes(10)};
+        return true;
+    }
+    bool confirm(SeatId id, UserId u) {
+        std::lock_guard l(m_);
+        auto&amp; st = seats_[id];
+        if (st.s != SeatState::HELD || st.holder != u || st.expiresAt &lt;= clock_.now()) return false;
+        st.s = SeatState::BOOKED; return true;
+    }
+};</code></pre>
+<p><strong>Lazy expiry</strong> (check the timestamp on access) is enough for correctness. Add a background sweeper (a delay queue or a scheduled task) so seat maps show freed seats promptly. Inject the <code>Clock</code> so tests can advance time. In Redis: <code>SET seat:{show}:{id} user NX PX 600000</code>; in SQL, a <code>held_until</code> column checked in the <code>WHERE</code>.</p></div></details></li></ol>
+<h3 id="t5-3">5.3 Concurrent data structures and atomics</h3>
+<div class="notes"><p>Concurrent data structures move the synchronisation inside the container, so callers can't forget it. But compound operations across several calls are still racy: make them single operations.</p>
+<pre><code>// Bounded blocking queue (producer–consumer core)
+template &lt;class T&gt;
+class BlockingQueue {
+    std::deque&lt;T&gt; q_; size_t cap_; bool closed_ = false;
+    std::mutex m_; std::condition_variable notFull_, notEmpty_;
+public:
+    explicit BlockingQueue(size_t cap) : cap_(cap) {}
+    bool push(T v) {
+        std::unique_lock l(m_);
+        notFull_.wait(l, [&amp;]{ return q_.size() &lt; cap_ || closed_; });
+        if (closed_) return false;
+        q_.push_back(std::move(v)); l.unlock(); notEmpty_.notify_one(); return true;
+    }
+    std::optional&lt;T&gt; pop() {
+        std::unique_lock l(m_);
+        notEmpty_.wait(l, [&amp;]{ return !q_.empty() || closed_; });
+        if (q_.empty()) return std::nullopt;                  // closed and drained
+        T v = std::move(q_.front()); q_.pop_front(); l.unlock(); notFull_.notify_one(); return v;
+    }
+    void close() { { std::lock_guard l(m_); closed_ = true; } notFull_.notify_all(); notEmpty_.notify_all(); }
+};</code></pre>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>The C++ standard library has <strong>no concurrent map or queue</strong>. You build them (mutex plus container, or sharded), or use libraries (TBB, folly, Abseil). Java has <code>ConcurrentHashMap</code> and <code>BlockingQueue</code>.</li>
+<li><code>std::atomic&lt;int&gt;::fetch_add</code> is lock-free on mainstream platforms; check <code>is_always_lock_free</code>. <code>std::atomic&lt;BigStruct&gt;</code> may use a hidden lock.</li>
+<li>Hot atomic counters suffer from <strong>contention and false sharing</strong> (several threads updating the same cache line). Shard counters per thread (Java's <code>LongAdder</code> idea) and sum on read; pad with <code>alignas(64)</code>.</li>
+<li>Lock-free is not wait-free, and lock-free code has the <strong>ABA problem</strong> and memory reclamation issues (hazard pointers, epochs). Rarely worth it in application code.</li>
+<li>Unlocking before <code>notify</code> avoids waking a thread that immediately blocks on the mutex; both orders are correct.</li>
+</ul></div></div><h4 class="sub">Check yourself</h4>
+<ul class="checks"><li><input type="checkbox" id="lld-t84"><div class="ci"><label for="lld-t84">Atomic counters — Q: Count requests per second across threads without a lock.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>std::atomic&lt;uint64_t&gt; requests{0};
+void onRequest() { requests.fetch_add(1, std::memory_order_relaxed); }   // relaxed is fine for a pure counter
+
+// per-second rate: a reporter thread swaps it out each second
+void reporter() { for (;;) { std::this_thread::sleep_for(1s); auto n = requests.exchange(0); metrics.gauge("rps", n); } }</code></pre>
+<p>For very high rates, use per-thread or striped counters (each padded to its own cache line) and sum them when reporting. For a sliding per-second window, use a ring of 60 atomic buckets indexed by second.</p></div></details></div></li><li><input type="checkbox" id="lld-t85"><div class="ci"><label for="lld-t85">Concurrent maps — Q: Why is <code>if (!map.has(k)) map.set(k, v)</code> unsafe, and what replaces it?</label><details class="ans"><summary>Answer</summary><div class="a"><p>Two threads can both see "absent" and both insert: a lost write or a double initialisation (two connections created, one overwritten). The check and the insert must be one atomic operation:</p>
+<ul><li>C++ with a mutex: <code>std::lock_guard l(m); auto [it, inserted] = map.try_emplace(k, v);</code>. <code>try_emplace</code> does check-and-insert in one call, but it's only atomic under your lock.</li>
+<li>Expensive value: lock, check, insert a placeholder (or a <code>std::shared_future</code>), unlock, compute outside, then publish. Other threads wait on the future, so the value is computed once.</li>
+<li>Java: <code>map.putIfAbsent(k, v)</code> or <code>computeIfAbsent(k, fn)</code> on <code>ConcurrentHashMap</code>. In Redis: <code>SET NX</code>. In SQL: a unique constraint plus <code>INSERT ... ON CONFLICT DO NOTHING</code>.</li></ul></div></details></div></li><li><input type="checkbox" id="lld-t86"><div class="ci"><label for="lld-t86">Blocking queues — Q: Implement a bounded producer–consumer queue with wait and notify, or with channels.</label><details class="ans"><summary>Answer</summary><div class="a"><p>The <code>BlockingQueue</code> above is the wait/notify version (condition variables with predicates, bounded capacity, close for shutdown). Producers block when it's full (backpressure), consumers block when it's empty, and <code>close()</code> wakes everyone: producers get <code>false</code>, consumers drain the remaining items and then get <code>nullopt</code>. In Go the same thing is a buffered channel: <code>ch := make(chan T, cap)</code>, <code>close(ch)</code>, and <code>for v := range ch</code>.</p></div></details></div></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Build a thread-safe LRU cache and explain every lock you take.<details class="ans"><summary>Answer</summary><div class="a"><pre><code>template &lt;class K, class V&gt;
+class ConcurrentLru {
+    struct Shard {
+        std::mutex m;
+        std::list&lt;std::pair&lt;K, V&gt;&gt; order;                                  // front = most recent
+        std::unordered_map&lt;K, typename std::list&lt;std::pair&lt;K, V&gt;&gt;::iterator&gt; index;
+        size_t cap;
+    };
+    std::vector&lt;Shard&gt; shards_;
+    Shard&amp; shardFor(const K&amp; k) { return shards_[std::hash&lt;K&gt;{}(k) % shards_.size()]; }
+public:
+    ConcurrentLru(size_t capacity, size_t nShards) : shards_(nShards) { for (auto&amp; s : shards_) s.cap = std::max&lt;size_t&gt;(1, capacity / nShards); }
+    std::optional&lt;V&gt; get(const K&amp; k) {
+        auto&amp; s = shardFor(k); std::lock_guard l(s.m);                    // one lock: lookup + move-to-front
+        auto it = s.index.find(k); if (it == s.index.end()) return std::nullopt;
+        s.order.splice(s.order.begin(), s.order, it-&gt;second);             // O(1), iterators stay valid
+        return it-&gt;second-&gt;second;
+    }
+    void put(const K&amp; k, V v) {
+        auto&amp; s = shardFor(k); std::lock_guard l(s.m);
+        if (auto it = s.index.find(k); it != s.index.end()) { it-&gt;second-&gt;second = std::move(v); s.order.splice(s.order.begin(), s.order, it-&gt;second); return; }
+        if (s.index.size() == s.cap) { s.index.erase(s.order.back().first); s.order.pop_back(); }
+        s.order.emplace_front(k, std::move(v)); s.index[k] = s.order.begin();
+    }
+};</code></pre>
+<p>Locks explained: each shard has one mutex covering both its list and map, because they must change together (an invariant across two structures). <code>get</code> needs the exclusive lock because it reorders. Sharding gives N-way parallelism, at the cost of LRU being per-shard (approximate globally), which is accepted in practice. Values are returned by copy so no reference escapes the lock.</p></div></details></li><li>When is a lock-free structure worth the complexity?<details class="ans"><summary>Answer</summary><div class="a"><p>Rarely in application code. It's worth it when a structure is extremely hot, contention on a lock dominates latency (profiled, not guessed), and the operations are simple (counters, single-producer single-consumer ring buffers, MPMC queues in low-latency trading or logging paths). Costs: very hard to get right (ABA, memory ordering, memory reclamation), hard to test, and often <em>not faster</em> under low contention. Prefer a well-tested library, or sharding a locked structure.</p></div></details></li><li>Design an in-memory pub-sub broker that many producers and consumers share.<details class="ans"><summary>Answer</summary><div class="a"><pre><code>class Broker {
+    struct Topic {
+        std::mutex m;
+        std::vector&lt;std::shared_ptr&lt;BlockingQueue&lt;Message&gt;&gt;&gt; subscribers;    // one queue per subscriber
+    };
+    std::unordered_map&lt;std::string, Topic&gt; topics_; std::shared_mutex topicsM_;
+public:
+    std::shared_ptr&lt;BlockingQueue&lt;Message&gt;&gt; subscribe(const std::string&amp; t, size_t cap = 1000) {
+        auto q = std::make_shared&lt;BlockingQueue&lt;Message&gt;&gt;(cap);
+        std::unique_lock l(topicsM_); auto&amp; topic = topics_[t];
+        std::lock_guard tl(topic.m); topic.subscribers.push_back(q); return q;
+    }
+    void publish(const std::string&amp; t, Message msg) {
+        std::vector&lt;std::shared_ptr&lt;BlockingQueue&lt;Message&gt;&gt;&gt; subs;
+        { std::shared_lock l(topicsM_); auto it = topics_.find(t); if (it == topics_.end()) return;
+          std::lock_guard tl(it-&gt;second.m); subs = it-&gt;second.subscribers; }   // copy, then release
+        for (auto&amp; q : subs) q-&gt;push(msg);         // blocks if a consumer is slow: backpressure (or use try_push + drop policy)
+    }
+};</code></pre>
+<p>Each consumer thread pops from its own queue, so slow consumers don't block each other's reads. Decide the slow-consumer policy explicitly: block the publisher (backpressure), drop the oldest, or disconnect. Ordering is per topic per subscriber.</p></div></details></li></ol>
+<h3 id="t5-4">5.4 Executors, async and scheduling</h3>
+<div class="notes"><p>Creating a thread per task is expensive and unbounded. A <strong>thread pool</strong> keeps N workers pulling from a task queue. <strong>Futures</strong> represent results that arrive later; <strong>schedulers</strong> run tasks at times.</p>
+<pre><code>class ThreadPool {
+    std::vector&lt;std::jthread&gt; workers_;
+    BlockingQueue&lt;std::function&lt;void()&gt;&gt; tasks_;
+public:
+    explicit ThreadPool(size_t n, size_t queueCap = 10'000) : tasks_(queueCap) {
+        for (size_t i = 0; i &lt; n; ++i)
+            workers_.emplace_back([this]{ while (auto t = tasks_.pop()) (*t)(); });
+    }
+    template &lt;class F&gt; auto submit(F f) -&gt; std::future&lt;decltype(f())&gt; {
+        auto task = std::make_shared&lt;std::packaged_task&lt;decltype(f())()&gt;&gt;(std::move(f));
+        auto fut = task-&gt;get_future();
+        if (!tasks_.push([task]{ (*task)(); })) throw std::runtime_error("pool closed");
+        return fut;
+    }
+    ~ThreadPool() { tasks_.close(); }   // workers drain the queue and exit; jthreads join automatically
+};</code></pre>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>A <code>std::future</code> from <code>std::async</code> <strong>blocks in its destructor</strong> until the task finishes. Discarding it makes the "async" call synchronous.</li>
+<li><code>std::thread</code> must be joined or detached before destruction, or the program calls <code>std::terminate</code>. <code>std::jthread</code> joins automatically and supports cooperative cancellation through <code>std::stop_token</code>.</li>
+<li>Cancellation in C++ (and Java) is <strong>cooperative</strong>: the task must check a token. You can't kill a thread safely.</li>
+<li>Bounded queues plus a rejection policy (block, reject, caller-runs) stop memory blowing up under load. An unbounded executor queue is a latent outage.</li>
+<li>A task that blocks on another task in the same bounded pool can deadlock the pool (thread starvation deadlock).</li>
+<li>Exceptions thrown inside a <code>packaged_task</code> are captured and rethrown at <code>future.get()</code>. If nobody calls <code>get()</code>, the error is silent.</li>
+</ul></div></div><h4 class="sub">Check yourself</h4>
+<ul class="checks"><li><input type="checkbox" id="lld-t87"><div class="ci"><label for="lld-t87">Thread pools — Q: Size a pool for CPU-bound vs IO-bound work.</label><details class="ans"><summary>Answer</summary><div class="a"><ul><li><strong>CPU-bound:</strong> about the number of cores (<code>std::thread::hardware_concurrency()</code>), maybe +1. More threads only add context switching.</li>
+<li><strong>I/O-bound:</strong> cores × (1 + wait time / compute time). If a task waits 90 ms on the network for each 10 ms of CPU, that's cores × 10. In practice it's bounded by downstream limits (DB connection pool size, the partner's rate limit), so size the pool to what the dependency can take, and measure.</li></ul>
+<p>Separate pools per workload type (bulkheads), so slow I/O can't starve CPU tasks.</p></div></details></div></li><li><input type="checkbox" id="lld-t88"><div class="ci"><label for="lld-t88">Futures, promises and async/await — Q: Fan out three API calls, return when all finish, and time out after 2 seconds.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>auto deadline = std::chrono::steady_clock::now() + 2s;
+auto fa = pool.submit([&amp;]{ return users.fetch(id); });
+auto fb = pool.submit([&amp;]{ return orders.recent(id); });
+auto fc = pool.submit([&amp;]{ return recs.forUser(id); });
+
+auto ready = [&amp;](auto&amp; f) { return f.wait_until(deadline) == std::future_status::ready; };
+if (!ready(fa) || !ready(fb) || !ready(fc)) {
+    stop.request_stop();                 // tell tasks to give up (they check a stop_token / pass a timeout to their clients)
+    return Response::partialOrTimeout(); // decide: fail the request, or degrade (e.g. no recommendations)
+}
+return Response{fa.get(), fb.get(), fc.get()};   // get() rethrows a task's exception</code></pre>
+<p>Key points: one shared deadline (not 2 seconds each), and decide per dependency whether it's required or optional (a fallback value). Also pass timeouts down into the HTTP clients themselves, because abandoning a future doesn't stop the network call.</p></div></details></div></li><li><input type="checkbox" id="lld-t89"><div class="ci"><label for="lld-t89">Scheduled and delayed tasks — Q: Design a job scheduler that runs tasks at a given time with retries.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>struct Job { JobId id; TimePoint runAt; int attempt = 0; std::function&lt;void()&gt; fn; };
+struct Later { bool operator()(const Job&amp; a, const Job&amp; b) const { return a.runAt &gt; b.runAt; } };
+
+class Scheduler {
+    std::priority_queue&lt;Job, std::vector&lt;Job&gt;, Later&gt; pq_;   // min-heap by runAt
+    std::mutex m_; std::condition_variable cv_; ThreadPool&amp; pool_; Clock&amp; clock_; bool stop_ = false;
+public:
+    void schedule(Job j) { { std::lock_guard l(m_); pq_.push(std::move(j)); } cv_.notify_one(); }  // wake if new earliest
+    void loop() {
+        std::unique_lock l(m_);
+        while (!stop_) {
+            if (pq_.empty()) { cv_.wait(l); continue; }
+            auto next = pq_.top().runAt;
+            if (clock_.now() &lt; next) { cv_.wait_until(l, next); continue; }   // re-check: an earlier job may have arrived
+            Job j = pq_.top(); pq_.pop(); l.unlock();
+            pool_.submit([this, j]() mutable {
+                try { j.fn(); } catch (...) {
+                    if (++j.attempt &lt; 5) { j.runAt = clock_.now() + std::chrono::seconds(1 &lt;&lt; j.attempt); schedule(j); }
+                    else deadLetter(j);
+                }
+            });
+            l.lock();
+        }
+    }
+};</code></pre>
+<p>One dispatcher thread sleeps until the earliest due time (woken early when an earlier job arrives) and hands jobs to a worker pool. Retries use exponential backoff, then a dead-letter list. For durability, persist jobs and use leases so a crash doesn't lose or double-run them.</p></div></details></div></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Design a task scheduler with priorities and a fixed worker pool.<details class="ans"><summary>Answer</summary><div class="a"><p>The scheduler above plus <strong>priorities</strong>: order the heap by <code>(runAt, priority)</code> for due-time scheduling, or use separate ready queues per priority, where workers always take from the highest non-empty queue. Guard against starvation with <em>aging</em> (bump the priority of tasks waiting longer than X) or weighted round robin (e.g. 5 high : 2 medium : 1 low). The fixed worker pool provides the concurrency limit; give critical work a reserved pool (bulkhead) so a flood of low-priority tasks can't occupy every worker.</p></div></details></li><li>How do you cancel in-flight work cleanly?<details class="ans"><summary>Answer</summary><div class="a"><ul><li>Give each task a <strong>cancellation token</strong> (<code>std::stop_token</code>) and have it check at safe points (between batches, before each I/O). Pass deadlines into blocking calls (HTTP timeouts, <code>cv.wait_until</code>) so they return.</li>
+<li>On cancel, the task cleans up through RAII and leaves state consistent: either it never committed, or it compensates.</li>
+<li>Mark the job CANCELLED so it isn't retried.</li>
+<li>Never kill threads forcibly. Not cleanly possible in C++, and <code>Thread.stop</code> is deprecated in Java for this reason: it can leave locks and invariants broken.</li></ul></div></details></li><li>What happens to queued tasks when the service shuts down?<details class="ans"><summary>Answer</summary><div class="a"><p>You choose a <strong>shutdown policy</strong> and implement it explicitly:</p>
+<ol><li>Stop accepting new tasks (close the queue, return 503).</li>
+<li>Either <strong>drain</strong> (let workers finish queued tasks, up to a deadline) or <strong>discard</strong> them, but persist or nack them so they aren't lost: return them to the broker, or mark the jobs PENDING in the DB.</li>
+<li>Signal in-flight tasks to stop cooperatively and wait (join) with a timeout.</li>
+<li>Flush logs and metrics.</li></ol>
+<p>In-memory queues lose tasks on a crash, so durable work belongs in a broker or DB with at-least-once delivery and idempotent handlers. Kubernetes sends SIGTERM and then waits a grace period; handle the signal.</p></div></details></li></ol>
+<h3 id="t5-5">5.5 Classic concurrency problems</h3>
+<div class="notes"><p>Interview concurrency questions are almost always one of a handful of classic shapes. Map the question to the shape, then reuse the known solution.</p>
+<div class="tbl"><table><thead><tr><th>Classic</th><th>Shape</th><th>Shows up as</th></tr></thead><tbody>
+<tr><td>Producer–consumer</td><td>Bounded buffer, wait and notify</td><td>Order processing, log shipping, job queues</td></tr>
+<tr><td>Readers–writers</td><td>Shared reads, exclusive writes</td><td>Caches, config, seat maps</td></tr>
+<tr><td>Mutual exclusion on a scarce resource</td><td>Lock or CAS on check-then-act</td><td>Last seat, last item, wallet balance</td></tr>
+<tr><td>Ordering or turn-taking</td><td>Semaphores, condition variables</td><td>Print in order, alternate printing, pipelines</td></tr>
+<tr><td>Dining philosophers</td><td>Multiple locks, deadlock avoidance</td><td>Transfers between accounts, multi-seat booking</td></tr>
+</tbody></table></div>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>C++20 added <code>std::counting_semaphore</code>, <code>std::binary_semaphore</code>, <code>std::latch</code> and <code>std::barrier</code>. They're great for turn-taking problems.</li>
+<li>"Print in order" needs a <em>happens-before</em> edge, not just a flag: a semaphore, a promise or future, or an atomic with release and acquire.</li>
+<li>Testing concurrency: races are probabilistic. Use many iterations, a start barrier so threads collide, and ThreadSanitizer (<code>-fsanitize=thread</code>).</li>
+<li>Graceful shutdown is part of every producer–consumer answer: a close flag or poison pill per consumer.</li>
+</ul></div></div><h4 class="sub">Check yourself</h4>
+<ul class="checks"><li><input type="checkbox" id="lld-t90"><div class="ci"><label for="lld-t90">Producer–consumer — Q: Implement it with a bounded buffer and graceful shutdown.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>BlockingQueue&lt;Order&gt; q(100);                                   // bounded buffer (5.3)
+std::vector&lt;std::jthread&gt; consumers;
+for (int i = 0; i &lt; 4; ++i)
+    consumers.emplace_back([&amp;]{ while (auto o = q.pop()) process(*o); });   // exits when closed + drained
+std::jthread producer([&amp;]{ for (auto&amp; o : incoming()) if (!q.push(o)) break; });
+
+// graceful shutdown
+producer.join();     // stop producing
+q.close();           // consumers finish remaining items, then pop() returns nullopt
+// consumers join in their destructors</code></pre>
+<p>Alternative without a close flag: push one poison-pill message per consumer. Mention backpressure (a full queue blocks producers) and what happens to unprocessed items on crash (they're lost unless durable).</p></div></details></div></li><li><input type="checkbox" id="lld-t91"><div class="ci"><label for="lld-t91">Readers–writers — Q: Prevent writer starvation in your solution.</label><details class="ans"><summary>Answer</summary><div class="a"><p>The basic RW lock lets new readers in while a writer waits, so a steady stream of readers starves the writer. Fix: <strong>writer preference</strong>. When a writer is waiting, new readers block.</p>
+<pre><code>class FairRwLock {
+    std::mutex m_; std::condition_variable cv_;
+    int readers_ = 0, waitingWriters_ = 0; bool writing_ = false;
+public:
+    void lockRead()   { std::unique_lock l(m_); cv_.wait(l, [&amp;]{ return !writing_ &amp;&amp; waitingWriters_ == 0; }); ++readers_; }
+    void unlockRead() { std::lock_guard l(m_); if (--readers_ == 0) cv_.notify_all(); }
+    void lockWrite()  { std::unique_lock l(m_); ++waitingWriters_;
+                        cv_.wait(l, [&amp;]{ return !writing_ &amp;&amp; readers_ == 0; });
+                        --waitingWriters_; writing_ = true; }
+    void unlockWrite(){ std::lock_guard l(m_); writing_ = false; cv_.notify_all(); }
+};</code></pre>
+<p>Writer preference can starve readers in turn under constant writes; a fair FIFO (ticket-based) ordering avoids both.</p></div></details></div></li><li><input type="checkbox" id="lld-t92"><div class="ci"><label for="lld-t92">Rate limiter under concurrency — Q: Make a token bucket correct when 100 threads call <code>allow()</code> at once.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>class TokenBucket {
+    std::mutex m_; double tokens_; const double capacity_, refillPerSec_; TimePoint last_; Clock&amp; clock_;
+public:
+    TokenBucket(double cap, double rate, Clock&amp; c) : tokens_(cap), capacity_(cap), refillPerSec_(rate), last_(c.now()), clock_(c) {}
+    bool allow(double cost = 1) {
+        std::lock_guard l(m_);                     // refill + check + take must be one atomic step
+        auto now = clock_.now();
+        double elapsed = std::chrono::duration&lt;double&gt;(now - last_).count();
+        tokens_ = std::min(capacity_, tokens_ + elapsed * refillPerSec_); last_ = now;
+        if (tokens_ &lt; cost) return false;
+        tokens_ -= cost; return true;
+    }
+};</code></pre>
+<p>With 100 threads, the lock makes refill-check-take indivisible, so exactly <code>capacity</code> requests pass in a burst. Per-key buckets live in a sharded map (lock the shard to find or create the bucket, then lock the bucket). Across servers, the same logic runs as a Redis Lua script, which is atomic on the server.</p></div></details></div></li><li><input type="checkbox" id="lld-t93"><div class="ci"><label for="lld-t93">Dining philosophers / print in order — Q: Solve LeetCode 1114 (Print in Order) and 1115 (Print FooBar Alternately).</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>// 1114 Print in Order
+class Foo {
+    std::binary_semaphore firstDone{0}, secondDone{0};
+public:
+    void first(std::function&lt;void()&gt; p)  { p(); firstDone.release(); }
+    void second(std::function&lt;void()&gt; p) { firstDone.acquire(); p(); secondDone.release(); }
+    void third(std::function&lt;void()&gt; p)  { secondDone.acquire(); p(); }
+};
+// 1115 Print FooBar Alternately
+class FooBar {
+    int n; std::binary_semaphore fooTurn{1}, barTurn{0};
+public:
+    explicit FooBar(int n) : n(n) {}
+    void foo(std::function&lt;void()&gt; printFoo) { for (int i = 0; i &lt; n; ++i) { fooTurn.acquire(); printFoo(); barTurn.release(); } }
+    void bar(std::function&lt;void()&gt; printBar) { for (int i = 0; i &lt; n; ++i) { barTurn.acquire(); printBar(); fooTurn.release(); } }
+};</code></pre>
+<p>Semaphores pass the "turn" between threads and create the happens-before edges. Dining philosophers: order the forks (always pick up the lower-numbered first) or use <code>std::scoped_lock(left, right)</code>.</p></div></details></div></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Which classic problem does "book the last seat" map to, and which does "order processing queue" map to?<details class="ans"><summary>Answer</summary><div class="a"><p><strong>"Book the last seat"</strong> is mutual exclusion on a scarce resource (check-then-act), the same shape as a bank withdrawal; solve it with a lock or CAS on the seat, or a conditional update or unique constraint in the DB. <strong>"Order processing queue"</strong> is producer–consumer: a bounded queue between API handlers (producers) and workers (consumers), with backpressure and graceful shutdown, and at-least-once delivery with idempotent handlers if the queue is durable.</p></div></details></li><li>Implement a thread-safe singleton three ways and rank them.<details class="ans"><summary>Answer</summary><div class="a"><pre><code>// 1. Meyers singleton (best): thread-safe lazy init guaranteed by C++11
+static Config&amp; instance() { static Config c; return c; }
+
+// 2. std::call_once
+static Config* instance() { static std::once_flag f; static Config* p; std::call_once(f, []{ p = new Config(); }); return p; }
+
+// 3. Double-checked locking with atomics
+static Config* instance() {
+    Config* p = inst_.load(std::memory_order_acquire);
+    if (!p) { std::lock_guard l(m_); p = inst_.load(std::memory_order_relaxed);
+              if (!p) { p = new Config(); inst_.store(p, std::memory_order_release); } }
+    return p;
+}</code></pre>
+<p>Ranking: <strong>1</strong> (simplest, correct, the compiler handles it), then <strong>2</strong> (explicit, useful when initialisation needs arguments), then <strong>3</strong> (correct only with the right memory orders; error-prone and no faster in practice). Also mention eager initialisation (a namespace-scope static), which risks the static initialisation order fiasco. In Java the equivalents are the enum singleton, the holder idiom, and DCL with <code>volatile</code>.</p></div></details></li><li>Explain how you would test concurrent code so a race actually shows up.<details class="ans"><summary>Answer</summary><div class="a"><ul><li><strong>Maximise collisions:</strong> start N threads, have them all wait on a <code>std::latch</code> or barrier, then release them together.</li>
+<li><strong>Repeat</strong> thousands of times; assert invariants after each run (exactly one booking succeeded, the balance equals the sum of deposits).</li>
+<li><strong>Run under ThreadSanitizer</strong> (<code>-fsanitize=thread</code>) to catch data races even when the output looks right.</li>
+<li><strong>Inject delays</strong> at suspicious points (a test hook that sleeps between check and act) to force the bad interleaving deterministically.</li>
+<li><strong>Use fake clocks</strong> for expiry logic.</li>
+<li>For Java, tools like jcstress; for Go, <code>-race</code>.</li></ul>
+<pre><code>TEST(Booking, exactlyOneWins) {
+    for (int run = 0; run &lt; 1000; ++run) {
+        SeatHolds holds(clock); std::latch go(100); std::atomic&lt;int&gt; wins{0};
+        std::vector&lt;std::jthread&gt; ts;
+        for (int i = 0; i &lt; 100; ++i) ts.emplace_back([&amp;, i]{ go.arrive_and_wait(); if (holds.hold(A7, UserId(i))) ++wins; });
+        ts.clear();                                  // join
+        ASSERT_EQ(wins, 1);
+    }
+}</code></pre></div></details></li></ol>
+<h3 id="t5-6">5.6 Beyond one process</h3>
+<div class="notes"><p>Once there's more than one process (three app instances behind a load balancer), in-memory mutexes protect nothing: each instance has its own. Coordination moves to a shared system.</p>
+<div class="tbl"><table><thead><tr><th>Tool</th><th>How</th><th>Strengths</th><th>Watch out</th></tr></thead><tbody>
+<tr><td>DB unique constraint</td><td><code>UNIQUE(show_id, seat_id)</code> on bookings; insert fails for the loser</td><td>Simplest, strongly consistent, no lock management</td><td>Conflicts surface as errors you must map</td></tr>
+<tr><td>Conditional update</td><td><code>UPDATE seats SET status='HELD', holder=? WHERE id=? AND status='FREE'</code>; check rows affected</td><td>Atomic, no explicit lock</td><td>Design the expiry (held_until)</td></tr>
+<tr><td>Row lock</td><td><code>SELECT ... FOR UPDATE</code> inside a transaction</td><td>Read-then-decide logic with consistency</td><td>Hold briefly; lock order; deadlock detection aborts one</td></tr>
+<tr><td>Redis lock</td><td><code>SET key token NX PX ttl</code>; release with a Lua compare-and-delete</td><td>Fast, cross-service, TTL</td><td>Not safe under GC pauses or clock jumps without fencing tokens</td></tr>
+<tr><td>Idempotency key</td><td>Store <code>key → result</code>; repeat requests return the stored result</td><td>Makes retries safe</td><td>Key scope, TTL, concurrent first requests</td></tr>
+</tbody></table></div>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>A Redis lock with a TTL can <strong>expire while the holder is still working</strong> (a GC pause or slow call), and then two holders exist. Use <strong>fencing tokens</strong> (a monotonically increasing number checked by the resource), or rely on DB constraints for correctness and the lock only for efficiency.</li>
+<li>Releasing must check ownership (<code>if GET key == myToken then DEL</code>, atomically in Lua). Otherwise you can delete someone else's lock.</li>
+<li>Redlock (multi-node) is debated; Kleppmann's critique: it relies on timing assumptions. Say "for correctness I'd use the database".</li>
+<li>Idempotency keys must be stored <strong>atomically with the effect</strong> (same transaction), or you can charge and then crash before recording the key.</li>
+<li>Exactly-once delivery doesn't exist across a network. You get at-least-once delivery plus idempotent processing, which gives exactly-once <em>effects</em>.</li>
+</ul></div></div><h4 class="sub">Check yourself</h4>
+<ul class="checks"><li><input type="checkbox" id="lld-t94"><div class="ci"><label for="lld-t94">Distributed locks (Redis <code>SET NX PX</code>, Redlock caveats) — Q: Two app servers both try to book seat A7; how does the lock work across them?</label><details class="ans"><summary>Answer</summary><div class="a"><ol><li>Each server runs <code>SET lock:show42:A7 &lt;uuid&gt; NX PX 10000</code>. Redis is single-threaded, so exactly one <code>SET NX</code> succeeds; the other gets nil and returns "seat unavailable".</li>
+<li>The winner does its work (marks the seat HELD in the DB), then releases with a Lua script that deletes only if the value is still its UUID.</li>
+<li>The TTL frees the lock if the holder crashes.</li></ol>
+<p>Caveat to state: if the holder stalls past the TTL, the lock can be acquired twice. So the DB write itself should be conditional (<code>WHERE status = 'FREE'</code>) or guarded by a unique constraint. The Redis lock reduces contention; the DB guarantees correctness.</p></div></details></div></li><li><input type="checkbox" id="lld-t95"><div class="ci"><label for="lld-t95">Database-level concurrency — Q: Use <code>SELECT … FOR UPDATE</code> vs a unique constraint to stop double booking.</label><details class="ans"><summary>Answer</summary><div class="a"><ul><li><strong><code>SELECT ... FOR UPDATE</code>:</strong> in a transaction, lock the seat rows, check they're FREE, update them to HELD or BOOKED, commit. Concurrent transactions block on the row lock and then see the updated status. Good when the decision needs reads across several rows (all seats free, user limit not exceeded). Lock rows in a consistent order (sorted IDs) to avoid deadlocks.</li>
+<li><strong>Unique constraint:</strong> <code>booked_seats(show_id, seat_id) UNIQUE</code>, then just <code>INSERT</code>; the second insert fails with a duplicate-key error, which you map to SEAT_UNAVAILABLE. No explicit locks, can't be bypassed by buggy code, and it's the ultimate safety net.</li></ul>
+<p>Best answer: both. Conditional updates or <code>FOR UPDATE</code> for the hold workflow, and a unique constraint as the invariant the database enforces no matter what.</p></div></details></div></li><li><input type="checkbox" id="lld-t96"><div class="ci"><label for="lld-t96">Idempotency keys — Q: A payment request is retried after a timeout; how do you avoid charging twice?</label><details class="ans"><summary>Answer</summary><div class="a"><ol><li>The client generates an <strong>idempotency key</strong> (UUID) per logical payment attempt and sends it with every retry.</li>
+<li>The server, in one transaction: <code>INSERT INTO idempotency(key, status='IN_PROGRESS', request_hash)</code>. If the key exists: COMPLETED returns the stored response; IN_PROGRESS returns 409 or "processing"; a different request hash returns 422 (key reused for a different request).</li>
+<li>Call the gateway passing the <em>same key</em> (gateways dedupe on it too).</li>
+<li>Store the result against the key (COMPLETED plus response) and return it.</li>
+<li>On a gateway timeout (unknown outcome), don't re-charge blindly: query the gateway's status by key, or wait for the webhook, then reconcile.</li></ol></div></details></div></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Why is an in-memory lock not enough once you run three instances?<details class="ans"><summary>Answer</summary><div class="a"><p>Each instance has its own memory, so its mutex only excludes threads in that process. Requests for the same seat hitting instances A and B both "acquire" their local locks and both proceed. Correctness must live in shared state: the database (constraints, conditional updates, row locks), or a distributed lock service (Redis, ZooKeeper or etcd), ideally with fencing tokens. In-memory locks remain useful only as a local optimisation (fewer DB round trips for the same key on one instance).</p></div></details></li><li>Design idempotent "place order" across retries and duplicate clicks.<details class="ans"><summary>Answer</summary><div class="a"><ul><li><strong>Duplicate clicks:</strong> the client disables the button and sends one idempotency key per checkout attempt (generated when the checkout page loads).</li>
+<li><strong>Server:</strong> <code>orders</code> has <code>UNIQUE(idempotency_key)</code>. <code>placeOrder</code> inserts the order with the key in the same transaction as the stock reservation; a duplicate insert returns the existing order instead of creating a new one.</li>
+<li><strong>Payment:</strong> keyed by order ID, so a retry can't double charge.</li>
+<li><strong>Events</strong> (<code>OrderPlaced</code>): written to an outbox table in the same transaction, then published; consumers dedupe by event ID.</li>
+<li><strong>Retries after a timeout:</strong> the client resends the same key and gets the same order back (HTTP 200 with the original response).</li></ul></div></details></li><li>Where do your Kafka consumers at work need idempotency, and how did you (or would you) get it?<details class="ans"><summary>Answer</summary><div class="a"><p>Answer from your own pipelines. Typical spots: (1) consumers that write to ClickHouse or Postgres, where redelivery after a rebalance or crash would double count, so use deterministic row IDs plus <code>ReplacingMergeTree</code>, upserts (<code>ON CONFLICT DO NOTHING</code>), or a processed-offsets or event-ID table; (2) consumers that trigger side effects (emails, POS or vendor API calls), so use a dedupe table keyed by event ID, checked and written in the same transaction as the effect, or an idempotency key sent to the downstream API; (3) committing offsets only after processing (at-least-once), never before. Name the real topic and what would have double-counted.</p></div></details></li></ol>
+</section>
+<nav class="pager"><a href="https://claude.ai/artifact/52sWDnqvizV36q7R7uAc7p">← Level 2: Intermediate</a><a href="https://claude.ai/artifact/NztAWHGkhejQrgCwJAESJq">Level 4: Advanced →</a></nav>
+  </article>
+</div>
+<footer class="foot">System Design Course · LLD Roadmap · Level 3 of 5 · Progress is saved in this browser only.</footer>
+<script>(function () {
+  // Saves ticked topics and problem statuses in this browser; drives the progress bar and TOC ticks.
+  var store = document.querySelector('meta[name="roadmap-store"]');
+  var KEY = "sd-roadmap:" + (store ? store.content : document.title);
+  var state = {};
+  try { state = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { state = {}; }
+  var save = function () { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
+  var GOOD = { "Solved": 1, "Mastered": 1, "Coded": 1 };
+  var WARN = { "Needed hint": 1, "Revisit": 1, "Designed": 1 };
+  var boxes = Array.prototype.slice.call(document.querySelectorAll("ul.checks input"));
+  var sels = Array.prototype.slice.call(document.querySelectorAll("select.status"));
+  function isDone(el) { return el.tagName === "SELECT" ? !!GOOD[el.value] : el.checked; }
+  function paint(sel) {
+    sel.dataset.v = GOOD[sel.value] ? "good" : (WARN[sel.value] ? "warn" : "");
+    var tr = sel.closest("tr"); if (tr) tr.classList.toggle("row-done", !!GOOD[sel.value]);
+  }
+  function render() {
+    var all = boxes.concat(sels), done = 0;
+    all.forEach(function (el) { if (isDone(el)) done++; });
+    var pct = all.length ? Math.round(done / all.length * 100) : 0;
+    document.getElementById("pbar").style.width = pct + "%";
+    document.getElementById("ptext").textContent = done + " of " + all.length + " topics and problems done";
+    document.querySelectorAll("article > section[id]").forEach(function (s) {
+      var items = s.querySelectorAll("ul.checks input, select.status"), n = 0;
+      items.forEach(function (el) { if (isDone(el)) n++; });
+      var link = document.querySelector('.toc a[data-sec="' + s.id + '"]');
+      if (link) link.classList.toggle("done", items.length > 0 && n === items.length);
+    });
+  }
+  boxes.forEach(function (b) {
+    b.checked = !!state[b.id];
+    b.addEventListener("change", function () { state[b.id] = b.checked; save(); render(); });
+  });
+  sels.forEach(function (s) {
+    if (state[s.id]) s.value = state[s.id];
+    paint(s);
+    s.addEventListener("change", function () { state[s.id] = s.value; save(); paint(s); render(); });
+  });
+  render();
+  if (window.matchMedia("(max-width: 900px)").matches) { var d = document.getElementById("toc-details"); if (d) d.open = false; }
+  var links = {};
+  document.querySelectorAll(".toc a[data-sec]").forEach(function (a) { links[a.dataset.sec] = a; });
+  if ("IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting) {
+          Object.keys(links).forEach(function (k) { links[k].classList.remove("active"); });
+          var l = links[e.target.id]; if (l) l.classList.add("active");
+        }
+      });
+    }, { rootMargin: "-10% 0px -80% 0px" });
+    document.querySelectorAll("article > section[id]").forEach(function (s) { io.observe(s); });
+  }
+})();
+</script>

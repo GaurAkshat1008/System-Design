@@ -1,0 +1,560 @@
+@@ P1
+<h4>Requirements</h4>
+<ul><li>A lot has multiple floors; each floor has spots of types: bike, compact, large, EV.</li>
+<li>Entry: assign a suitable free spot and issue a ticket. Exit: compute the fee, take payment, free the spot.</li>
+<li>Display free counts per floor and type. Out of scope: reservations, a real payment gateway.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>ParkingLot ◆— Floor ◆— ParkingSpot (id, type, occupiedBy?)
+Vehicle (number, VehicleType)      Ticket (id, vehicle, spotId, entryTime, status)
+SpotAllocationStrategy «interface»: NearestFirst, FillFloorFirst        ← Strategy
+PricingStrategy «interface»: Hourly, Slab                               ← Strategy
+SpotFactory (type → spot), PaymentMethod «interface» (Cash/Card/Upi)    ← Factory
+ParkingService: park(vehicle) → Ticket, unpark(ticketId, PaymentMethod&amp;) → Receipt</code></pre>
+<h4>Core code</h4>
+```cpp
+enum class VehicleType { BIKE, CAR, TRUCK, EV_CAR };
+enum class SpotType { BIKE, COMPACT, LARGE, EV };
+
+class SpotAllocationStrategy {
+public:
+    virtual ~SpotAllocationStrategy() = default;
+    virtual std::optional<SpotId> find(const ParkingLot& lot, VehicleType v) = 0;
+};
+
+class ParkingService {
+    ParkingLot& lot_; SpotAllocationStrategy& alloc_; FeeCalculator& fees_;
+    TicketRepository& tickets_; Clock& clock_; std::mutex m_;
+public:
+    std::expected<Ticket, ParkError> park(const Vehicle& v) {
+        std::lock_guard l(m_);                                 // v1: one lock; see concurrency
+        auto spot = alloc_.find(lot_, v.type());
+        if (!spot) return std::unexpected(ParkError::LOT_FULL);
+        lot_.occupy(*spot, v);
+        Ticket t{TicketId::next(), v, *spot, clock_.now()};
+        tickets_.save(t);
+        return t;
+    }
+    std::expected<Receipt, ParkError> unpark(TicketId id, PaymentMethod& pm) {
+        auto t = tickets_.find(id);
+        if (!t || t->isClosed()) return std::unexpected(ParkError::INVALID_TICKET);
+        Money fee = fees_.fee(*t, clock_.now());
+        auto paid = pm.pay(fee);                               // outside the lot lock
+        if (!paid.ok()) return std::unexpected(ParkError::PAYMENT_FAILED);
+        { std::lock_guard l(m_); lot_.release(t->spotId()); }
+        t->close(paid.txnId()); tickets_.save(*t);
+        return Receipt{*t, fee};
+    }
+};
+```
+<h4>Concurrency</h4>
+<p>Two entry gates must not assign the same spot. Version 1 is a single lock around find-and-occupy. Version 2 keeps per-floor, per-type free lists (concurrent queues): allocation pops a spot ID atomically, release pushes it back.</p>
+<h4>Twist: EV spots and slab pricing without editing old classes</h4>
+<p>EV: add <code>SpotType::EV</code> plus an <code>EvSpot</code> (it can also model a charger), and a compatibility rule (<code>EV_CAR</code> prefers EV spots, then falls back to compact) inside a new allocation strategy or a compatibility table. Slab pricing: a new <code>SlabPricing : PricingStrategy</code> (0–2 h ₹40, 2–6 h ₹100, then ₹30/h) registered for the vehicle types it applies to; charging fees become a <code>ChargingFeeDecorator</code> wrapping any pricing. Existing classes are untouched; only <code>main</code> wiring changes.</p>
+
+@@ P2
+<h4>Requirements</h4>
+<ul><li>Tic-tac-toe: N×N board, K players, alternate turns, detect win or draw, reject invalid moves.</li>
+<li>Snake and ladder: a board of 100 cells with snakes and ladders, dice, players move in turns, the first to reach 100 wins (exact roll optional).</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>Game (board, players, turnIndex, state: IN_PROGRESS/WON/DRAW)   ← State (simple enum)
+Board (n, cells)       Player (id, symbol)       Move (row, col, player)
+WinRule «interface» (RowColDiagRule, ...)                          ← Strategy
+Snake &amp; ladder: Board{size, jumps: map&lt;int,int&gt;}, Dice «interface» (fair, crooked, test)</code></pre>
+<h4>Core code: O(1) win check per move</h4>
+```cpp
+class TicTacToe {
+    int n_; std::vector<std::vector<int>> cell_;            // 0 = empty, else player index+1
+    std::vector<std::vector<int>> rows_, cols_;              // [player][i] counts
+    std::vector<int> diag_, anti_;
+    int moves_ = 0, turn_ = 0, k_;
+public:
+    TicTacToe(int n, int k) : n_(n), cell_(n, std::vector<int>(n)), rows_(k, std::vector<int>(n)),
+                              cols_(k, std::vector<int>(n)), diag_(k), anti_(k), k_(k) {}
+    // returns winner index, -1 if none, throws on invalid move
+    int move(int player, int r, int c) {
+        if (player != turn_) throw InvalidMove("not your turn");
+        if (r < 0 || c < 0 || r >= n_ || c >= n_ || cell_[r][c]) throw InvalidMove("bad cell");
+        cell_[r][c] = player + 1; ++moves_; turn_ = (turn_ + 1) % k_;
+        if (++rows_[player][r] == n_ || ++cols_[player][c] == n_ ||
+            (r == c && ++diag_[player] == n_) || (r + c == n_ - 1 && ++anti_[player] == n_)) return player;
+        return -1;                                           // draw when moves_ == n*n
+    }
+};
+```
+<p>Careful: the short-circuit <code>||</code> above skips later counter increments once an earlier one wins. That's fine, because the game ends on a win. If you want to keep playing after a win (e.g. scoring), increment all counters first, then check.</p>
+<h4>Snake and ladder core</h4>
+```cpp
+int SnakeLadder::play(Player& p) {
+    int roll = dice_.roll();
+    int next = p.pos + roll;
+    if (next > size_) return p.pos;                           // exact landing rule (configurable)
+    if (auto it = jumps_.find(next); it != jumps_.end()) next = it->second;   // snake or ladder
+    p.pos = next;
+    return next;
+}
+```
+<h4>Twist: N×N and K players with an O(1) win check</h4>
+<p>The counters above: per player, row counts, column counts and two diagonals. Each move increments at most four counters and checks them against N, so it's O(1) per move and O(K·N) memory. For "K in a row" on a big board (Gomoku-style, win length L less than N), check only the 4 directions through the last move, counting contiguous cells up to L in each, which is O(L) per move.</p>
+
+@@ P3
+<h4>Requirements</h4>
+<ul><li>Slots with products, prices and stock. Accept coins and notes, select a product, dispense, return change, cancel and refund.</li>
+<li>Admin: restock and collect cash. Handle out-of-stock and "can't make change".</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>VendingMachine (context: state, credit, inventory, cashBox)
+State «interface»: Idle, HasMoney, Dispensing, OutOfService        ← State
+Inventory (slot → {product, qty}), CashBox (denomination → count)
+ChangeMaker (greedy with fallback / DP)                             ← Strategy (optional)
+Denomination enum with value                                        ← enum with behaviour</code></pre>
+<h4>Core code</h4>
+<p>The State-pattern code is in 4.3 (Behavioural patterns). The part interviewers dig into is change-making and atomicity:</p>
+```cpp
+std::optional<std::map<int,int>> CashBox::makeChange(int amount) const {
+    // bounded-coin change: try denominations high→low with backtracking (small sets, fast enough)
+    std::vector<int> d = denominationsDesc();
+    std::map<int,int> used;
+    std::function<bool(size_t,int)> go = [&](size_t i, int left) {
+        if (left == 0) return true;
+        if (i == d.size()) return false;
+        for (int k = std::min(left / d[i], count(d[i])); k >= 0; --k) {
+            used[d[i]] = k;
+            if (go(i + 1, left - k * d[i])) return true;
+        }
+        used.erase(d[i]); return false;
+    };
+    if (!go(0, amount)) return std::nullopt;
+    std::erase_if(used, [](auto& p){ return p.second == 0; });
+    return used;
+}
+
+void HasMoneyState::select(VendingMachine& m, SlotId s) {
+    if (!m.inventory().available(s)) return m.refundAndReset("sold out");
+    Money price = m.priceOf(s);
+    if (m.credit() < price) throw InsufficientCredit(price - m.credit());
+    auto change = m.cashBox().makeChange((m.credit() - price).paise());
+    if (!change) throw ExactChangeOnly();                       // stay in HasMoney; user can cancel
+    m.setState(m.dispensing());
+    m.commitSale(s, *change);   // decrement stock, add inserted cash, remove change coins: one step
+    m.dispense(s);
+    m.setState(m.inventory().empty() ? m.outOfService() : m.idle());
+}
+```
+<h4>Twist: a product runs out mid-transaction</h4>
+<p>Check stock <em>at selection</em>, not just at coin insertion. If the slot became empty (or the dispense sensor reports a jam), don't take the money: refund the full credit, which was never added to the cash box until <code>commitSale</code>, and return to Idle (or OutOfService if everything is empty). Because the sale is committed in one step only after every check passes, there's no state where money is taken without a product. A dispense failure after commit triggers a compensating refund plus OutOfService for that slot, and is logged for the operator.</p>
+
+@@ P4
+<h4>Requirements</h4>
+<ul><li>A catalogue of books (ISBN, title, author) with physical copies. Members borrow up to 5 copies for 14 days, return them, and pay fines for late returns.</li>
+<li>Search by title, author or ISBN. Reserve a book when no copy is available. Librarians add and remove copies.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>Book (isbn, title, authors)  ◇— BookCopy (barcode, status: AVAILABLE/BORROWED/RESERVED/LOST)
+Member (id, activeLoans, finesDue)    Loan (copy, member, borrowedAt, dueAt, returnedAt)
+Reservation (isbn, member, createdAt, status)  — FIFO queue per ISBN
+LendingService: borrow, return     ReservationService (Observer of "copy returned")
+LoanPolicy, FinePolicy «interface» ← Strategy     Repositories ← Repository
+Catalog: search by index (title/author → isbns)</code></pre>
+<h4>Core code</h4>
+```cpp
+std::expected<Loan, LendError> LendingService::borrow(MemberId mid, Barcode bc) {
+    auto member = members_.get(mid);
+    if (member.finesDue() > Money::zero()) return std::unexpected(LendError::FINES_DUE);
+    if (member.activeLoans() >= policy_.maxLoans()) return std::unexpected(LendError::LIMIT_REACHED);
+    auto copy = copies_.get(bc);
+    if (!copy.availableFor(mid)) return std::unexpected(LendError::NOT_AVAILABLE);  // reserved for someone else?
+    Loan loan{LoanId::next(), bc, mid, clock_.now(), clock_.now() + policy_.loanPeriod()};
+    copy.markBorrowed(); member.addLoan(loan.id());
+    loans_.save(loan); copies_.save(copy); members_.save(member);
+    return loan;
+}
+
+Money LendingService::giveBack(Barcode bc) {
+    auto loan = loans_.activeFor(bc);
+    loan.close(clock_.now());
+    Money fine = finePolicy_.fineFor(loan);                    // e.g. ₹5/day overdue, capped
+    if (fine > Money::zero()) members_.addFine(loan.member(), fine);
+    events_.publish(CopyReturned{bc, copies_.get(bc).isbn()}); // reservations react
+    return fine;
+}
+```
+<h4>Concurrency</h4>
+<p>Two members borrowing the last copy at once: make <code>copy.markBorrowed()</code> a conditional update (<code>WHERE status = 'AVAILABLE'</code>) or lock per copy.</p>
+<h4>Twist: a waitlist that notifies the next member on return</h4>
+<p><code>ReservationService</code> subscribes to <code>CopyReturned</code> (Observer). On return it pops the oldest PENDING reservation for that ISBN, marks the copy RESERVED for that member with a pickup deadline (say 48 h), and notifies them. If the deadline passes (a scheduled check), the reservation expires and the next member is offered the copy. <code>availableFor(member)</code> allows borrowing a RESERVED copy only by its holder. Queue order is FIFO by <code>createdAt</code>; priority rules (faculty first) would be a strategy.</p>
+
+@@ P5
+<h4>Requirements</h4>
+<ul><li>Log with levels (DEBUG, INFO, WARN, ERROR); a configurable minimum level per logger; multiple sinks (console, file, remote) with formats.</li>
+<li>Thread-safe; must not slow callers much.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>Logger (name, minLevel, appenders) — obtained from LoggerFactory/registry   ← Singleton-ish registry (inject)
+LogRecord (time, level, logger, thread, message, fields)
+Appender «interface»: Console, File(rolling), Http                         ← Strategy
+Formatter «interface»: Plain, Json                                          ← Strategy
+Level filtering per appender: handler chain                                 ← Chain of Responsibility
+AsyncAppender (decorator around any appender, with a queue)                 ← Decorator</code></pre>
+<h4>Core code</h4>
+```cpp
+enum class Level { DEBUG, INFO, WARN, ERROR };
+
+class Appender { public: virtual ~Appender() = default; virtual void append(const LogRecord&) = 0; virtual void flush() {} };
+
+class Logger {
+    std::string name_; std::atomic<Level> min_; std::vector<std::shared_ptr<Appender>> appenders_;
+public:
+    void log(Level l, std::string msg) {
+        if (l < min_.load(std::memory_order_relaxed)) return;    // cheap early exit
+        LogRecord r{Clock::now(), l, name_, std::this_thread::get_id(), std::move(msg)};
+        for (auto& a : appenders_) a->append(r);
+    }
+};
+
+class AsyncAppender : public Appender {                          // Decorator: makes any appender async
+    std::shared_ptr<Appender> inner_; BlockingQueue<LogRecord> q_{100'000}; std::jthread worker_;
+public:
+    explicit AsyncAppender(std::shared_ptr<Appender> in)
+        : inner_(std::move(in)), worker_([this]{ while (auto r = q_.pop()) inner_->append(*r); inner_->flush(); }) {}
+    void append(const LogRecord& r) override { q_.push(r); }    // or try_push + drop counter if full
+    ~AsyncAppender() override { q_.close(); }                    // worker drains, flushes, then joins
+};
+```
+<h4>Twist: async without losing order or dropping logs on shutdown</h4>
+<ul><li><strong>Order:</strong> a single FIFO queue with one consumer thread per appender preserves the global enqueue order (records from one thread stay in that thread's order).</li>
+<li><strong>No drops:</strong> a bounded queue that blocks producers when full (backpressure), or an explicit drop policy for DEBUG only, with a counter of dropped records.</li>
+<li><strong>Shutdown:</strong> <code>close()</code> the queue, let the worker drain everything and flush, and join before process exit. Also flush on fatal signals or crashes where possible. ERROR logs can be written synchronously as well, as a safety net.</li></ul>
+
+@@ P6
+<h4>Requirements</h4>
+<ul><li>Users post questions (with tags) and answers; comment; upvote and downvote questions and answers; accept an answer.</li>
+<li>Reputation changes with votes and accepts; search by tag or keyword; badges optional.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>User (id, reputation)    Question (id, author, title, body, tags, answers, acceptedAnswer?, votes)
+Answer (id, author, body, votes)   Comment   Tag   Vote (voter, target, +1/-1) — unique per (voter,target)
+VoteService → publishes VoteCast / AnswerAccepted                       ← Observer
+ReputationRules «interface» → ReputationService listens and applies     ← Strategy / rule table
+SearchIndex (tag → questionIds, inverted index for words)</code></pre>
+<h4>Core code</h4>
+```cpp
+struct VoteCast { UserId voter; PostId post; PostType type; UserId author; int value; int previous; };
+
+void VoteService::vote(UserId voter, PostId post, int value) {          // value ∈ {+1, -1, 0 (retract)}
+    auto p = posts_.get(post);
+    if (p.author() == voter) throw VoteError("cannot vote on own post");
+    int prev = votes_.upsert(voter, post, value);                        // UNIQUE(voter, post): idempotent
+    p.adjustScore(value - prev); posts_.save(p);
+    bus_.publish(VoteCast{voter, post, p.type(), p.author(), value, prev});
+}
+
+class ReputationRules { public: virtual ~ReputationRules() = default;
+    virtual std::vector<RepDelta> onVote(const VoteCast&) const = 0;
+    virtual std::vector<RepDelta> onAccept(const AnswerAccepted&) const = 0; };
+
+class DefaultRules : public ReputationRules {                             // +10 answer upvote, +5 question upvote,
+    std::vector<RepDelta> onVote(const VoteCast& v) const override {      // -2 to author on downvote, -1 to voter
+        auto pts = [&](int val) { return val > 0 ? (v.type == PostType::ANSWER ? 10 : 5) : val < 0 ? -2 : 0; };
+        std::vector<RepDelta> d{{v.author, pts(v.value) - pts(v.previous)}};
+        if (v.value < 0 && v.previous >= 0 && v.type == PostType::ANSWER) d.push_back({v.voter, -1});
+        return d;
+    }
+};
+```
+<h4>Twist: change reputation rules without touching vote handling</h4>
+<p>Vote handling only records votes and publishes events; it never computes reputation. <code>ReputationService</code> subscribes and applies whichever <code>ReputationRules</code> is configured, so new rules (downvotes cost the voter 1, a daily cap of 200) are a new class or config values. Store deltas in a <strong>reputation ledger</strong> (user, event ID, delta) rather than only a counter: it makes rule changes auditable, makes re-delivery idempotent (unique on event ID), and allows recomputing reputation under new rules.</p>
+
+@@ P7
+<h4>Requirements</h4>
+<ul><li>Users and groups; add an expense paid by one user, split EQUAL, EXACT or PERCENT among participants.</li>
+<li>Show balances (who owes whom) per user and group; settle up; simplify debts.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>User, Group(members)   Expense (id, paidBy, total, splits, type, description)   Split (user, amount)
+SplitStrategy «interface»: Equal, Exact, Percent                     ← Strategy (+ Factory by SplitType)
+BalanceSheet: map&lt;pair&lt;UserId,UserId&gt;, Money&gt; or net per user        ← one source of truth
+ExpenseService, SettlementService, DebtSimplifier                     ← Service + algorithm</code></pre>
+<h4>Core code</h4>
+```cpp
+class EqualSplit : public SplitStrategy {
+public:
+    std::expected<std::vector<Split>, SplitError>
+    split(Money total, const std::vector<SplitInput>& ps) const override {
+        int64_t n = ps.size(), base = total.paise() / n, rem = total.paise() % n;
+        std::vector<Split> out;
+        for (int64_t i = 0; i < n; ++i) out.push_back({ps[i].user, Money::paise(base + (i < rem ? 1 : 0))});
+        return out;                                         // ₹100 / 3 → 33.34, 33.33, 33.33: sums exactly
+    }
+};
+class PercentSplit : public SplitStrategy {
+    std::expected<std::vector<Split>, SplitError>
+    split(Money total, const std::vector<SplitInput>& ps) const override {
+        double sum = 0; for (auto& p : ps) sum += p.percent.value_or(-1);
+        if (std::abs(sum - 100.0) > 1e-9) return std::unexpected(SplitError::PERCENT_NOT_100);
+        std::vector<Split> out; int64_t given = 0;
+        for (auto& p : ps) { int64_t a = std::llround(total.paise() * *p.percent / 100.0); out.push_back({p.user, Money::paise(a)}); given += a; }
+        out.front().amount = out.front().amount.plus(Money::paise(total.paise() - given));   // fix rounding drift
+        return out;
+    }
+};
+
+void BalanceSheet::apply(const Expense& e) {                // net[u] > 0: u should receive
+    for (auto& s : e.splits()) if (s.user != e.paidBy()) {
+        net_[e.paidBy()] += s.amount.paise();
+        net_[s.user]     -= s.amount.paise();
+    }
+}
+```
+<h4>Twist: settle the group in the fewest transactions</h4>
+<p>Compute each person's <strong>net balance</strong>. Then greedily match the largest creditor with the largest debtor using two heaps: transfer <code>min(credit, debt)</code>, push back any remainder, and repeat. This gives at most n − 1 transfers and is what Splitwise-style apps do. The true minimum is NP-hard (it's about partitioning people into zero-sum subgroups, solvable with bitmask DP for small n of about 20 or fewer). Say both: greedy in production, exact DP if the interviewer insists on optimal.</p>
+```cpp
+std::vector<Transfer> simplify(const std::unordered_map<UserId, int64_t>& net) {
+    std::priority_queue<std::pair<int64_t, UserId>> cred, debt;
+    for (auto& [u, v] : net) { if (v > 0) cred.push({v, u}); else if (v < 0) debt.push({-v, u}); }
+    std::vector<Transfer> out;
+    while (!cred.empty() && !debt.empty()) {
+        auto [c, cu] = cred.top(); cred.pop(); auto [d, du] = debt.top(); debt.pop();
+        int64_t x = std::min(c, d); out.push_back({du, cu, Money::paise(x)});
+        if (c > x) cred.push({c - x, cu}); if (d > x) debt.push({d - x, du});
+    }
+    return out;
+}
+```
+
+@@ P8
+<h4>Requirements</h4>
+<ul><li>Cities, theatres, screens with seat layouts, movies, and shows (movie + screen + time). Search shows; view the seat map.</li>
+<li>Hold selected seats for 10 minutes, pay, confirm; release on timeout or failure; cancel with refund. Pricing per seat category, plus offers.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>Theatre ◆— Screen ◆— Seat (row, number, category)
+Show (movie, screen, start)  ◆— ShowSeat (seatId, status FREE/HELD/BOOKED, holder, holdUntil, price)
+Booking (id, user, show, seats, amount, status PENDING/CONFIRMED/CANCELLED/EXPIRED)  ← State (enum + transitions)
+SeatHoldService (locks, expiry)      PricingStrategy (category, weekend, offers)   ← Strategy
+PaymentGateway «interface» + adapters  ← Adapter     NotificationService (on BookingConfirmed) ← Observer</code></pre>
+<h4>Core code</h4>
+```cpp
+std::expected<Booking, BookingError>
+BookingService::hold(ShowId show, std::vector<SeatId> seats, UserId user) {
+    if (seats.empty() || seats.size() > 10) return std::unexpected(BookingError::INVALID_SEAT_COUNT);
+    std::sort(seats.begin(), seats.end());
+    auto now = clock_.now();
+    auto& showLock = locks_.forShow(show);                      // striped mutex per show
+    std::lock_guard l(showLock);
+    std::vector<SeatId> taken;
+    for (auto s : seats) if (!showSeats_.get(show, s).isFreeAt(now)) taken.push_back(s);   // expired holds count as free
+    if (!taken.empty()) return std::unexpected(BookingError::seatsUnavailable(taken));
+    Booking b = Booking::pending(BookingId::next(), user, show, seats, pricing_.quote(show, seats), now + 10min);
+    for (auto s : seats) showSeats_.hold(show, s, user, b.id(), b.expiresAt());
+    bookings_.save(b);
+    return b;
+}
+
+std::expected<Booking, BookingError> BookingService::confirm(BookingId id, PaymentToken tok) {
+    auto b = bookings_.get(id);
+    if (!b.isPendingAt(clock_.now())) return std::unexpected(BookingError::HOLD_EXPIRED);
+    auto r = payments_.charge(b.amount(), tok, IdempotencyKey{id.str()});   // no lock held here
+    std::lock_guard l(locks_.forShow(b.show()));
+    if (!r.ok()) { releaseSeats(b); b.markFailed(); bookings_.save(b); return std::unexpected(BookingError::PAYMENT_FAILED); }
+    if (!stillHeldBy(b)) { payments_.refund(r.txnId(), IdempotencyKey{"refund-" + id.str()});   // paid too late
+                           b.markExpired(); bookings_.save(b); return std::unexpected(BookingError::HOLD_EXPIRED); }
+    markBooked(b); b.confirm(r.txnId()); bookings_.save(b);
+    bus_.publish(BookingConfirmed{b.id(), b.user()});
+    return b;
+}
+```
+<h4>Twist: two users click the same seat in the same millisecond</h4>
+<p>Exactly one wins: whoever's check-and-hold acquires the show's lock (one process), or whose conditional update or <code>INSERT</code> hits the DB first (many instances). In SQL: <code>UPDATE show_seats SET status='HELD', holder=?, hold_until=? WHERE show_id=? AND seat_id IN (...) AND (status='FREE' OR (status='HELD' AND hold_until &lt; now()))</code> inside a transaction, requiring the affected row count to equal the number of seats (otherwise roll back). Back that with a unique constraint on <code>(show_id, seat_id)</code> in confirmed bookings. The loser gets a 409 with the taken seats and refreshes the map. Fairness ("who clicked first") isn't guaranteed or needed: the first to commit wins.</p>
+
+@@ P9
+<h4>Requirements</h4>
+<ul><li><code>allow(clientKey)</code> returns allow or deny according to configured limits (e.g. 100 per minute per user, 1000 per minute per API).</li>
+<li>Pluggable algorithms; thread-safe; low latency; tell the client when to retry.</li></ul>
+<h4>Algorithms</h4>
+<div class="tbl"><table><thead><tr><th>Algorithm</th><th>Idea</th><th>Trade-off</th></tr></thead><tbody>
+<tr><td>Fixed window</td><td>Counter per (key, minute)</td><td>Simple; 2× burst at window edges</td></tr>
+<tr><td>Sliding log</td><td>Timestamps of each request in a deque</td><td>Exact; memory O(limit) per key</td></tr>
+<tr><td>Sliding window counter</td><td>Current + previous window weighted by overlap</td><td>Close approximation, O(1) memory</td></tr>
+<tr><td>Token bucket</td><td>Tokens refill at a rate up to capacity</td><td>Allows bursts up to capacity; the usual choice</td></tr>
+<tr><td>Leaky bucket</td><td>Queue drained at a fixed rate</td><td>Smooths output; adds latency</td></tr>
+</tbody></table></div>
+<h4>Core code</h4>
+```cpp
+class RateLimitAlgorithm {                      // one instance per key
+public:
+    virtual ~RateLimitAlgorithm() = default;
+    virtual Decision tryAcquire(TimePoint now) = 0;
+};
+class SlidingWindowCounter : public RateLimitAlgorithm {
+    int64_t limit_; std::chrono::milliseconds win_; int64_t curStart_ = 0, cur_ = 0, prev_ = 0; std::mutex m_;
+public:
+    Decision tryAcquire(TimePoint now) override {
+        std::lock_guard l(m_);
+        int64_t t = ms(now), start = t - t % win_.count();
+        if (start != curStart_) { prev_ = (start - curStart_ == win_.count()) ? cur_ : 0; cur_ = 0; curStart_ = start; }
+        double weight = 1.0 - double(t - start) / win_.count();
+        if (prev_ * weight + cur_ + 1 > limit_) return Decision::deny(Duration(win_.count() - (t - start)));
+        ++cur_; return Decision::allow(limit_ - cur_);
+    }
+};
+
+class RateLimiter {
+    struct Rule { std::string name; std::function<std::string(const Request&)> key; std::function<std::unique_ptr<RateLimitAlgorithm>()> make; };
+    std::vector<Rule> rules_;
+    ShardedMap<std::string, std::unique_ptr<RateLimitAlgorithm>> buckets_;   // lock per shard
+    Clock& clock_;
+public:
+    Decision check(const Request& r) {
+        for (auto& rule : rules_) {                    // every rule must pass
+            auto& algo = buckets_.getOrCreate(rule.name + ":" + rule.key(r), rule.make);
+            if (auto d = algo.tryAcquire(clock_.now()); !d.allowed) return d;
+        }
+        return Decision::allow();
+    }
+};
+```
+<h4>Twist: per-user and per-API limits at once, then Redis</h4>
+<p>Multiple rules, each with its own key function (<code>user:{id}</code>, <code>api:{path}</code>, <code>user+api</code>), all of which must allow. One subtlety: if rule 1 consumes a token and rule 2 denies, rule 1's token was wasted. Either check all rules first and then consume, or accept the slight over-count. For Redis, run a <strong>Lua script</strong> per request that does refill-check-take (token bucket) or <code>INCR</code> plus <code>EXPIRE</code> (fixed window) atomically on the server, for all keys in one call. Use the Redis server's time (<code>TIME</code>) rather than app clocks, set TTLs on keys, and decide fail-open vs fail-closed when Redis is unreachable (usually fail-open with a local fallback limiter).</p>
+
+@@ P10
+<h4>Requirements</h4>
+<ul><li><code>get(k)</code> and <code>put(k, v)</code> in O(1); fixed capacity; evict the least recently used (or least frequently used).</li>
+<li>Pluggable eviction; optional TTL; thread-safe.</li></ul>
+<h4>Core code: LRU</h4>
+```cpp
+template <class K, class V>
+class LruCache {
+    size_t cap_;
+    std::list<std::pair<K, V>> items_;                                   // front = most recently used
+    std::unordered_map<K, typename std::list<std::pair<K, V>>::iterator> pos_;
+public:
+    explicit LruCache(size_t cap) : cap_(cap) {}
+    std::optional<V> get(const K& k) {
+        auto it = pos_.find(k);
+        if (it == pos_.end()) return std::nullopt;
+        items_.splice(items_.begin(), items_, it->second);               // move to front, O(1)
+        return it->second->second;
+    }
+    void put(const K& k, V v) {
+        if (auto it = pos_.find(k); it != pos_.end()) {
+            it->second->second = std::move(v); items_.splice(items_.begin(), items_, it->second); return;
+        }
+        if (items_.size() == cap_) { pos_.erase(items_.back().first); items_.pop_back(); }
+        items_.emplace_front(k, std::move(v)); pos_[k] = items_.begin();
+    }
+};
+```
+<h4>LFU in O(1)</h4>
+```cpp
+// key -> {value, freq, iterator in its freq list}; freq -> list of keys (front = most recent); track minFreq
+void LfuCache::touch(Node& n) {
+    auto& oldList = byFreq_[n.freq]; oldList.erase(n.it);
+    if (oldList.empty()) { byFreq_.erase(n.freq); if (minFreq_ == n.freq) ++minFreq_; }
+    ++n.freq; byFreq_[n.freq].push_front(n.key); n.it = byFreq_[n.freq].begin();
+}
+// evict: key = byFreq_[minFreq_].back(); a new key always sets minFreq_ = 1
+```
+<h4>Twist: per-key TTL, thread-safe without one global lock</h4>
+<ul><li><strong>TTL:</strong> store <code>expiresAt</code> per entry; <code>get</code> treats expired as a miss and removes it (lazy expiry). Add active cleanup through a min-heap or timer wheel by expiry, processed by a background sweeper, so memory is reclaimed for keys never read again. Inject the clock.</li>
+<li><strong>Concurrency:</strong> shard into N independent LRU caches by key hash, each with its own mutex (the code in 5.3). LRU becomes per-shard (approximate globally), which is acceptable. Alternatives: CLOCK or sampled LRU (Redis-style) to let reads avoid exclusive locks, or Caffeine-style buffered read recording. One global lock is fine to mention as version 1.</li></ul>
+
+@@ P11
+<h4>Requirements</h4>
+<ul><li>A building with F floors and E elevators; hall calls (floor + direction) and car calls (target floor).</li>
+<li>Elevators move, stop, open and close doors; capacity; maintenance mode; minimise wait time.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>ElevatorController (dispatcher)  — DispatchStrategy «interface»: Nearest, LOOK-aware, Zoned  ← Strategy
+Elevator (id, floor, direction, state, upStops: set&lt;int&gt;, downStops: set&lt;int,greater&gt;)       ← State
+States: IDLE, MOVING_UP, MOVING_DOWN, DOORS_OPEN, MAINTENANCE
+HallButton/Display observe elevator events                                                ← Observer
+Request (floor, direction?) — external vs internal</code></pre>
+<h4>Core code</h4>
+```cpp
+class Elevator {
+    int floor_ = 0; Direction dir_ = Direction::IDLE;
+    std::set<int> up_; std::set<int, std::greater<int>> down_;
+    std::mutex m_;
+public:
+    void addStop(int f) { std::lock_guard l(m_); (f >= floor_ ? (void)up_.insert(f) : (void)down_.insert(f)); }
+    // LOOK: keep going in the current direction while stops remain, then reverse
+    void step() {
+        std::lock_guard l(m_);
+        if (dir_ != Direction::DOWN && !up_.empty()) { dir_ = Direction::UP; moveTowards(*up_.begin()); if (floor_ == *up_.begin()) { up_.erase(up_.begin()); openDoors(); } }
+        else if (!down_.empty()) { dir_ = Direction::DOWN; moveTowards(*down_.begin()); if (floor_ == *down_.begin()) { down_.erase(down_.begin()); openDoors(); } }
+        else dir_ = Direction::IDLE;
+    }
+    int costFor(const HallCall& c) const;   // used by dispatcher
+};
+
+class NearestCarStrategy : public DispatchStrategy {
+public:
+    Elevator& choose(std::vector<Elevator*>& cars, const HallCall& c) override {
+        return **std::min_element(cars.begin(), cars.end(), [&](auto* a, auto* b){ return a->costFor(c) < b->costFor(c); });
+    }
+};
+```
+<h4>Twist: dispatch across four elevators to minimise wait time</h4>
+<p>Score each car for a hall call with an estimated time of arrival:</p>
+<ul><li><strong>Idle car:</strong> the distance to the call.</li>
+<li><strong>Car moving toward the call in the same direction</strong> (it will pass the floor): the distance plus its intermediate stops × the dwell time.</li>
+<li><strong>Otherwise:</strong> the distance to the end of its current run, plus the distance back, plus stops.</li></ul>
+<p>Add penalties for full cars and cars in maintenance, and pick the minimum. Re-evaluate assignments periodically (destination dispatch systems re-assign). Zoning (cars 1–2 serve floors 1–20) and parking idle cars at the lobby in the morning peak are further strategies. Because dispatch is a Strategy, you can simulate and compare policies on recorded traffic.</p>
+
+@@ P12
+<h4>Requirements</h4>
+<ul><li><code>mkdir -p</code>, <code>ls</code>, <code>touch</code>/write and read files, <code>rm</code>, absolute and relative paths with <code>.</code> and <code>..</code>, sizes, optional permissions.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>Node «abstract» (name, parent*, createdAt, perms) — File (content) , Directory (children: map&lt;string, unique_ptr&lt;Node&gt;&gt;)  ← Composite
+FileSystem (root, cwd): resolve(path), mkdir, ls, write, read, rm, mv, find
+PathParser: split on '/', handle "", ".", ".."</code></pre>
+<h4>Core code</h4>
+```cpp
+Directory* FileSystem::resolveDir(std::string_view path, bool create) {
+    Directory* cur = path.starts_with('/') ? &root_ : cwd_;
+    for (auto part : split(path, '/')) {
+        if (part.empty() || part == ".") continue;
+        if (part == "..") { if (cur->parent()) cur = cur->parent(); continue; }
+        Node* next = cur->child(part);
+        if (!next) { if (!create) throw FsError("no such directory: " + std::string(part)); next = cur->addDir(std::string(part)); }
+        auto* d = dynamic_cast<Directory*>(next);           // acceptable here: a path step must be a directory
+        if (!d) throw FsError("not a directory: " + std::string(part));
+        cur = d;
+    }
+    return cur;
+}
+std::vector<std::string> FileSystem::ls(std::string_view path) {
+    auto [dir, last] = splitLast(path);
+    Directory* d = resolveDir(dir, false);
+    if (Node* n = last.empty() ? d : d->child(last); n && n->isFile()) return {n->name()};
+    return resolveDir(path, false)->sortedChildNames();     // std::map keeps names sorted
+}
+```
+<h4>Twist: <code>mv</code> and <code>find -name</code> with wildcards</h4>
+<ul><li><strong><code>mv src dst</code>:</strong> resolve the source node and its parent, resolve the destination (if <code>dst</code> is an existing directory, move <em>into</em> it, keeping the name; otherwise rename to the last path component). Refuse moving a directory into its own subtree (walk up from the destination's parents checking for the source). Then transfer the <code>unique_ptr</code> from the old parent's map to the new one and update <code>parent</code>. That's O(depth); no copying.</li>
+<li><strong><code>find path -name "*.log"</code>:</strong> DFS from the resolved directory, matching each name against a glob matcher. Convert <code>*</code> and <code>?</code> to a small DP or two-pointer wildcard match (LeetCode 44 style), and yield full paths. Make the matcher a <code>Predicate</code> strategy so <code>-type f</code>, <code>-size +10k</code> and AND/OR combinations compose (Specification pattern).</li></ul>
+
+@@ P13
+<h4>Requirements</h4>
+<ul><li>Rooms (capacity, amenities); book a room for a time interval; no overlapping bookings; cancel; search free rooms for an interval and capacity.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>Room (id, capacity, features)   Booking (id, room, interval [start, end), organiser, status)
+RoomCalendar per room: ordered map start → booking (interval tree in spirit)
+RoomSelectionStrategy «interface»: SmallestFit, Nearest, LeastUsed        ← Strategy
+BookingService (lock per room), RecurrenceRule (daily/weekly, until/count)</code></pre>
+<h4>Core code: O(log n) conflict check</h4>
+```cpp
+class RoomCalendar {
+    std::map<TimePoint, Booking> byStart_;          // non-overlapping, sorted by start
+    std::mutex m_;
+    bool freeLocked(TimePoint s, TimePoint e) const {
+        auto it = byStart_.lower_bound(s);           // first booking starting at or after s
+        if (it != byStart_.end() && it->first < e) return false;                         // starts inside [s, e)
+        if (it != byStart_.begin() && std::prev(it)->second.end() > s) return false;     // previous runs into s
+        return true;
+    }
+public:
+    bool tryBook(const Booking& b) {
+        std::lock_guard l(m_);
+        if (!freeLocked(b.start(), b.end())) return false;
+        byStart_.emplace(b.start(), b); return true;
+    }
+};
+```
+<p>Half-open intervals <code>[start, end)</code> make back-to-back meetings (10:00–11:00 then 11:00–12:00) legal.</p>
+<h4>Twist: recurring meetings and the nearest free slot</h4>
+<ul><li><strong>Recurring:</strong> expand the rule into occurrences over a horizon (say 6 months), check all of them under the room's lock (all-or-nothing, or report the conflicting dates and let the user book the rest), and store a series ID on each occurrence so "edit this and following" works.</li>
+<li><strong>Nearest free slot:</strong> walk the sorted bookings from the requested start, looking for the first gap of at least the required duration within working hours. For "any room", merge each candidate room's next gap with a min-heap and choose by earliest start, then the room strategy. Under concurrency, re-validate with <code>tryBook</code>, because a suggestion is not a reservation.</li></ul>

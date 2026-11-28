@@ -1,0 +1,203 @@
+@@ 7.1
+<p>The machine coding round rewards whoever has working, structured code earliest. Have a skeleton you can type from memory in 3 minutes, so all your thinking goes into the problem.</p>
+<pre><code>splitwise/
+├── CMakeLists.txt            # or: g++ -std=c++20 -O1 -Wall -Wextra -fsanitize=address,undefined src/*.cpp
+├── src/
+│   ├── main.cpp              # driver: wires objects, runs scenarios
+│   ├── model/                # User, Group, Expense, Split, Money (value objects + entities)
+│   ├── strategy/             # SplitStrategy + Equal/Exact/Percent
+│   ├── service/              # ExpenseService, BalanceService
+│   ├── repository/           # interfaces + InMemory* implementations
+│   └── error/                # error enums / exception types
+└── tests/                    # a few asserts or GoogleTest for the tricky rules</code></pre>
+<pre><code># CMakeLists.txt (minimal)
+cmake_minimum_required(VERSION 3.20)
+project(splitwise CXX)
+set(CMAKE_CXX_STANDARD 20)
+add_compile_options(-Wall -Wextra -fsanitize=address,undefined)
+add_link_options(-fsanitize=address,undefined)
+file(GLOB_RECURSE SRC src/*.cpp)
+add_executable(app ${SRC})</code></pre>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>A single-file solution is acceptable when time is tight, if it's organised in clear sections (models, strategies, services, repositories, driver). Splitting into headers costs time; many Indian machine-coding rounds accept one file.</li>
+<li>Turn on warnings and sanitizers (<code>-fsanitize=address,undefined</code>) from minute one: they catch dangling references in C++ before the demo does.</li>
+<li>Header-only classes (definitions inside the class) are fine for interviews and avoid <code>.h</code>/<code>.cpp</code> duplication.</li>
+<li>Know your compiler's C++20/23 support (<code>std::expected</code> needs C++23 and a recent GCC or Clang). Have a fallback <code>Result&lt;T, E&gt;</code> struct ready.</li>
+<li>Practise on the machine and editor you'll use; online IDE rounds often lack CMake, so be able to build with a single <code>g++</code> line.</li>
+</ul></div>
+--
+<p>Yes, with practice. Template from memory: the folder tree above, a one-line build command, <code>main.cpp</code> with a <code>runScenario(name, fn)</code> helper that prints PASS or FAIL and catches exceptions, and a tiny <code>Money</code> and <code>Id</code> header you reuse. Time it at home: if it's above 3 minutes, simplify it until it isn't.</p>
+--
+<ul><li><strong>model/</strong>: <code>User</code>, <code>Group</code>, <code>Expense</code>, <code>Split</code>, <code>Money</code>, <code>SplitType</code>.</li>
+<li><strong>strategy/</strong>: <code>SplitStrategy</code>, <code>EqualSplit</code>, <code>ExactSplit</code>, <code>PercentSplit</code>, <code>SplitStrategyFactory</code>.</li>
+<li><strong>repository/</strong>: <code>UserRepository</code>, <code>GroupRepository</code>, <code>ExpenseRepository</code> (interfaces) plus <code>InMemory*</code>.</li>
+<li><strong>service/</strong>: <code>ExpenseService</code> (add expense), <code>BalanceService</code> (balances, simplify), <code>SettlementService</code>.</li>
+<li><strong>error/</strong>: <code>SplitError</code>, <code>NotFound</code>.</li>
+<li><strong>main.cpp</strong> or <strong>cli/</strong>: parse commands (<code>EXPENSE u1 1000 4 u1 u2 u3 u4 EQUAL</code>) and print balances.</li></ul>
+--
+<pre><code>class UserRepository {
+public:
+    virtual ~UserRepository() = default;
+    virtual void save(const User&amp;) = 0;
+    virtual std::optional&lt;User&gt; findById(const UserId&amp;) const = 0;
+    virtual std::vector&lt;User&gt; findAll() const = 0;
+};
+
+class InMemoryUserRepository : public UserRepository {
+    std::unordered_map&lt;UserId, User&gt; users_;
+    mutable std::shared_mutex m_;
+public:
+    void save(const User&amp; u) override { std::unique_lock l(m_); users_.insert_or_assign(u.id(), u); }
+    std::optional&lt;User&gt; findById(const UserId&amp; id) const override {
+        std::shared_lock l(m_); auto it = users_.find(id);
+        return it == users_.end() ? std::nullopt : std::optional(it-&gt;second);
+    }
+    std::vector&lt;User&gt; findAll() const override {
+        std::shared_lock l(m_); std::vector&lt;User&gt; v; for (auto&amp; [_, u] : users_) v.push_back(u); return v;
+    }
+};</code></pre>
+<p>Services take <code>UserRepository&amp;</code>, so a <code>PostgresUserRepository</code> can replace this without touching them. Returning copies (not references) keeps callers from holding pointers into a map that may rehash.</p>
+--
+<p>Describe your own, for example: "Five folders: model, strategy, service, repository, error, plus <code>main.cpp</code> with a scenario runner, a <code>Money</code> value object and typed IDs. About 2–3 minutes to type, because it's the same every time." Interviewers like hearing that you have a practised routine; it signals experience.</p>
+--
+<p>In the <strong>driver or CLI layer</strong> (<code>main.cpp</code>, <code>CommandParser</code>). It converts text into domain types (<code>UserId</code>, <code>Money</code>, <code>SplitType</code>) and calls services. Never in a service, because services should be reusable from any interface (CLI, HTTP, tests, a message consumer) and shouldn't know input formats. Parsing errors are reported at the edge with friendly messages; domain errors come back from the services as typed results.</p>
+--
+<p>Name folders after <strong>design roles</strong> (<code>model</code>, <code>strategy</code>, <code>service</code>, <code>repository</code>) or, for larger problems, after <strong>domain modules</strong> (<code>booking/</code>, <code>pricing/</code>, <code>payment/</code>, each with its own model and service). Then the tree itself says "pricing is pluggable" (a <code>pricing/strategy/</code> folder with three files). File names match class names, one main class per file. Avoid <code>utils/</code> and <code>common/</code> dumping grounds.</p>
+
+@@ 7.2
+<div class="tbl"><table><thead><tr><th>Minutes</th><th>Do</th><th>Output</th></tr></thead><tbody>
+<tr><td>0–10</td><td>Read, clarify, list must-haves vs nice-to-haves, sketch the entities</td><td>Numbered requirements; a class list on paper</td></tr>
+<tr><td>10–20</td><td>Skeleton, models, interfaces for the extension points</td><td>Compiling project with models</td></tr>
+<tr><td>20–55</td><td>Core services for the must-haves, in-memory repos, driver scenario per feature</td><td>A demoable happy path</td></tr>
+<tr><td>55–75</td><td>Validation, error paths, concurrency where asked, nice-to-haves</td><td>Failure scenarios in the driver</td></tr>
+<tr><td>75–85</td><td>One or two tests for the trickiest rule, clean names, remove dead code</td><td>Tests pass</td></tr>
+<tr><td>85–90</td><td>The checklist, then rehearse the demo and trade-offs</td><td>Calm walkthrough</td></tr>
+</tbody></table></div>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li><strong>Compile every 10–15 minutes.</strong> C++ template errors pile up fast; ten small fixes are easier than one wall of errors at minute 80.</li>
+<li>Build features <strong>vertically</strong> (model, service, driver scenario for one feature) rather than all models, then all services. You'll always have something to demo.</li>
+<li>If the problem statement says "bonus" or "good to have", it's for after the core is runnable. Don't touch it before then.</li>
+<li>Stubs that compile (<code>throw NotImplemented("percent split")</code>) let you show the design even when time runs out.</li>
+</ul></div>
+--
+<p>My split for 90 minutes: requirements and design 10, skeleton and models 10, core logic 35, driver and demo scenarios (built alongside) 10, validation, errors and extras 15, tests and cleanup 7, checklist and demo prep 3. Write it at the top of your notes and check the clock at each boundary.</p>
+--
+<p>The three that form the <strong>core flow</strong>, the ones every other requirement depends on, and that the interviewer will demo first. For Splitwise: add users and groups, add an expense with an equal split, show balances. Then exact and percent splits (cheap once the strategy exists), then simplify debts, then history. Rule: dependencies first, then what's most visible in the demo, then whatever adds the most design signal (the extension points).</p>
+--
+<ul><li>Write each class so it compiles immediately (even if methods are stubs), and build after every class or two.</li>
+<li>Add a driver scenario as soon as each feature works, so the demo grows with the code.</li>
+<li>Never leave a half-refactor across several files: finish it or revert it.</li>
+<li>If something fails to compile and you're stuck for 3 minutes, comment it out, add a TODO, and move on.</li></ul>
+<p>The aim is that at <em>any</em> minute you could stop and show working code.</p>
+--
+<p>Run it, and log the time per phase. Typical leaks: over-long clarification, designing too many classes before writing any code, fighting compiler errors in templates, and building a fancy CLI parser. After the run, fix the biggest leak in the next attempt: a premade skeleton, simpler signatures, or a hard-coded driver instead of a parser.</p>
+--
+<p>Pick the feature that's <strong>most valuable to the evaluation</strong>, usually the one that exercises your extension point or the concurrency requirement, and finish it end to end with a demo scenario. For the other, write the interface and a stub implementation (or a short comment on the approach) and mention it in the walkthrough: "Feature X: here's where it plugs in; it would be a new strategy class". Then reserve the last 10 minutes for the checklist. A working subset beats two broken features.</p>
+--
+<ul><li>Make sure it <strong>compiles</strong>; stub what's missing with clear <code>NotImplemented</code> errors.</li>
+<li>Show the <strong>interfaces and wiring</strong> that the missing part would use, which proves the design accommodates it.</li>
+<li><strong>Narrate</strong> the remaining steps precisely: classes, algorithm, edge cases.</li>
+<li>List known gaps yourself before the interviewer finds them (validation not done for X, not thread-safe in Y). Honesty here reads as seniority.</li></ul>
+
+@@ 7.3
+<p>Reviewers skim your code for a short list of signals. Write to it deliberately:</p>
+<ol><li>It compiles and runs, and the demo covers requirements and failures.</li>
+<li>Separation into models, services, repositories and strategies.</li>
+<li>Extension points behind interfaces (the ones the problem hints at).</li>
+<li>Clear names, short methods (most under 20 lines), no deep nesting.</li>
+<li>Validation with specific errors; no silent failures.</li>
+<li>No magic numbers: config or constructor parameters.</li>
+<li>Encapsulation: no public mutable fields; const-correctness.</li>
+<li>Concurrency addressed where it matters.</li>
+<li>No duplicated logic; no dead code or commented-out blocks.</li>
+<li>A couple of tests for the trickiest rule.</li></ol>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>C++-specific signals reviewers notice: RAII everywhere (no naked <code>new</code>/<code>delete</code>), <code>const&amp;</code> parameters, <code>override</code>, <code>enum class</code>, <code>std::optional</code> instead of null pointers or sentinel values, and no <code>using namespace std;</code> in headers.</li>
+<li>Prefer <code>std::unordered_map</code> for lookups and say why (O(1) average). Use <code>std::map</code> when you need ordering (time slots, price levels).</li>
+<li>Print readable driver output ("Booking B1 CONFIRMED for seats A1, A2"), not dumps of internals.</li>
+</ul></div>
+--
+<pre><code>// Before: everything inline
+// After: reads like the requirement
+Receipt CheckoutService::checkout(const CartId&amp; id, const PaymentInfo&amp; p) {
+    Cart cart = loadActiveCart(id);
+    ensureItemsInStock(cart);
+    PriceBreakdown price = priceWithOffers(cart);
+    Reservation hold = reserveStock(cart);
+    PaymentResult paid = chargeOrRelease(price.total(), p, hold);
+    Order order = createOrder(cart, price, paid);
+    notifyOrderPlaced(order);
+    return Receipt::of(order, price);
+}</code></pre>
+<p>Each step is a well-named private method or collaborator call at one level of abstraction. The top-level method is now its own documentation, and each step is testable and replaceable.</p>
+--
+<ul><li>Non-positive or zero amounts: <code>INVALID_AMOUNT</code>.</li>
+<li>Unknown user or group: <code>USER_NOT_FOUND</code>, <code>GROUP_NOT_FOUND</code>.</li>
+<li>Payer or participant not in the group: <code>USER_NOT_IN_GROUP</code>.</li>
+<li>Empty participant list or duplicate participants: <code>INVALID_PARTICIPANTS</code>.</li>
+<li>Exact split whose amounts don't sum to the total: <code>EXACT_SUM_MISMATCH</code> (show the expected and actual totals).</li>
+<li>Percent split not summing to 100, or a negative percent: <code>PERCENT_NOT_100</code>, <code>INVALID_PERCENT</code>.</li>
+<li>Settlement larger than what's owed (optionally allowed as an advance): <code>OVERPAYMENT</code>.</li></ul>
+<p>Return them as typed errors (<code>std::expected</code>) with a clear message in the driver output.</p>
+--
+<pre><code>struct ParkingConfig {
+    std::chrono::minutes freeMinutes{15};
+    int64_t hourlyRatePaise{4000};
+    std::chrono::minutes holdTtl{10};
+    int maxSeatsPerBooking{10};
+};
+class SlabPricing : public PricingStrategy {
+    std::vector&lt;Slab&gt; slabs_;                          // injected, not hard-coded
+public:
+    explicit SlabPricing(std::vector&lt;Slab&gt; s) : slabs_(std::move(s)) {}
+};
+// main(): ParkingConfig cfg = loadConfig("config.json");  or defaults in code, in ONE place</code></pre>
+<p>Rates, limits, timeouts and capacities come through constructors or config structs, so tests can use small values (a 1-second TTL) and the business can change them without editing logic.</p>
+--
+<p>Run the 10 signals above against each Phase 6 solution and score each 0–2. The usual weak spots: driver logic leaking into <code>main</code>, missing validation on the second and third split types, magic numbers in pricing, public fields in models, and missing error output in the demo. Fix the two lowest scores before the next mock.</p>
+--
+<p>Concretely: <strong>a new variant of an anticipated kind can be added by writing a new class and registering it, without modifying existing tested classes</strong>, and the change is localised (one module). Show it live: "a new split type is <code>class SharesSplit : SplitStrategy</code> plus one line in the factory". Also: no hard-coded values that will obviously change, and no <code>switch</code> on type spread across files.</p>
+--
+<p><strong>Acceptable:</strong> in-memory storage, no real persistence or network, a hard-coded driver instead of a full CLI parser, coarse locks, simplified IDs (an atomic counter), fewer DTOs or layers, skipping auth, and single-file code organised in sections.</p>
+<p><strong>Costly:</strong> code that doesn't compile or run, all logic in <code>main</code> or one god class, <code>switch</code> on type where an extension was asked for, no validation, floats for money, silent failures, ignoring stated concurrency requirements, and copy-pasted logic between variants.</p>
+
+@@ 7.4
+<p>Around minute 60 the interviewer adds a requirement. They're testing three things: whether your design absorbs it, how fast you adapt, and whether you stay calm and communicative.</p>
+<ol><li><strong>Restate</strong> the new requirement and ask one clarifying question.</li>
+<li><strong>Locate the seam:</strong> "This is a new split strategy" or "this is a new state".</li>
+<li><strong>Say the diff</strong> before typing: new class X, one registration line, one validation.</li>
+<li><strong>Implement, add a driver scenario, run.</strong></li></ol>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>If the twist doesn't fit your design, say so honestly and propose the minimal refactor. Pretending it fits looks worse.</li>
+<li>Trade-off sentences have a shape: "I chose X over Y because Z; it costs W; I'd revisit if V".</li>
+<li>When you spot a bug in your own demo, saying "found a bug, here's the cause, here's the fix" scores better than hoping nobody noticed.</li>
+</ul></div>
+--
+<pre><code>// new file: strategy/PercentSplit.h
+class PercentSplit : public SplitStrategy {
+    std::expected&lt;std::vector&lt;Split&gt;, SplitError&gt;
+    split(Money total, const std::vector&lt;SplitInput&gt;&amp; ps) const override;   // validates sum == 100, fixes rounding
+};
+// SplitType.h:     enum class SplitType { EQUAL, EXACT, PERCENT };   // +1 value
+// main.cpp:        factory.registerStrategy(SplitType::PERCENT, std::make_unique&lt;PercentSplit&gt;());
+// CommandParser:   accept "PERCENT" tokens followed by percentages
+// driver:          scenario "dinner 1200 split 50/30/20" + one failing "60/30/20"</code></pre>
+<p>One new class, one enum value, one registration, a parser tweak, and a demo scenario. <code>ExpenseService</code> and the balance code don't change.</p>
+--
+<p>"I used a hash map from seat ID to seat state because the hot operations, check and hold, are lookups by ID, which are O(1) instead of O(n) scans; the cost is no ordering, which I don't need here."</p>
+--
+<pre><code>int main() {
+    App app = App::wireInMemory();                               // composition root
+    scenario("1. equal split", [&amp;]{ app.addExpense("u1", 1200, {"u1","u2","u3"}, SplitType::EQUAL); app.printBalances(); });
+    scenario("2. exact split", [&amp;]{ app.addExpense("u2", 500, {{"u1",200},{"u3",300}}, SplitType::EXACT); app.printBalances(); });
+    scenario("3. percent split", [&amp;]{ app.addExpense("u3", 1000, {{"u1",50},{"u2",50}}, SplitType::PERCENT); app.printBalances(); });
+    scenario("4. FAIL exact sum mismatch", [&amp;]{ expectError(app.addExpense("u1", 100, {{"u2",30},{"u3",30}}, SplitType::EXACT), SplitError::EXACT_SUM_MISMATCH); });
+    scenario("5. FAIL unknown user", [&amp;]{ expectError(app.addExpense("ghost", 100, {"u1"}, SplitType::EQUAL), SplitError::USER_NOT_FOUND); });
+}
+// scenario() prints "=== name ===", runs, catches exceptions and prints PASS/FAIL so the demo never crashes.</code></pre>
+--
+<p>Pick 3 likely twists per Phase 6 problem (they're in each problem's twist column, plus "make it thread-safe" and "add persistence"). Give yourself 10–15 minutes per twist on your existing code, timed. Track which twists forced big refactors: those mark missing seams to add in your standard design for that problem.</p>
+--
+<p>"The services depend on repository interfaces, so I'd add <code>Pg*Repository</code> implementations; no service code changes. Tables map from aggregates (e.g. <code>bookings</code>, <code>show_seats</code> with <code>UNIQUE(show_id, seat_id)</code> and a <code>status</code> plus <code>held_until</code>). The concurrency guarantees move from in-memory locks to DB mechanisms: conditional updates, unique constraints, transactions around each service command. I'd add a unit-of-work or transaction boundary in the service layer, indexes for the hot queries, and an outbox table for events." That covers it in about 2 minutes.</p>
+--
+<p>Stop and name it: "There's a bug: the balance didn't update for the payer because I skipped the payer in the loop. The fix is here." Fix it, rerun the scenario, and if time is short, explain the fix without implementing it. Interviewers treat calm self-correction as a positive signal; hiding it, or blaming the environment, is negative.</p>

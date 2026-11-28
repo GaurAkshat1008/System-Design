@@ -1,0 +1,1399 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LLD Level 4: The 26 classic problems and machine coding</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="roadmap-store" content="LLD Roadmap: Basic to Expert">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>/* Layout: header band, then a sticky contents rail beside a single 46rem reading column. Engineering-notebook feel. */
+:root {
+  --bg: #F4F5F8;
+  --surface: #FFFFFF;
+  --fg: #151A22;
+  --muted: #586273;
+  --line: #DCE0E8;
+  --accent: #2F4BD0;
+  --accent-soft: #E7EBFC;
+  --key: #0E6B59;
+  --key-soft: #E1F3EE;
+  --tip: #8F5500;
+  --tip-soft: #FFF2DC;
+  --warn: #B3261E;
+  --warn-soft: #FCE8E6;
+  --code-bg: #ECEFF4;
+  --f-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0E1116; --surface: #161A21; --fg: #E5E8EE; --muted: #98A1B0; --line: #29303B;
+    --accent: #93A6FF; --accent-soft: #1D2646; --key: #5FD0B5; --key-soft: #112C26;
+    --tip: #F0B458; --tip-soft: #2D2313; --warn: #FF8D84; --warn-soft: #321A18; --code-bg: #1B2029;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0E1116; --surface: #161A21; --fg: #E5E8EE; --muted: #98A1B0; --line: #29303B;
+  --accent: #93A6FF; --accent-soft: #1D2646; --key: #5FD0B5; --key-soft: #112C26;
+  --tip: #F0B458; --tip-soft: #2D2313; --warn: #FF8D84; --warn-soft: #321A18; --code-bg: #1B2029;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  background: var(--bg); color: var(--fg);
+  font-family: var(--f-body); font-size: 16px; line-height: 1.65;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+a { color: var(--accent); text-underline-offset: 2px; }
+a:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+
+.masthead { max-width: 76rem; margin: 0 auto; padding-block: 2.5rem 1.75rem; border-bottom: 1px solid var(--line); }
+.crumbs { font-family: var(--f-mono); font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); display: flex; gap: 0.75rem; flex-wrap: wrap; }
+.crumbs .lvl { color: var(--accent); font-weight: 600; }
+.masthead h1 { font-family: var(--f-display); font-size: clamp(2rem, 5vw, 3.1rem); line-height: 1.08; margin: 0.6rem 0 0.8rem; letter-spacing: -0.02em; text-wrap: balance; }
+.masthead .lede { max-width: 46rem; color: var(--muted); font-size: 1.08rem; margin: 0; }
+.meta-row { display: flex; flex-wrap: wrap; gap: 1.5rem 2.5rem; margin-top: 1.5rem; }
+.meta-row div { min-width: 0; }
+.meta-row dt { font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.meta-row dd { margin: 0.15rem 0 0; font-weight: 500; }
+.progress { margin-top: 1.5rem; display: flex; align-items: center; gap: 0.9rem; font-family: var(--f-mono); font-size: 0.82rem; color: var(--muted); }
+.progress .bar { flex: 0 1 16rem; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.progress .bar i { display: block; height: 100%; width: 0; background: var(--key); transition: width .3s; }
+
+.layout { max-width: 76rem; margin: 0 auto; display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 3rem; padding-block: 2rem 5rem; }
+@media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; } }
+.toc { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 1rem); align-self: start; max-height: calc(100vh - 2rem); overflow-y: auto; font-size: 0.88rem; }
+@media (max-width: 900px) { .toc { position: static; max-height: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0.75rem 1rem; } }
+.toc summary { font-family: var(--f-mono); font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); cursor: pointer; padding-block: 0.25rem; }
+.toc ol { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.1rem; }
+.toc a { display: flex; gap: 0.55rem; text-decoration: none; color: var(--muted); padding: 0.28rem 0.5rem; border-radius: 5px; line-height: 1.35; }
+.toc a:hover { color: var(--fg); background: var(--accent-soft); }
+.toc a.active { color: var(--accent); background: var(--accent-soft); font-weight: 500; }
+.toc a .n { font-family: var(--f-mono); font-size: 0.75rem; min-width: 1.4rem; padding-top: 0.1rem; }
+.toc a.done .n::after { content: " ✓"; color: var(--key); }
+.toc .grp { font-family: var(--f-mono); font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 0.9rem 0.5rem 0.2rem; opacity: 0.8; }
+
+article { max-width: 48rem; min-width: 0; }
+article > section { padding-block: 0.5rem 2.5rem; border-bottom: 1px solid var(--line); margin-bottom: 2rem; scroll-margin-top: 1rem; }
+article > section:last-child { border-bottom: 0; }
+.part-label { font-family: var(--f-mono); font-size: 0.74rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); margin: 3rem 0 1rem; padding-top: 1rem; border-top: 2px solid var(--accent); }
+h2 { font-family: var(--f-display); font-size: 1.85rem; line-height: 1.15; letter-spacing: -0.015em; margin: 0.5rem 0 0.4rem; text-wrap: balance; }
+h2 .num { font-family: var(--f-mono); font-size: 0.95rem; color: var(--muted); font-weight: 500; display: block; margin-bottom: 0.3rem; letter-spacing: 0; }
+h3 { font-family: var(--f-display); font-size: 1.28rem; margin: 2rem 0 0.5rem; letter-spacing: -0.01em; text-wrap: balance; }
+h4 { font-size: 1rem; margin: 1.5rem 0 0.4rem; }
+p, li { max-width: 68ch; }
+ul, ol { padding-left: 1.3rem; }
+li { margin-block: 0.25rem; }
+li::marker { color: var(--muted); }
+strong { font-weight: 600; }
+code { font-family: var(--f-mono); font-size: 0.86em; background: var(--code-bg); padding: 0.1em 0.35em; border-radius: 4px; }
+pre { background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.1rem; overflow-x: auto; font-size: 0.84rem; line-height: 1.55; }
+pre code { background: none; padding: 0; font-size: inherit; }
+pre.mermaid { background: var(--surface); text-align: center; }
+.done-mark { display: inline-flex; align-items: center; gap: 0.45rem; font-family: var(--f-mono); font-size: 0.76rem; color: var(--muted); cursor: pointer; margin-bottom: 0.75rem; user-select: none; }
+.done-mark input { accent-color: var(--key); width: 1rem; height: 1rem; }
+
+.tbl { overflow-x: auto; margin: 1rem 0 1.25rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+th, td { text-align: left; padding: 0.55rem 0.8rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 500; background: var(--bg); }
+tr:last-child td { border-bottom: 0; }
+td.num, .tabnum { font-variant-numeric: tabular-nums; font-family: var(--f-mono); font-size: 0.85rem; white-space: nowrap; }
+
+.callout { border-radius: 8px; padding: 0.85rem 1.1rem; margin: 1.25rem 0; border: 1px solid; }
+.callout > :first-child { margin-top: 0; } .callout > :last-child { margin-bottom: 0; }
+.callout .lbl { display: block; font-family: var(--f-mono); font-size: 0.7rem; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 600; margin-bottom: 0.3rem; }
+.callout.key { background: var(--key-soft); border-color: color-mix(in srgb, var(--key) 30%, transparent); }
+.callout.key .lbl { color: var(--key); }
+.callout.tip { background: var(--tip-soft); border-color: color-mix(in srgb, var(--tip) 30%, transparent); }
+.callout.tip .lbl { color: var(--tip); }
+.callout.warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
+.callout.warn .lbl { color: var(--warn); }
+
+.case-head { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.2rem; margin: 1rem 0 1.5rem; display: grid; gap: 0.4rem; }
+.case-head .skills { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.chip { font-family: var(--f-mono); font-size: 0.72rem; padding: 0.15rem 0.5rem; border-radius: 999px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; margin: 1rem 0; }
+.grid2 > div { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0.9rem 1rem; min-width: 0; }
+.grid2 > div h4 { margin-top: 0; }
+.grid2 > div > :last-child { margin-bottom: 0; }
+
+details.q { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; margin: 0.6rem 0; }
+details.q summary { cursor: pointer; padding: 0.7rem 1rem; font-weight: 500; }
+details.q[open] summary { border-bottom: 1px solid var(--line); }
+details.q .a { padding: 0.6rem 1rem 0.9rem; }
+details.q .a > :first-child { margin-top: 0; } details.q .a > :last-child { margin-bottom: 0; }
+.foot { max-width: 76rem; margin: 0 auto; padding-block: 2rem 3rem; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.88rem; }
+
+/* Roadmap pages (DSA, LLD): checklists, status pickers and the 6-week plan, on top of shared.css. */
+ul.checks { list-style: none; padding-left: 0; }
+ul.checks li { display: flex; gap: 0.6rem; align-items: flex-start; }
+ul.checks input { accent-color: var(--key); width: 1rem; height: 1rem; margin-top: 0.32rem; flex: none; cursor: pointer; }
+ul.checks label { cursor: pointer; }
+ul.checks input:checked + label { color: var(--muted); }
+h4.sub { font-family: var(--f-mono); font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 500; margin: 1.6rem 0 0.4rem; }
+select.status { font: inherit; font-family: var(--f-mono); font-size: 0.76rem; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 0.15rem 0.5rem; cursor: pointer; }
+select.status:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+select.status[data-v="good"] { background: var(--key-soft); color: var(--key); border-color: color-mix(in srgb, var(--key) 35%, transparent); }
+select.status[data-v="warn"] { background: var(--tip-soft); color: var(--tip); border-color: color-mix(in srgb, var(--tip) 35%, transparent); }
+tr.row-done td:not(.st) { color: var(--muted); }
+td.st { white-space: nowrap; }
+
+.plan { margin: 1.25rem 0 1.5rem; }
+.plan-title { font-family: var(--f-display); font-weight: 600; font-size: 1.1rem; margin: 0; }
+.plan-sub { color: var(--muted); font-size: 0.9rem; margin: 0.15rem 0 1rem; }
+.plan-blocks { display: grid; gap: 0.75rem; }
+.plan-blocks.cols { grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr)); }
+.pb { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0.8rem 1rem; display: grid; gap: 0.25rem; align-content: start; }
+.pb .wk { font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+.pb strong { font-family: var(--f-display); font-size: 1.02rem; }
+.pb span.d { font-size: 0.9rem; }
+.pb span.q { font-size: 0.86rem; color: var(--muted); }
+.gate { display: flex; gap: 0.7rem; align-items: center; font-size: 0.92rem; padding: 0.1rem 0.2rem; }
+.gate::before { content: ""; flex: none; width: 0.8rem; height: 0.8rem; transform: rotate(45deg); border: 1.5px solid var(--muted); border-radius: 2px; }
+.gate.main::before { border-color: var(--accent); background: var(--accent-soft); border-width: 2px; }
+.gate b { font-weight: 600; }
+.plan-blocks.cols .gate { align-items: flex-start; }
+.plan-blocks.cols .gate::before { margin-top: 0.3rem; }
+
+/* Study notes and hidden answers (LLD). */
+.notes > :first-child { margin-top: 0.4rem; }
+.notes h4 { margin: 1.2rem 0 0.35rem; }
+ul.checks li > .ci { flex: 1; min-width: 0; }
+details.ans { margin: 0.3rem 0 0.7rem; }
+details.ans > summary { cursor: pointer; width: fit-content; list-style: none; font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); padding: 0.1rem 0; }
+details.ans > summary::-webkit-details-marker { display: none; }
+details.ans > summary::before { content: "▸ "; }
+details.ans[open] > summary::before { content: "▾ "; }
+details.ans > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+details.ans .a { border-left: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); padding: 0.3rem 0 0.3rem 0.9rem; margin-top: 0.3rem; font-size: 0.95rem; }
+details.ans .a > :first-child { margin-top: 0; } details.ans .a > :last-child { margin-bottom: 0; }
+details.ans pre, .notes pre, details.sol pre { font-size: 0.8rem; }
+details.sol summary .pn { display: inline-block; min-width: 1.8rem; font-family: var(--f-mono); font-size: 0.78rem; color: var(--accent); }
+details.sol .a h4 { margin: 1rem 0 0.3rem; }
+
+/* Level stepper and pager on the LLD study pages. */
+nav.levels { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 1rem 0 0.2rem; }
+nav.levels a { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.86rem; text-decoration: none; color: var(--fg); border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 0.2rem 0.75rem 0.2rem 0.3rem; }
+nav.levels a .n { display: inline-grid; place-items: center; width: 1.3rem; height: 1.3rem; border-radius: 50%; background: var(--line); font-family: var(--f-mono); font-size: 0.72rem; }
+nav.levels a[aria-current] { border-color: var(--accent); color: var(--accent); }
+nav.levels a[aria-current] .n { background: var(--accent); color: var(--bg); }
+nav.pager { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin: 2.5rem 0 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+p.study-link a { font-family: var(--f-mono); font-size: 0.8rem; }
+.crumbs a { color: inherit; }
+.toc li.sub a { padding-left: 2.1rem; font-size: 0.82rem; color: var(--muted); }
+p.levels-lead { margin: 1.1rem 0 0; font-size: 0.9rem; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <div class="crumbs"><a href="index.html">System Design Course</a><a href="lld-roadmap.html">LLD Roadmap</a><span class="lvl">Level 4 of 5</span><span>Advanced</span></div>
+  <h1>LLD Level 4: The 26 classic problems and machine coding</h1>
+  <p class="lede">Worked solutions for 26 interview problems, from parking lot to order matching, each with requirements, classes, patterns, core C++ code, the concurrency risk and the twist, then how to run a 90-minute machine coding round.</p>
+  <nav class="levels" aria-label="LLD levels"><a href="lld-1-basic.html"><span class="n">1</span>Basic</a><a href="lld-2-intermediate.html"><span class="n">2</span>Intermediate</a><a href="lld-3-concurrency.html"><span class="n">3</span>Concurrency</a><a href="lld-4-advanced.html" aria-current=page><span class="n">4</span>Advanced</a><a href="lld-5-expert.html"><span class="n">5</span>Expert</a></nav>
+  <dl class="meta-row"><div><dt>Phases</dt><dd>6 and 7</dd></div><div><dt>Time</dt><dd>about 18 days</dd></div><div><dt>Next</dt><dd>Level 5: Expert</dd></div><div><dt>Sections</dt><dd>2</dd></div></dl>
+  <div class="progress"><div class="bar"><i id="pbar"></i></div><span id="ptext">0 of 45 topics and problems done</span></div>
+</header>
+<div class="layout">
+  <nav class="toc" aria-label="Contents"><details open id="toc-details"><summary>Contents</summary><ol><li class="grp">Phases</li><li><a href="#phase-6-classic-lld-problems" data-sec="phase-6-classic-lld-problems"><span class="n">01</span><span>Phase 6 · Classic LLD problems</span></a></li><li><a href="#phase-7-the-machine-coding-round" data-sec="phase-7-the-machine-coding-round"><span class="n">02</span><span>Phase 7 · The machine coding round</span></a></li><li class="sub"><a href="#t7-1">7.1 Project setup and structure</a></li><li class="sub"><a href="#t7-2">7.2 Time management in the round</a></li><li class="sub"><a href="#t7-3">7.3 Code quality signals reviewers check</a></li><li class="sub"><a href="#t7-4">7.4 Handling the live twist</a></li></ol></details></nav>
+  <article>
+<div class="callout tip"><span class="lbl">How to study this page</span><p>Read a topic's notes, then answer every question under <b>Check yourself</b> out loud or on paper before opening its <b>Answer</b>. Tick a subtopic only when you got it without peeking. Ticks are shared with the roadmap overview.</p></div>
+<div class="part-label">Phases</div>
+<section id="phase-6-classic-lld-problems" data-toc="Phase 6 · Classic LLD problems"><h2><span class="num">§01</span>Phase 6 — Classic LLD problems (Advanced, ~12 days)</h2>
+<p>Goal: design and code each problem below, in order, using the answer framework from the first section. Mark a row <strong>Designed</strong> when you have the class diagram and patterns, <strong>Coded</strong> when it runs, and <strong>Mastered</strong> when you can redo it from scratch in 90 minutes and answer its twist. Do at least the first 18 before interviewing; rows 19–26 are what separates strong SDE-2 answers.</p>
+<div class="tbl"><table><thead><tr><th>#</th><th>Problem</th><th>Level</th><th>Core patterns and concepts</th><th>Twist question to answer</th><th>Status</th></tr></thead><tbody><tr><td class="num">1</td><td>Parking lot</td><td>Basic</td><td>Strategy (fees), Factory, Singleton, spot allocation</td><td>Add EV charging spots and switch from hourly to slab pricing without editing old classes.</td><td class="st"><select class="status" id="lld-p1" aria-label="Status: Parking lot"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">2</td><td>Tic-tac-toe / Snake and ladder</td><td>Basic</td><td>Game loop, Strategy (win rule), State</td><td>Support an N×N board and K players with an O(1) win check per move.</td><td class="st"><select class="status" id="lld-p2" aria-label="Status: Tic-tac-toe / Snake and ladder"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">3</td><td>Vending machine</td><td>Basic</td><td>State, enums with behaviour</td><td>A product runs out mid-transaction: refund correctly and return to a valid state.</td><td class="st"><select class="status" id="lld-p3" aria-label="Status: Vending machine"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">4</td><td>Library management</td><td>Basic</td><td>Repository, Observer (reservations), fines</td><td>Add a waitlist that notifies the next member when a book is returned.</td><td class="st"><select class="status" id="lld-p4" aria-label="Status: Library management"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">5</td><td>Logging framework</td><td>Basic</td><td>Chain of Responsibility (levels), Strategy (sinks), Singleton</td><td>Make logging async without losing message order or dropping logs on shutdown.</td><td class="st"><select class="status" id="lld-p5" aria-label="Status: Logging framework"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">6</td><td>Stack Overflow / Q&amp;A with voting</td><td>Basic</td><td>Observer, reputation rules, tags</td><td>Change reputation rules (e.g. downvote costs) without touching vote handling.</td><td class="st"><select class="status" id="lld-p6" aria-label="Status: Stack Overflow / Q&amp;amp;A with voting"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">7</td><td>Splitwise</td><td>Intermediate</td><td>Strategy (equal / exact / percent), balance sheet</td><td>Simplify debts so a group settles in the fewest transactions.</td><td class="st"><select class="status" id="lld-p7" aria-label="Status: Splitwise"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">8</td><td>BookMyShow / movie booking</td><td>Intermediate</td><td>Seat locking with expiry, Strategy (pricing), concurrency</td><td>Two users click the same seat at the same millisecond: who wins and how?</td><td class="st"><select class="status" id="lld-p8" aria-label="Status: BookMyShow / movie booking"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">9</td><td>Rate limiter</td><td>Intermediate</td><td>Strategy (token bucket, sliding window), atomics</td><td>Enforce per-user and per-API limits at once, then move the counters to Redis.</td><td class="st"><select class="status" id="lld-p9" aria-label="Status: Rate limiter"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">10</td><td>LRU / LFU cache</td><td>Intermediate</td><td>HashMap + doubly linked list, Strategy (eviction), locking</td><td>Add per-key TTL and make it thread-safe without one global lock.</td><td class="st"><select class="status" id="lld-p10" aria-label="Status: LRU / LFU cache"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">11</td><td>Elevator system</td><td>Intermediate</td><td>State, Strategy (scheduling), Observer</td><td>Dispatch requests across four elevators to minimise wait time.</td><td class="st"><select class="status" id="lld-p11" aria-label="Status: Elevator system"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">12</td><td>In-memory file system</td><td>Intermediate</td><td>Composite, path parsing, permissions</td><td>Add <code>mv</code> and <code>find -name</code> with wildcards.</td><td class="st"><select class="status" id="lld-p12" aria-label="Status: In-memory file system"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">13</td><td>Hotel / meeting-room booking</td><td>Intermediate</td><td>Interval conflicts, concurrency, Strategy (room choice)</td><td>Support recurring meetings and suggest the nearest free slot.</td><td class="st"><select class="status" id="lld-p13" aria-label="Status: Hotel / meeting-room booking"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">14</td><td>Notification service</td><td>Intermediate</td><td>Observer, Strategy (channels), Template Method, retries</td><td>Respect user preferences and quiet hours, and cap each user at 5 messages an hour.</td><td class="st"><select class="status" id="lld-p14" aria-label="Status: Notification service"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">15</td><td>ATM</td><td>Intermediate</td><td>State, Chain of Responsibility (notes)</td><td>The account is debited but cash fails to dispense: how do you recover?</td><td class="st"><select class="status" id="lld-p15" aria-label="Status: ATM"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">16</td><td>Shopping cart + inventory (Flipkart-style)</td><td>Intermediate</td><td>Reservation with expiry, Strategy (coupons), Observer</td><td>Reserve stock during checkout and release it if payment is abandoned.</td><td class="st"><select class="status" id="lld-p16" aria-label="Status: Shopping cart + inventory (Flipkart-style)"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">17</td><td>Chess</td><td>Intermediate</td><td>Strategy per piece, Command (undo), validation</td><td>Add undo/redo and detect check and checkmate.</td><td class="st"><select class="status" id="lld-p17" aria-label="Status: Chess"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">18</td><td>Cricbuzz-style live scores</td><td>Intermediate</td><td>Observer, State (innings), aggregates</td><td>Push score updates to a million subscribers without blocking the scorer.</td><td class="st"><select class="status" id="lld-p18" aria-label="Status: Cricbuzz-style live scores"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">19</td><td>Food delivery order flow (Swiggy / Zomato)</td><td>Advanced</td><td>State, Observer, Strategy (partner assignment)</td><td>Reassign the delivery partner if they do not accept within 30 seconds.</td><td class="st"><select class="status" id="lld-p19" aria-label="Status: Food delivery order flow (Swiggy / Zomato)"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">20</td><td>Ride hailing (Uber / Ola)</td><td>Advanced</td><td>Strategy (matching), State, Observer (location)</td><td>Add surge pricing and handle a driver accepting two rides at once.</td><td class="st"><select class="status" id="lld-p20" aria-label="Status: Ride hailing (Uber / Ola)"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">21</td><td>Payments / wallet (PhonePe / Razorpay)</td><td>Advanced</td><td>Idempotency, State, Adapter (gateways), ledger</td><td>Handle a gateway timeout, then refunds and daily reconciliation.</td><td class="st"><select class="status" id="lld-p21" aria-label="Status: Payments / wallet (PhonePe / Razorpay)"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">22</td><td>Message queue / pub-sub (Kafka-lite)</td><td>Advanced</td><td>Observer, offsets, consumer groups, concurrency</td><td>Add consumer groups and replay from an offset.</td><td class="st"><select class="status" id="lld-p22" aria-label="Status: Message queue / pub-sub (Kafka-lite)"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">23</td><td>Job scheduler / cron</td><td>Advanced</td><td>Priority queue, worker pool, Command, retries</td><td>Retry with exponential backoff and catch up on runs missed during downtime.</td><td class="st"><select class="status" id="lld-p23" aria-label="Status: Job scheduler / cron"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">24</td><td>Key-value store with transactions</td><td>Advanced</td><td>Command, Memento, nested scopes</td><td>Support nested <code>BEGIN</code> / <code>ROLLBACK</code> / <code>COMMIT</code> in O(changes).</td><td class="st"><select class="status" id="lld-p24" aria-label="Status: Key-value store with transactions"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">25</td><td>Stock exchange order matching</td><td>Advanced</td><td>Order book with priority queues, concurrency</td><td>Handle partial fills, cancellations and price-time priority.</td><td class="st"><select class="status" id="lld-p25" aria-label="Status: Stock exchange order matching"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr><tr><td class="num">26</td><td>Coupon / rule engine</td><td>Advanced</td><td>Composite, Chain of Responsibility, Interpreter</td><td>Combine rules with AND / OR and explain which rule applied to an order.</td><td class="st"><select class="status" id="lld-p26" aria-label="Status: Coupon / rule engine"><option>Not started</option><option>Designed</option><option>Coded</option><option>Mastered</option></select></td></tr></tbody></table></div>
+<h3>Worked solutions</h3><p>Design it yourself first, then open a solution to check your requirements, classes, patterns, core code and the twist.</p>
+<details class="q sol" id="sol-1"><summary><span class="pn">1</span> Parking lot</summary><div class="a"><h4>Requirements</h4>
+<ul><li>A lot has multiple floors; each floor has spots of types: bike, compact, large, EV.</li>
+<li>Entry: assign a suitable free spot and issue a ticket. Exit: compute the fee, take payment, free the spot.</li>
+<li>Display free counts per floor and type. Out of scope: reservations, a real payment gateway.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>ParkingLot ◆— Floor ◆— ParkingSpot (id, type, occupiedBy?)
+Vehicle (number, VehicleType)      Ticket (id, vehicle, spotId, entryTime, status)
+SpotAllocationStrategy «interface»: NearestFirst, FillFloorFirst        ← Strategy
+PricingStrategy «interface»: Hourly, Slab                               ← Strategy
+SpotFactory (type → spot), PaymentMethod «interface» (Cash/Card/Upi)    ← Factory
+ParkingService: park(vehicle) → Ticket, unpark(ticketId, PaymentMethod&amp;) → Receipt</code></pre>
+<h4>Core code</h4>
+<pre><code>enum class VehicleType { BIKE, CAR, TRUCK, EV_CAR };
+enum class SpotType { BIKE, COMPACT, LARGE, EV };
+
+class SpotAllocationStrategy {
+public:
+    virtual ~SpotAllocationStrategy() = default;
+    virtual std::optional&lt;SpotId&gt; find(const ParkingLot&amp; lot, VehicleType v) = 0;
+};
+
+class ParkingService {
+    ParkingLot&amp; lot_; SpotAllocationStrategy&amp; alloc_; FeeCalculator&amp; fees_;
+    TicketRepository&amp; tickets_; Clock&amp; clock_; std::mutex m_;
+public:
+    std::expected&lt;Ticket, ParkError&gt; park(const Vehicle&amp; v) {
+        std::lock_guard l(m_);                                 // v1: one lock; see concurrency
+        auto spot = alloc_.find(lot_, v.type());
+        if (!spot) return std::unexpected(ParkError::LOT_FULL);
+        lot_.occupy(*spot, v);
+        Ticket t{TicketId::next(), v, *spot, clock_.now()};
+        tickets_.save(t);
+        return t;
+    }
+    std::expected&lt;Receipt, ParkError&gt; unpark(TicketId id, PaymentMethod&amp; pm) {
+        auto t = tickets_.find(id);
+        if (!t || t-&gt;isClosed()) return std::unexpected(ParkError::INVALID_TICKET);
+        Money fee = fees_.fee(*t, clock_.now());
+        auto paid = pm.pay(fee);                               // outside the lot lock
+        if (!paid.ok()) return std::unexpected(ParkError::PAYMENT_FAILED);
+        { std::lock_guard l(m_); lot_.release(t-&gt;spotId()); }
+        t-&gt;close(paid.txnId()); tickets_.save(*t);
+        return Receipt{*t, fee};
+    }
+};</code></pre>
+<h4>Concurrency</h4>
+<p>Two entry gates must not assign the same spot. Version 1 is a single lock around find-and-occupy. Version 2 keeps per-floor, per-type free lists (concurrent queues): allocation pops a spot ID atomically, release pushes it back.</p>
+<h4>Twist: EV spots and slab pricing without editing old classes</h4>
+<p>EV: add <code>SpotType::EV</code> plus an <code>EvSpot</code> (it can also model a charger), and a compatibility rule (<code>EV_CAR</code> prefers EV spots, then falls back to compact) inside a new allocation strategy or a compatibility table. Slab pricing: a new <code>SlabPricing : PricingStrategy</code> (0–2 h ₹40, 2–6 h ₹100, then ₹30/h) registered for the vehicle types it applies to; charging fees become a <code>ChargingFeeDecorator</code> wrapping any pricing. Existing classes are untouched; only <code>main</code> wiring changes.</p></div></details>
+<details class="q sol" id="sol-2"><summary><span class="pn">2</span> Tic-tac-toe / Snake and ladder</summary><div class="a"><h4>Requirements</h4>
+<ul><li>Tic-tac-toe: N×N board, K players, alternate turns, detect win or draw, reject invalid moves.</li>
+<li>Snake and ladder: a board of 100 cells with snakes and ladders, dice, players move in turns, the first to reach 100 wins (exact roll optional).</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>Game (board, players, turnIndex, state: IN_PROGRESS/WON/DRAW)   ← State (simple enum)
+Board (n, cells)       Player (id, symbol)       Move (row, col, player)
+WinRule «interface» (RowColDiagRule, ...)                          ← Strategy
+Snake &amp; ladder: Board{size, jumps: map&lt;int,int&gt;}, Dice «interface» (fair, crooked, test)</code></pre>
+<h4>Core code: O(1) win check per move</h4>
+<pre><code>class TicTacToe {
+    int n_; std::vector&lt;std::vector&lt;int&gt;&gt; cell_;            // 0 = empty, else player index+1
+    std::vector&lt;std::vector&lt;int&gt;&gt; rows_, cols_;              // [player][i] counts
+    std::vector&lt;int&gt; diag_, anti_;
+    int moves_ = 0, turn_ = 0, k_;
+public:
+    TicTacToe(int n, int k) : n_(n), cell_(n, std::vector&lt;int&gt;(n)), rows_(k, std::vector&lt;int&gt;(n)),
+                              cols_(k, std::vector&lt;int&gt;(n)), diag_(k), anti_(k), k_(k) {}
+    // returns winner index, -1 if none, throws on invalid move
+    int move(int player, int r, int c) {
+        if (player != turn_) throw InvalidMove("not your turn");
+        if (r &lt; 0 || c &lt; 0 || r &gt;= n_ || c &gt;= n_ || cell_[r][c]) throw InvalidMove("bad cell");
+        cell_[r][c] = player + 1; ++moves_; turn_ = (turn_ + 1) % k_;
+        if (++rows_[player][r] == n_ || ++cols_[player][c] == n_ ||
+            (r == c &amp;&amp; ++diag_[player] == n_) || (r + c == n_ - 1 &amp;&amp; ++anti_[player] == n_)) return player;
+        return -1;                                           // draw when moves_ == n*n
+    }
+};</code></pre>
+<p>Careful: the short-circuit <code>||</code> above skips later counter increments once an earlier one wins. That's fine, because the game ends on a win. If you want to keep playing after a win (e.g. scoring), increment all counters first, then check.</p>
+<h4>Snake and ladder core</h4>
+<pre><code>int SnakeLadder::play(Player&amp; p) {
+    int roll = dice_.roll();
+    int next = p.pos + roll;
+    if (next &gt; size_) return p.pos;                           // exact landing rule (configurable)
+    if (auto it = jumps_.find(next); it != jumps_.end()) next = it-&gt;second;   // snake or ladder
+    p.pos = next;
+    return next;
+}</code></pre>
+<h4>Twist: N×N and K players with an O(1) win check</h4>
+<p>The counters above: per player, row counts, column counts and two diagonals. Each move increments at most four counters and checks them against N, so it's O(1) per move and O(K·N) memory. For "K in a row" on a big board (Gomoku-style, win length L less than N), check only the 4 directions through the last move, counting contiguous cells up to L in each, which is O(L) per move.</p></div></details>
+<details class="q sol" id="sol-3"><summary><span class="pn">3</span> Vending machine</summary><div class="a"><h4>Requirements</h4>
+<ul><li>Slots with products, prices and stock. Accept coins and notes, select a product, dispense, return change, cancel and refund.</li>
+<li>Admin: restock and collect cash. Handle out-of-stock and "can't make change".</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>VendingMachine (context: state, credit, inventory, cashBox)
+State «interface»: Idle, HasMoney, Dispensing, OutOfService        ← State
+Inventory (slot → {product, qty}), CashBox (denomination → count)
+ChangeMaker (greedy with fallback / DP)                             ← Strategy (optional)
+Denomination enum with value                                        ← enum with behaviour</code></pre>
+<h4>Core code</h4>
+<p>The State-pattern code is in 4.3 (Behavioural patterns). The part interviewers dig into is change-making and atomicity:</p>
+<pre><code>std::optional&lt;std::map&lt;int,int&gt;&gt; CashBox::makeChange(int amount) const {
+    // bounded-coin change: try denominations high→low with backtracking (small sets, fast enough)
+    std::vector&lt;int&gt; d = denominationsDesc();
+    std::map&lt;int,int&gt; used;
+    std::function&lt;bool(size_t,int)&gt; go = [&amp;](size_t i, int left) {
+        if (left == 0) return true;
+        if (i == d.size()) return false;
+        for (int k = std::min(left / d[i], count(d[i])); k &gt;= 0; --k) {
+            used[d[i]] = k;
+            if (go(i + 1, left - k * d[i])) return true;
+        }
+        used.erase(d[i]); return false;
+    };
+    if (!go(0, amount)) return std::nullopt;
+    std::erase_if(used, [](auto&amp; p){ return p.second == 0; });
+    return used;
+}
+
+void HasMoneyState::select(VendingMachine&amp; m, SlotId s) {
+    if (!m.inventory().available(s)) return m.refundAndReset("sold out");
+    Money price = m.priceOf(s);
+    if (m.credit() &lt; price) throw InsufficientCredit(price - m.credit());
+    auto change = m.cashBox().makeChange((m.credit() - price).paise());
+    if (!change) throw ExactChangeOnly();                       // stay in HasMoney; user can cancel
+    m.setState(m.dispensing());
+    m.commitSale(s, *change);   // decrement stock, add inserted cash, remove change coins: one step
+    m.dispense(s);
+    m.setState(m.inventory().empty() ? m.outOfService() : m.idle());
+}</code></pre>
+<h4>Twist: a product runs out mid-transaction</h4>
+<p>Check stock <em>at selection</em>, not just at coin insertion. If the slot became empty (or the dispense sensor reports a jam), don't take the money: refund the full credit, which was never added to the cash box until <code>commitSale</code>, and return to Idle (or OutOfService if everything is empty). Because the sale is committed in one step only after every check passes, there's no state where money is taken without a product. A dispense failure after commit triggers a compensating refund plus OutOfService for that slot, and is logged for the operator.</p></div></details>
+<details class="q sol" id="sol-4"><summary><span class="pn">4</span> Library management</summary><div class="a"><h4>Requirements</h4>
+<ul><li>A catalogue of books (ISBN, title, author) with physical copies. Members borrow up to 5 copies for 14 days, return them, and pay fines for late returns.</li>
+<li>Search by title, author or ISBN. Reserve a book when no copy is available. Librarians add and remove copies.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>Book (isbn, title, authors)  ◇— BookCopy (barcode, status: AVAILABLE/BORROWED/RESERVED/LOST)
+Member (id, activeLoans, finesDue)    Loan (copy, member, borrowedAt, dueAt, returnedAt)
+Reservation (isbn, member, createdAt, status)  — FIFO queue per ISBN
+LendingService: borrow, return     ReservationService (Observer of "copy returned")
+LoanPolicy, FinePolicy «interface» ← Strategy     Repositories ← Repository
+Catalog: search by index (title/author → isbns)</code></pre>
+<h4>Core code</h4>
+<pre><code>std::expected&lt;Loan, LendError&gt; LendingService::borrow(MemberId mid, Barcode bc) {
+    auto member = members_.get(mid);
+    if (member.finesDue() &gt; Money::zero()) return std::unexpected(LendError::FINES_DUE);
+    if (member.activeLoans() &gt;= policy_.maxLoans()) return std::unexpected(LendError::LIMIT_REACHED);
+    auto copy = copies_.get(bc);
+    if (!copy.availableFor(mid)) return std::unexpected(LendError::NOT_AVAILABLE);  // reserved for someone else?
+    Loan loan{LoanId::next(), bc, mid, clock_.now(), clock_.now() + policy_.loanPeriod()};
+    copy.markBorrowed(); member.addLoan(loan.id());
+    loans_.save(loan); copies_.save(copy); members_.save(member);
+    return loan;
+}
+
+Money LendingService::giveBack(Barcode bc) {
+    auto loan = loans_.activeFor(bc);
+    loan.close(clock_.now());
+    Money fine = finePolicy_.fineFor(loan);                    // e.g. ₹5/day overdue, capped
+    if (fine &gt; Money::zero()) members_.addFine(loan.member(), fine);
+    events_.publish(CopyReturned{bc, copies_.get(bc).isbn()}); // reservations react
+    return fine;
+}</code></pre>
+<h4>Concurrency</h4>
+<p>Two members borrowing the last copy at once: make <code>copy.markBorrowed()</code> a conditional update (<code>WHERE status = 'AVAILABLE'</code>) or lock per copy.</p>
+<h4>Twist: a waitlist that notifies the next member on return</h4>
+<p><code>ReservationService</code> subscribes to <code>CopyReturned</code> (Observer). On return it pops the oldest PENDING reservation for that ISBN, marks the copy RESERVED for that member with a pickup deadline (say 48 h), and notifies them. If the deadline passes (a scheduled check), the reservation expires and the next member is offered the copy. <code>availableFor(member)</code> allows borrowing a RESERVED copy only by its holder. Queue order is FIFO by <code>createdAt</code>; priority rules (faculty first) would be a strategy.</p></div></details>
+<details class="q sol" id="sol-5"><summary><span class="pn">5</span> Logging framework</summary><div class="a"><h4>Requirements</h4>
+<ul><li>Log with levels (DEBUG, INFO, WARN, ERROR); a configurable minimum level per logger; multiple sinks (console, file, remote) with formats.</li>
+<li>Thread-safe; must not slow callers much.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>Logger (name, minLevel, appenders) — obtained from LoggerFactory/registry   ← Singleton-ish registry (inject)
+LogRecord (time, level, logger, thread, message, fields)
+Appender «interface»: Console, File(rolling), Http                         ← Strategy
+Formatter «interface»: Plain, Json                                          ← Strategy
+Level filtering per appender: handler chain                                 ← Chain of Responsibility
+AsyncAppender (decorator around any appender, with a queue)                 ← Decorator</code></pre>
+<h4>Core code</h4>
+<pre><code>enum class Level { DEBUG, INFO, WARN, ERROR };
+
+class Appender { public: virtual ~Appender() = default; virtual void append(const LogRecord&amp;) = 0; virtual void flush() {} };
+
+class Logger {
+    std::string name_; std::atomic&lt;Level&gt; min_; std::vector&lt;std::shared_ptr&lt;Appender&gt;&gt; appenders_;
+public:
+    void log(Level l, std::string msg) {
+        if (l &lt; min_.load(std::memory_order_relaxed)) return;    // cheap early exit
+        LogRecord r{Clock::now(), l, name_, std::this_thread::get_id(), std::move(msg)};
+        for (auto&amp; a : appenders_) a-&gt;append(r);
+    }
+};
+
+class AsyncAppender : public Appender {                          // Decorator: makes any appender async
+    std::shared_ptr&lt;Appender&gt; inner_; BlockingQueue&lt;LogRecord&gt; q_{100'000}; std::jthread worker_;
+public:
+    explicit AsyncAppender(std::shared_ptr&lt;Appender&gt; in)
+        : inner_(std::move(in)), worker_([this]{ while (auto r = q_.pop()) inner_-&gt;append(*r); inner_-&gt;flush(); }) {}
+    void append(const LogRecord&amp; r) override { q_.push(r); }    // or try_push + drop counter if full
+    ~AsyncAppender() override { q_.close(); }                    // worker drains, flushes, then joins
+};</code></pre>
+<h4>Twist: async without losing order or dropping logs on shutdown</h4>
+<ul><li><strong>Order:</strong> a single FIFO queue with one consumer thread per appender preserves the global enqueue order (records from one thread stay in that thread's order).</li>
+<li><strong>No drops:</strong> a bounded queue that blocks producers when full (backpressure), or an explicit drop policy for DEBUG only, with a counter of dropped records.</li>
+<li><strong>Shutdown:</strong> <code>close()</code> the queue, let the worker drain everything and flush, and join before process exit. Also flush on fatal signals or crashes where possible. ERROR logs can be written synchronously as well, as a safety net.</li></ul></div></details>
+<details class="q sol" id="sol-6"><summary><span class="pn">6</span> Stack Overflow / Q&amp;A with voting</summary><div class="a"><h4>Requirements</h4>
+<ul><li>Users post questions (with tags) and answers; comment; upvote and downvote questions and answers; accept an answer.</li>
+<li>Reputation changes with votes and accepts; search by tag or keyword; badges optional.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>User (id, reputation)    Question (id, author, title, body, tags, answers, acceptedAnswer?, votes)
+Answer (id, author, body, votes)   Comment   Tag   Vote (voter, target, +1/-1) — unique per (voter,target)
+VoteService → publishes VoteCast / AnswerAccepted                       ← Observer
+ReputationRules «interface» → ReputationService listens and applies     ← Strategy / rule table
+SearchIndex (tag → questionIds, inverted index for words)</code></pre>
+<h4>Core code</h4>
+<pre><code>struct VoteCast { UserId voter; PostId post; PostType type; UserId author; int value; int previous; };
+
+void VoteService::vote(UserId voter, PostId post, int value) {          // value ∈ {+1, -1, 0 (retract)}
+    auto p = posts_.get(post);
+    if (p.author() == voter) throw VoteError("cannot vote on own post");
+    int prev = votes_.upsert(voter, post, value);                        // UNIQUE(voter, post): idempotent
+    p.adjustScore(value - prev); posts_.save(p);
+    bus_.publish(VoteCast{voter, post, p.type(), p.author(), value, prev});
+}
+
+class ReputationRules { public: virtual ~ReputationRules() = default;
+    virtual std::vector&lt;RepDelta&gt; onVote(const VoteCast&amp;) const = 0;
+    virtual std::vector&lt;RepDelta&gt; onAccept(const AnswerAccepted&amp;) const = 0; };
+
+class DefaultRules : public ReputationRules {                             // +10 answer upvote, +5 question upvote,
+    std::vector&lt;RepDelta&gt; onVote(const VoteCast&amp; v) const override {      // -2 to author on downvote, -1 to voter
+        auto pts = [&amp;](int val) { return val &gt; 0 ? (v.type == PostType::ANSWER ? 10 : 5) : val &lt; 0 ? -2 : 0; };
+        std::vector&lt;RepDelta&gt; d{{v.author, pts(v.value) - pts(v.previous)}};
+        if (v.value &lt; 0 &amp;&amp; v.previous &gt;= 0 &amp;&amp; v.type == PostType::ANSWER) d.push_back({v.voter, -1});
+        return d;
+    }
+};</code></pre>
+<h4>Twist: change reputation rules without touching vote handling</h4>
+<p>Vote handling only records votes and publishes events; it never computes reputation. <code>ReputationService</code> subscribes and applies whichever <code>ReputationRules</code> is configured, so new rules (downvotes cost the voter 1, a daily cap of 200) are a new class or config values. Store deltas in a <strong>reputation ledger</strong> (user, event ID, delta) rather than only a counter: it makes rule changes auditable, makes re-delivery idempotent (unique on event ID), and allows recomputing reputation under new rules.</p></div></details>
+<details class="q sol" id="sol-7"><summary><span class="pn">7</span> Splitwise</summary><div class="a"><h4>Requirements</h4>
+<ul><li>Users and groups; add an expense paid by one user, split EQUAL, EXACT or PERCENT among participants.</li>
+<li>Show balances (who owes whom) per user and group; settle up; simplify debts.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>User, Group(members)   Expense (id, paidBy, total, splits, type, description)   Split (user, amount)
+SplitStrategy «interface»: Equal, Exact, Percent                     ← Strategy (+ Factory by SplitType)
+BalanceSheet: map&lt;pair&lt;UserId,UserId&gt;, Money&gt; or net per user        ← one source of truth
+ExpenseService, SettlementService, DebtSimplifier                     ← Service + algorithm</code></pre>
+<h4>Core code</h4>
+<pre><code>class EqualSplit : public SplitStrategy {
+public:
+    std::expected&lt;std::vector&lt;Split&gt;, SplitError&gt;
+    split(Money total, const std::vector&lt;SplitInput&gt;&amp; ps) const override {
+        int64_t n = ps.size(), base = total.paise() / n, rem = total.paise() % n;
+        std::vector&lt;Split&gt; out;
+        for (int64_t i = 0; i &lt; n; ++i) out.push_back({ps[i].user, Money::paise(base + (i &lt; rem ? 1 : 0))});
+        return out;                                         // ₹100 / 3 → 33.34, 33.33, 33.33: sums exactly
+    }
+};
+class PercentSplit : public SplitStrategy {
+    std::expected&lt;std::vector&lt;Split&gt;, SplitError&gt;
+    split(Money total, const std::vector&lt;SplitInput&gt;&amp; ps) const override {
+        double sum = 0; for (auto&amp; p : ps) sum += p.percent.value_or(-1);
+        if (std::abs(sum - 100.0) &gt; 1e-9) return std::unexpected(SplitError::PERCENT_NOT_100);
+        std::vector&lt;Split&gt; out; int64_t given = 0;
+        for (auto&amp; p : ps) { int64_t a = std::llround(total.paise() * *p.percent / 100.0); out.push_back({p.user, Money::paise(a)}); given += a; }
+        out.front().amount = out.front().amount.plus(Money::paise(total.paise() - given));   // fix rounding drift
+        return out;
+    }
+};
+
+void BalanceSheet::apply(const Expense&amp; e) {                // net[u] &gt; 0: u should receive
+    for (auto&amp; s : e.splits()) if (s.user != e.paidBy()) {
+        net_[e.paidBy()] += s.amount.paise();
+        net_[s.user]     -= s.amount.paise();
+    }
+}</code></pre>
+<h4>Twist: settle the group in the fewest transactions</h4>
+<p>Compute each person's <strong>net balance</strong>. Then greedily match the largest creditor with the largest debtor using two heaps: transfer <code>min(credit, debt)</code>, push back any remainder, and repeat. This gives at most n − 1 transfers and is what Splitwise-style apps do. The true minimum is NP-hard (it's about partitioning people into zero-sum subgroups, solvable with bitmask DP for small n of about 20 or fewer). Say both: greedy in production, exact DP if the interviewer insists on optimal.</p>
+<pre><code>std::vector&lt;Transfer&gt; simplify(const std::unordered_map&lt;UserId, int64_t&gt;&amp; net) {
+    std::priority_queue&lt;std::pair&lt;int64_t, UserId&gt;&gt; cred, debt;
+    for (auto&amp; [u, v] : net) { if (v &gt; 0) cred.push({v, u}); else if (v &lt; 0) debt.push({-v, u}); }
+    std::vector&lt;Transfer&gt; out;
+    while (!cred.empty() &amp;&amp; !debt.empty()) {
+        auto [c, cu] = cred.top(); cred.pop(); auto [d, du] = debt.top(); debt.pop();
+        int64_t x = std::min(c, d); out.push_back({du, cu, Money::paise(x)});
+        if (c &gt; x) cred.push({c - x, cu}); if (d &gt; x) debt.push({d - x, du});
+    }
+    return out;
+}</code></pre></div></details>
+<details class="q sol" id="sol-8"><summary><span class="pn">8</span> BookMyShow / movie booking</summary><div class="a"><h4>Requirements</h4>
+<ul><li>Cities, theatres, screens with seat layouts, movies, and shows (movie + screen + time). Search shows; view the seat map.</li>
+<li>Hold selected seats for 10 minutes, pay, confirm; release on timeout or failure; cancel with refund. Pricing per seat category, plus offers.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>Theatre ◆— Screen ◆— Seat (row, number, category)
+Show (movie, screen, start)  ◆— ShowSeat (seatId, status FREE/HELD/BOOKED, holder, holdUntil, price)
+Booking (id, user, show, seats, amount, status PENDING/CONFIRMED/CANCELLED/EXPIRED)  ← State (enum + transitions)
+SeatHoldService (locks, expiry)      PricingStrategy (category, weekend, offers)   ← Strategy
+PaymentGateway «interface» + adapters  ← Adapter     NotificationService (on BookingConfirmed) ← Observer</code></pre>
+<h4>Core code</h4>
+<pre><code>std::expected&lt;Booking, BookingError&gt;
+BookingService::hold(ShowId show, std::vector&lt;SeatId&gt; seats, UserId user) {
+    if (seats.empty() || seats.size() &gt; 10) return std::unexpected(BookingError::INVALID_SEAT_COUNT);
+    std::sort(seats.begin(), seats.end());
+    auto now = clock_.now();
+    auto&amp; showLock = locks_.forShow(show);                      // striped mutex per show
+    std::lock_guard l(showLock);
+    std::vector&lt;SeatId&gt; taken;
+    for (auto s : seats) if (!showSeats_.get(show, s).isFreeAt(now)) taken.push_back(s);   // expired holds count as free
+    if (!taken.empty()) return std::unexpected(BookingError::seatsUnavailable(taken));
+    Booking b = Booking::pending(BookingId::next(), user, show, seats, pricing_.quote(show, seats), now + 10min);
+    for (auto s : seats) showSeats_.hold(show, s, user, b.id(), b.expiresAt());
+    bookings_.save(b);
+    return b;
+}
+
+std::expected&lt;Booking, BookingError&gt; BookingService::confirm(BookingId id, PaymentToken tok) {
+    auto b = bookings_.get(id);
+    if (!b.isPendingAt(clock_.now())) return std::unexpected(BookingError::HOLD_EXPIRED);
+    auto r = payments_.charge(b.amount(), tok, IdempotencyKey{id.str()});   // no lock held here
+    std::lock_guard l(locks_.forShow(b.show()));
+    if (!r.ok()) { releaseSeats(b); b.markFailed(); bookings_.save(b); return std::unexpected(BookingError::PAYMENT_FAILED); }
+    if (!stillHeldBy(b)) { payments_.refund(r.txnId(), IdempotencyKey{"refund-" + id.str()});   // paid too late
+                           b.markExpired(); bookings_.save(b); return std::unexpected(BookingError::HOLD_EXPIRED); }
+    markBooked(b); b.confirm(r.txnId()); bookings_.save(b);
+    bus_.publish(BookingConfirmed{b.id(), b.user()});
+    return b;
+}</code></pre>
+<h4>Twist: two users click the same seat in the same millisecond</h4>
+<p>Exactly one wins: whoever's check-and-hold acquires the show's lock (one process), or whose conditional update or <code>INSERT</code> hits the DB first (many instances). In SQL: <code>UPDATE show_seats SET status='HELD', holder=?, hold_until=? WHERE show_id=? AND seat_id IN (...) AND (status='FREE' OR (status='HELD' AND hold_until &lt; now()))</code> inside a transaction, requiring the affected row count to equal the number of seats (otherwise roll back). Back that with a unique constraint on <code>(show_id, seat_id)</code> in confirmed bookings. The loser gets a 409 with the taken seats and refreshes the map. Fairness ("who clicked first") isn't guaranteed or needed: the first to commit wins.</p></div></details>
+<details class="q sol" id="sol-9"><summary><span class="pn">9</span> Rate limiter</summary><div class="a"><h4>Requirements</h4>
+<ul><li><code>allow(clientKey)</code> returns allow or deny according to configured limits (e.g. 100 per minute per user, 1000 per minute per API).</li>
+<li>Pluggable algorithms; thread-safe; low latency; tell the client when to retry.</li></ul>
+<h4>Algorithms</h4>
+<div class="tbl"><table><thead><tr><th>Algorithm</th><th>Idea</th><th>Trade-off</th></tr></thead><tbody>
+<tr><td>Fixed window</td><td>Counter per (key, minute)</td><td>Simple; 2× burst at window edges</td></tr>
+<tr><td>Sliding log</td><td>Timestamps of each request in a deque</td><td>Exact; memory O(limit) per key</td></tr>
+<tr><td>Sliding window counter</td><td>Current + previous window weighted by overlap</td><td>Close approximation, O(1) memory</td></tr>
+<tr><td>Token bucket</td><td>Tokens refill at a rate up to capacity</td><td>Allows bursts up to capacity; the usual choice</td></tr>
+<tr><td>Leaky bucket</td><td>Queue drained at a fixed rate</td><td>Smooths output; adds latency</td></tr>
+</tbody></table></div>
+<h4>Core code</h4>
+<pre><code>class RateLimitAlgorithm {                      // one instance per key
+public:
+    virtual ~RateLimitAlgorithm() = default;
+    virtual Decision tryAcquire(TimePoint now) = 0;
+};
+class SlidingWindowCounter : public RateLimitAlgorithm {
+    int64_t limit_; std::chrono::milliseconds win_; int64_t curStart_ = 0, cur_ = 0, prev_ = 0; std::mutex m_;
+public:
+    Decision tryAcquire(TimePoint now) override {
+        std::lock_guard l(m_);
+        int64_t t = ms(now), start = t - t % win_.count();
+        if (start != curStart_) { prev_ = (start - curStart_ == win_.count()) ? cur_ : 0; cur_ = 0; curStart_ = start; }
+        double weight = 1.0 - double(t - start) / win_.count();
+        if (prev_ * weight + cur_ + 1 &gt; limit_) return Decision::deny(Duration(win_.count() - (t - start)));
+        ++cur_; return Decision::allow(limit_ - cur_);
+    }
+};
+
+class RateLimiter {
+    struct Rule { std::string name; std::function&lt;std::string(const Request&amp;)&gt; key; std::function&lt;std::unique_ptr&lt;RateLimitAlgorithm&gt;()&gt; make; };
+    std::vector&lt;Rule&gt; rules_;
+    ShardedMap&lt;std::string, std::unique_ptr&lt;RateLimitAlgorithm&gt;&gt; buckets_;   // lock per shard
+    Clock&amp; clock_;
+public:
+    Decision check(const Request&amp; r) {
+        for (auto&amp; rule : rules_) {                    // every rule must pass
+            auto&amp; algo = buckets_.getOrCreate(rule.name + ":" + rule.key(r), rule.make);
+            if (auto d = algo.tryAcquire(clock_.now()); !d.allowed) return d;
+        }
+        return Decision::allow();
+    }
+};</code></pre>
+<h4>Twist: per-user and per-API limits at once, then Redis</h4>
+<p>Multiple rules, each with its own key function (<code>user:{id}</code>, <code>api:{path}</code>, <code>user+api</code>), all of which must allow. One subtlety: if rule 1 consumes a token and rule 2 denies, rule 1's token was wasted. Either check all rules first and then consume, or accept the slight over-count. For Redis, run a <strong>Lua script</strong> per request that does refill-check-take (token bucket) or <code>INCR</code> plus <code>EXPIRE</code> (fixed window) atomically on the server, for all keys in one call. Use the Redis server's time (<code>TIME</code>) rather than app clocks, set TTLs on keys, and decide fail-open vs fail-closed when Redis is unreachable (usually fail-open with a local fallback limiter).</p></div></details>
+<details class="q sol" id="sol-10"><summary><span class="pn">10</span> LRU / LFU cache</summary><div class="a"><h4>Requirements</h4>
+<ul><li><code>get(k)</code> and <code>put(k, v)</code> in O(1); fixed capacity; evict the least recently used (or least frequently used).</li>
+<li>Pluggable eviction; optional TTL; thread-safe.</li></ul>
+<h4>Core code: LRU</h4>
+<pre><code>template &lt;class K, class V&gt;
+class LruCache {
+    size_t cap_;
+    std::list&lt;std::pair&lt;K, V&gt;&gt; items_;                                   // front = most recently used
+    std::unordered_map&lt;K, typename std::list&lt;std::pair&lt;K, V&gt;&gt;::iterator&gt; pos_;
+public:
+    explicit LruCache(size_t cap) : cap_(cap) {}
+    std::optional&lt;V&gt; get(const K&amp; k) {
+        auto it = pos_.find(k);
+        if (it == pos_.end()) return std::nullopt;
+        items_.splice(items_.begin(), items_, it-&gt;second);               // move to front, O(1)
+        return it-&gt;second-&gt;second;
+    }
+    void put(const K&amp; k, V v) {
+        if (auto it = pos_.find(k); it != pos_.end()) {
+            it-&gt;second-&gt;second = std::move(v); items_.splice(items_.begin(), items_, it-&gt;second); return;
+        }
+        if (items_.size() == cap_) { pos_.erase(items_.back().first); items_.pop_back(); }
+        items_.emplace_front(k, std::move(v)); pos_[k] = items_.begin();
+    }
+};</code></pre>
+<h4>LFU in O(1)</h4>
+<pre><code>// key -&gt; {value, freq, iterator in its freq list}; freq -&gt; list of keys (front = most recent); track minFreq
+void LfuCache::touch(Node&amp; n) {
+    auto&amp; oldList = byFreq_[n.freq]; oldList.erase(n.it);
+    if (oldList.empty()) { byFreq_.erase(n.freq); if (minFreq_ == n.freq) ++minFreq_; }
+    ++n.freq; byFreq_[n.freq].push_front(n.key); n.it = byFreq_[n.freq].begin();
+}
+// evict: key = byFreq_[minFreq_].back(); a new key always sets minFreq_ = 1</code></pre>
+<h4>Twist: per-key TTL, thread-safe without one global lock</h4>
+<ul><li><strong>TTL:</strong> store <code>expiresAt</code> per entry; <code>get</code> treats expired as a miss and removes it (lazy expiry). Add active cleanup through a min-heap or timer wheel by expiry, processed by a background sweeper, so memory is reclaimed for keys never read again. Inject the clock.</li>
+<li><strong>Concurrency:</strong> shard into N independent LRU caches by key hash, each with its own mutex (the code in 5.3). LRU becomes per-shard (approximate globally), which is acceptable. Alternatives: CLOCK or sampled LRU (Redis-style) to let reads avoid exclusive locks, or Caffeine-style buffered read recording. One global lock is fine to mention as version 1.</li></ul></div></details>
+<details class="q sol" id="sol-11"><summary><span class="pn">11</span> Elevator system</summary><div class="a"><h4>Requirements</h4>
+<ul><li>A building with F floors and E elevators; hall calls (floor + direction) and car calls (target floor).</li>
+<li>Elevators move, stop, open and close doors; capacity; maintenance mode; minimise wait time.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>ElevatorController (dispatcher)  — DispatchStrategy «interface»: Nearest, LOOK-aware, Zoned  ← Strategy
+Elevator (id, floor, direction, state, upStops: set&lt;int&gt;, downStops: set&lt;int,greater&gt;)       ← State
+States: IDLE, MOVING_UP, MOVING_DOWN, DOORS_OPEN, MAINTENANCE
+HallButton/Display observe elevator events                                                ← Observer
+Request (floor, direction?) — external vs internal</code></pre>
+<h4>Core code</h4>
+<pre><code>class Elevator {
+    int floor_ = 0; Direction dir_ = Direction::IDLE;
+    std::set&lt;int&gt; up_; std::set&lt;int, std::greater&lt;int&gt;&gt; down_;
+    std::mutex m_;
+public:
+    void addStop(int f) { std::lock_guard l(m_); (f &gt;= floor_ ? (void)up_.insert(f) : (void)down_.insert(f)); }
+    // LOOK: keep going in the current direction while stops remain, then reverse
+    void step() {
+        std::lock_guard l(m_);
+        if (dir_ != Direction::DOWN &amp;&amp; !up_.empty()) { dir_ = Direction::UP; moveTowards(*up_.begin()); if (floor_ == *up_.begin()) { up_.erase(up_.begin()); openDoors(); } }
+        else if (!down_.empty()) { dir_ = Direction::DOWN; moveTowards(*down_.begin()); if (floor_ == *down_.begin()) { down_.erase(down_.begin()); openDoors(); } }
+        else dir_ = Direction::IDLE;
+    }
+    int costFor(const HallCall&amp; c) const;   // used by dispatcher
+};
+
+class NearestCarStrategy : public DispatchStrategy {
+public:
+    Elevator&amp; choose(std::vector&lt;Elevator*&gt;&amp; cars, const HallCall&amp; c) override {
+        return **std::min_element(cars.begin(), cars.end(), [&amp;](auto* a, auto* b){ return a-&gt;costFor(c) &lt; b-&gt;costFor(c); });
+    }
+};</code></pre>
+<h4>Twist: dispatch across four elevators to minimise wait time</h4>
+<p>Score each car for a hall call with an estimated time of arrival:</p>
+<ul><li><strong>Idle car:</strong> the distance to the call.</li>
+<li><strong>Car moving toward the call in the same direction</strong> (it will pass the floor): the distance plus its intermediate stops × the dwell time.</li>
+<li><strong>Otherwise:</strong> the distance to the end of its current run, plus the distance back, plus stops.</li></ul>
+<p>Add penalties for full cars and cars in maintenance, and pick the minimum. Re-evaluate assignments periodically (destination dispatch systems re-assign). Zoning (cars 1–2 serve floors 1–20) and parking idle cars at the lobby in the morning peak are further strategies. Because dispatch is a Strategy, you can simulate and compare policies on recorded traffic.</p></div></details>
+<details class="q sol" id="sol-12"><summary><span class="pn">12</span> In-memory file system</summary><div class="a"><h4>Requirements</h4>
+<ul><li><code>mkdir -p</code>, <code>ls</code>, <code>touch</code>/write and read files, <code>rm</code>, absolute and relative paths with <code>.</code> and <code>..</code>, sizes, optional permissions.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>Node «abstract» (name, parent*, createdAt, perms) — File (content) , Directory (children: map&lt;string, unique_ptr&lt;Node&gt;&gt;)  ← Composite
+FileSystem (root, cwd): resolve(path), mkdir, ls, write, read, rm, mv, find
+PathParser: split on '/', handle "", ".", ".."</code></pre>
+<h4>Core code</h4>
+<pre><code>Directory* FileSystem::resolveDir(std::string_view path, bool create) {
+    Directory* cur = path.starts_with('/') ? &amp;root_ : cwd_;
+    for (auto part : split(path, '/')) {
+        if (part.empty() || part == ".") continue;
+        if (part == "..") { if (cur-&gt;parent()) cur = cur-&gt;parent(); continue; }
+        Node* next = cur-&gt;child(part);
+        if (!next) { if (!create) throw FsError("no such directory: " + std::string(part)); next = cur-&gt;addDir(std::string(part)); }
+        auto* d = dynamic_cast&lt;Directory*&gt;(next);           // acceptable here: a path step must be a directory
+        if (!d) throw FsError("not a directory: " + std::string(part));
+        cur = d;
+    }
+    return cur;
+}
+std::vector&lt;std::string&gt; FileSystem::ls(std::string_view path) {
+    auto [dir, last] = splitLast(path);
+    Directory* d = resolveDir(dir, false);
+    if (Node* n = last.empty() ? d : d-&gt;child(last); n &amp;&amp; n-&gt;isFile()) return {n-&gt;name()};
+    return resolveDir(path, false)-&gt;sortedChildNames();     // std::map keeps names sorted
+}</code></pre>
+<h4>Twist: <code>mv</code> and <code>find -name</code> with wildcards</h4>
+<ul><li><strong><code>mv src dst</code>:</strong> resolve the source node and its parent, resolve the destination (if <code>dst</code> is an existing directory, move <em>into</em> it, keeping the name; otherwise rename to the last path component). Refuse moving a directory into its own subtree (walk up from the destination's parents checking for the source). Then transfer the <code>unique_ptr</code> from the old parent's map to the new one and update <code>parent</code>. That's O(depth); no copying.</li>
+<li><strong><code>find path -name "*.log"</code>:</strong> DFS from the resolved directory, matching each name against a glob matcher. Convert <code>*</code> and <code>?</code> to a small DP or two-pointer wildcard match (LeetCode 44 style), and yield full paths. Make the matcher a <code>Predicate</code> strategy so <code>-type f</code>, <code>-size +10k</code> and AND/OR combinations compose (Specification pattern).</li></ul></div></details>
+<details class="q sol" id="sol-13"><summary><span class="pn">13</span> Hotel / meeting-room booking</summary><div class="a"><h4>Requirements</h4>
+<ul><li>Rooms (capacity, amenities); book a room for a time interval; no overlapping bookings; cancel; search free rooms for an interval and capacity.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>Room (id, capacity, features)   Booking (id, room, interval [start, end), organiser, status)
+RoomCalendar per room: ordered map start → booking (interval tree in spirit)
+RoomSelectionStrategy «interface»: SmallestFit, Nearest, LeastUsed        ← Strategy
+BookingService (lock per room), RecurrenceRule (daily/weekly, until/count)</code></pre>
+<h4>Core code: O(log n) conflict check</h4>
+<pre><code>class RoomCalendar {
+    std::map&lt;TimePoint, Booking&gt; byStart_;          // non-overlapping, sorted by start
+    std::mutex m_;
+    bool freeLocked(TimePoint s, TimePoint e) const {
+        auto it = byStart_.lower_bound(s);           // first booking starting at or after s
+        if (it != byStart_.end() &amp;&amp; it-&gt;first &lt; e) return false;                         // starts inside [s, e)
+        if (it != byStart_.begin() &amp;&amp; std::prev(it)-&gt;second.end() &gt; s) return false;     // previous runs into s
+        return true;
+    }
+public:
+    bool tryBook(const Booking&amp; b) {
+        std::lock_guard l(m_);
+        if (!freeLocked(b.start(), b.end())) return false;
+        byStart_.emplace(b.start(), b); return true;
+    }
+};</code></pre>
+<p>Half-open intervals <code>[start, end)</code> make back-to-back meetings (10:00–11:00 then 11:00–12:00) legal.</p>
+<h4>Twist: recurring meetings and the nearest free slot</h4>
+<ul><li><strong>Recurring:</strong> expand the rule into occurrences over a horizon (say 6 months), check all of them under the room's lock (all-or-nothing, or report the conflicting dates and let the user book the rest), and store a series ID on each occurrence so "edit this and following" works.</li>
+<li><strong>Nearest free slot:</strong> walk the sorted bookings from the requested start, looking for the first gap of at least the required duration within working hours. For "any room", merge each candidate room's next gap with a min-heap and choose by earliest start, then the room strategy. Under concurrency, re-validate with <code>tryBook</code>, because a suggestion is not a reservation.</li></ul></div></details>
+<details class="q sol" id="sol-14"><summary><span class="pn">14</span> Notification service</summary><div class="a"><h4>Requirements</h4>
+<ul><li>Services send notifications (OTP, order updates, promos) to users over email, SMS, push and WhatsApp, using templates.</li>
+<li>Respect user preferences and opt-outs; retry failures; priorities (OTP first); deduplicate.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>NotificationRequest (id/idempotencyKey, userId, type, priority, params)
+NotificationService → PreferenceResolver → DeliveryPolicy chain (opt-out, quiet hours, rate cap) ← Chain of Responsibility
+Channel «interface»: Email, Sms, Push, WhatsApp                                                 ← Strategy (+ Factory)
+ChannelSender (Template Method: render → send → record → retry on failure)
+Priority queues + worker pools per priority; DeliveryLog (unique on requestId+channel)</code></pre>
+<h4>Core code</h4>
+<pre><code>class DeliveryRule {                                   // chain of policy checks
+public:
+    virtual ~DeliveryRule() = default;
+    virtual std::optional&lt;Defer&gt; check(const Notification&amp; n, ChannelType c, TimePoint now) = 0;   // nullopt = pass
+};
+class QuietHoursRule : public DeliveryRule {
+    std::optional&lt;Defer&gt; check(const Notification&amp; n, ChannelType, TimePoint now) override {
+        if (n.priority == Priority::CRITICAL) return std::nullopt;          // OTP/security bypass
+        auto local = prefs_.localTime(n.userId, now);
+        return inQuiet(local) ? std::optional(Defer::until(nextMorning(local))) : std::nullopt;
+    }
+};
+class HourlyCapRule : public DeliveryRule {           // max 5 non-critical per user per hour
+    std::optional&lt;Defer&gt; check(const Notification&amp; n, ChannelType, TimePoint now) override {
+        if (n.priority == Priority::CRITICAL) return std::nullopt;
+        return counter_.incrementIfBelow("cap:" + n.userId.str(), 5, 1h) ? std::nullopt
+                                                                          : std::optional(Defer::drop("hourly cap"));
+    }
+};
+
+void NotificationService::dispatch(const Notification&amp; n) {
+    for (auto ch : prefs_.channelsFor(n.userId, n.type)) {
+        if (!log_.claim(n.id, ch)) continue;                              // dedupe: unique(requestId, channel)
+        bool deferred = false;
+        for (auto&amp; r : rules_) if (auto d = r-&gt;check(n, ch, clock_.now())) { scheduler_.handle(n, ch, *d); deferred = true; break; }
+        if (deferred) continue;
+        queues_.forPriority(n.priority).push(Job{n, ch});                 // workers send with retry + backoff
+    }
+}</code></pre>
+<h4>Twist: preferences, quiet hours and 5 per user per hour</h4>
+<p>Preferences pick the channels per notification type (and honour opt-outs). Quiet hours and the hourly cap are rules in the chain: non-critical messages in quiet hours are <em>deferred</em> to the scheduler (not dropped), and over-cap messages are dropped or digested (bundled into one summary later), while CRITICAL bypasses both. The cap uses an atomic counter per user per hour (a Redis <code>INCR</code> plus <code>EXPIRE</code>, or a sliding window). Retries are idempotent through the <code>(requestId, channel)</code> claim plus provider-side message IDs.</p></div></details>
+<details class="q sol" id="sol-15"><summary><span class="pn">15</span> ATM</summary><div class="a"><h4>Requirements</h4>
+<ul><li>Insert card, enter PIN (3 attempts), choose an operation (withdraw, balance, deposit), withdraw cash from notes 2000/500/200/100, eject the card.</li>
+<li>Talks to the bank for authorisation and debit. Must never lose money on either side.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>ATM (context)  — states: Idle, CardInserted, Authenticated, Dispensing, OutOfService   ← State
+CashDispenser — NoteHandler chain 2000 → 500 → 200 → 100                              ← Chain of Responsibility
+BankGateway «interface» (authorise PIN, debit with txnId, reverse)                    ← Adapter
+Transaction (id, account, amount, status: INITIATED/DEBITED/DISPENSED/REVERSED)       ← journal</code></pre>
+<h4>Core code</h4>
+<pre><code>std::expected&lt;void, AtmError&gt; AuthenticatedState::withdraw(Atm&amp; atm, Money amt) {
+    auto plan = atm.dispenser().plan(amt.rupees());                      // CoR computes notes, no side effects
+    if (!plan) return std::unexpected(AtmError::CANNOT_DISPENSE_AMOUNT);
+    Txn t = atm.journal().begin(atm.card().account(), amt);              // INITIATED, durable
+    auto debit = atm.bank().debit(t.id, t.account, amt);                 // bank dedupes on t.id
+    if (!debit.ok()) { atm.journal().fail(t.id); return std::unexpected(AtmError::DECLINED); }
+    atm.journal().mark(t.id, TxnStatus::DEBITED);
+    atm.setState(atm.dispensing());
+    if (atm.hardware().dispense(*plan)) { atm.journal().mark(t.id, TxnStatus::DISPENSED); atm.dispenser().deduct(*plan); }
+    else { atm.bank().reverse(t.id); atm.journal().mark(t.id, TxnStatus::REVERSED); atm.setState(atm.outOfService()); }
+    return {};
+}</code></pre>
+<h4>Twist: account debited but cash fails to dispense</h4>
+<p>The local <strong>journal</strong> records each step durably before and after the debit. If the hardware reports a dispense failure, the ATM immediately sends a <strong>reversal</strong> (compensating credit) with the same transaction ID, retrying until acknowledged; the bank dedupes on that ID, so retries are safe. If the ATM crashes mid-way, on restart it reads the journal: DEBITED but not DISPENSED means a reversal (or a check of the cassette counters and presenter sensor before deciding). Physical uncertainty (notes presented but not taken are retracted) is settled by end-of-day <strong>reconciliation</strong> of cassette counts against the journal, with disputes raised automatically. The principle: debit and dispense can't be one atomic action, so use a journal plus compensation plus reconciliation.</p></div></details>
+<details class="q sol" id="sol-16"><summary><span class="pn">16</span> Shopping cart + inventory (Flipkart-style)</summary><div class="a"><h4>Requirements</h4>
+<ul><li>Users add and remove items in a cart; prices come from the catalogue; coupons apply; checkout reserves stock, takes payment and creates an order.</li>
+<li>No overselling; release stock if checkout is abandoned.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>Cart (userId, lines: sku → qty)   — prices recomputed server-side at checkout
+Inventory (sku → available, reserved)   Reservation (id, cartId, lines, expiresAt, status)
+CouponRule «interface»: PercentOff, FlatOff, BuyXGetY, CategoryOff        ← Strategy (+ Composite for combos)
+CheckoutService: reserve → price → pay → confirm / release                  ← Facade + saga steps
+ReservationExpiryJob, events: OrderPlaced → Observer (email, analytics)    ← Observer</code></pre>
+<h4>Core code</h4>
+<pre><code>std::expected&lt;ReservationId, CheckoutError&gt; Inventory::reserve(const std::vector&lt;Line&gt;&amp; lines, TimePoint until) {
+    auto sorted = sortedBySku(lines);                               // fixed lock order
+    auto guards = lockSkus(sorted);
+    for (auto&amp; l : sorted) if (stock_[l.sku].available &lt; l.qty) return std::unexpected(CheckoutError::outOfStock(l.sku));
+    ReservationId id = ReservationId::next();
+    for (auto&amp; l : sorted) { stock_[l.sku].available -= l.qty; stock_[l.sku].reserved += l.qty; }
+    reservations_.save({id, sorted, until, ResStatus::ACTIVE});
+    expiry_.schedule(id, until);                                    // delay queue / scheduler
+    return id;
+}
+void Inventory::release(ReservationId id) {                          // idempotent
+    auto r = reservations_.get(id);
+    if (r.status != ResStatus::ACTIVE) return;
+    auto guards = lockSkus(r.lines);
+    for (auto&amp; l : r.lines) { stock_[l.sku].available += l.qty; stock_[l.sku].reserved -= l.qty; }
+    r.status = ResStatus::RELEASED; reservations_.save(r);
+}
+void Inventory::commit(ReservationId id);                            // reserved -= qty; status COMMITTED</code></pre>
+<p>SQL equivalent: <code>UPDATE stock SET available = available - :q, reserved = reserved + :q WHERE sku = :s AND available &gt;= :q</code>, checking rows affected, inside one transaction.</p>
+<h4>Twist: reserve during checkout, release on abandonment</h4>
+<p>Reserve when the user enters payment (not when adding to the cart), with a TTL of 10–15 minutes. Abandonment is detected by the TTL firing (a delay queue or scheduled job), by a payment failure, or by the user leaving checkout; each calls the idempotent <code>release()</code>. Payment success calls <code>commit()</code>. The race to handle: payment succeeds just as the reservation expires. Make <code>commit</code> and <code>release</code> conditional on status ACTIVE; whichever wins, the other is a no-op. If release won, try to re-reserve, or refund. Never trust client-sent prices: re-price on the server at checkout.</p></div></details>
+<details class="q sol" id="sol-17"><summary><span class="pn">17</span> Chess</summary><div class="a"><h4>Requirements</h4>
+<ul><li>An 8×8 board, two players, legal moves per piece type including captures, castling, en passant and promotion; check, checkmate and stalemate; move history.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>Game (board, turn, status, history: vector&lt;MoveRecord&gt;)
+Board (8×8 of optional&lt;Piece&gt;), Position(file, rank)
+Piece (color, type) + MoveGenerator per type: King, Queen, Rook, Bishop, Knight, Pawn  ← Strategy
+Move (from, to, promotion?) — MoveRecord (move, captured, castlingRights before, enPassant before)  ← Command
+MoveValidator: pseudo-legal moves, then filter out those leaving own king in check</code></pre>
+<h4>Core code</h4>
+<pre><code>class MoveGenerator { public: virtual ~MoveGenerator() = default;
+    virtual void pseudoLegal(const Board&amp;, Position from, Color c, std::vector&lt;Move&gt;&amp; out) const = 0; };
+class SlidingGenerator : public MoveGenerator {              // rook, bishop, queen share this
+    std::vector&lt;std::pair&lt;int,int&gt;&gt; dirs_;
+public:
+    explicit SlidingGenerator(std::vector&lt;std::pair&lt;int,int&gt;&gt; d) : dirs_(std::move(d)) {}
+    void pseudoLegal(const Board&amp; b, Position f, Color c, std::vector&lt;Move&gt;&amp; out) const override {
+        for (auto [df, dr] : dirs_)
+            for (Position p = f.offset(df, dr); p.valid(); p = p.offset(df, dr)) {
+                if (auto q = b.at(p)) { if (q-&gt;color != c) out.push_back({f, p}); break; }
+                out.push_back({f, p});
+            }
+    }
+};
+
+std::vector&lt;Move&gt; Game::legalMoves(Color c) {
+    std::vector&lt;Move&gt; pseudo, legal;
+    for (auto p : board_.piecesOf(c)) gen(board_.at(p)-&gt;type).pseudoLegal(board_, p, c, pseudo);
+    addCastlingAndEnPassant(pseudo, c);
+    for (auto&amp; m : pseudo) { auto rec = apply(m); if (!inCheck(c)) legal.push_back(m); undo(rec); }   // make/unmake
+    return legal;
+}
+GameStatus Game::statusFor(Color toMove) {
+    if (!legalMoves(toMove).empty()) return GameStatus::ONGOING;
+    return inCheck(toMove) ? GameStatus::CHECKMATE : GameStatus::STALEMATE;
+}</code></pre>
+<h4>Twist: undo/redo, check and checkmate</h4>
+<ul><li><strong>Undo/redo:</strong> each move is a Command whose record stores everything needed to reverse it: the captured piece (and its square, for en passant), the castling rights and en-passant square before the move, the promotion piece, and for castling the rook move. <code>undo</code> restores exactly. Two stacks, with a new move clearing redo.</li>
+<li><strong>Check:</strong> the king's square is attacked by any opposing piece; generate attacks from the king outward (as if it were each piece type), which is cheaper than generating all enemy moves.</li>
+<li><strong>Checkmate:</strong> in check and no legal moves. <strong>Stalemate:</strong> not in check and no legal moves. Legal moves come from make, test-in-check, unmake, which reuses the same Command machinery.</li></ul></div></details>
+<details class="q sol" id="sol-18"><summary><span class="pn">18</span> Cricbuzz-style live scores</summary><div class="a"><h4>Requirements</h4>
+<ul><li>A scorer enters ball-by-ball events (runs, extras, wickets) for live matches; viewers get the score, overs, run rate, batsman and bowler stats, and commentary in real time.</li>
+<li>Many matches at once; millions of viewers on big matches.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>Match (teams, innings[], status)   Innings (battingTeam, score, wickets, balls, state: IN_PROGRESS/COMPLETED) ← State
+BallEvent (over, ball, batsman, bowler, runs, extraType?, wicket?)  — append-only log (event sourced)
+ScoreAggregator: applies events → Scorecard (totals, per-batsman, per-bowler, partnerships)
+ScoreUpdated events → Publisher → fan-out tier (WebSocket/SSE gateways), CDN-cached snapshots   ← Observer</code></pre>
+<h4>Core code</h4>
+<pre><code>void Scorecard::apply(const BallEvent&amp; e) {
+    bool legal = !e.extra || (*e.extra != Extra::WIDE &amp;&amp; *e.extra != Extra::NO_BALL);
+    runs_ += e.runs + extraRuns(e);
+    if (legal) { ++balls_; bowler(e.bowler).balls++; batsman(e.batsman).balls++; }
+    if (!e.extra || *e.extra == Extra::NO_BALL) batsman(e.batsman).runs += e.runs;
+    bowler(e.bowler).runsConceded += e.runs + bowlerExtras(e);
+    if (e.wicket) { ++wickets_; if (e.wicket-&gt;creditedToBowler()) bowler(e.bowler).wickets++; }
+    if (legal &amp;&amp; balls_ % 6 == 0) swapStrike(); else if (e.runs % 2 == 1) swapStrike();
+}
+
+void ScoringService::record(MatchId m, BallEvent e) {
+    auto seq = log_.append(m, e);                       // durable, ordered per match; corrections = new events
+    auto card = cards_.applyAndGet(m, e);               // in-memory per-match aggregate (single writer per match)
+    publisher_.publish(ScoreUpdated{m, seq, card.snapshot()});   // async: never blocks the scorer
+}</code></pre>
+<h4>Twist: push to a million subscribers without blocking the scorer</h4>
+<p>Decouple with a queue: the scorer's write path only appends the event and updates the aggregate (milliseconds), then publishes <code>ScoreUpdated</code> to a broker topic per match. A fan-out tier of WebSocket or SSE gateways subscribes per match and pushes to its connected viewers. Each gateway handles about 100k connections, so a million viewers is about 10 gateways, and each gets the event once. Send small deltas with a sequence number; clients that miss a sequence fetch the latest snapshot, which is CDN-cached for a second or two. For extreme scale, coalesce updates (at most one push per second per match) and let mobile clients poll the cached snapshot. Slow consumers are dropped or downgraded, never allowed to backpressure the scorer.</p></div></details>
+<details class="q sol" id="sol-19"><summary><span class="pn">19</span> Food delivery order flow (Swiggy / Zomato)</summary><div class="a"><h4>Requirements</h4>
+<ul><li>A customer places an order; the restaurant accepts and prepares; a delivery partner is assigned, picks up and delivers; live status; cancellations and refunds by stage.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>Order: PLACED → ACCEPTED → PREPARING → READY → PICKED_UP → DELIVERED; CANCELLED/REJECTED      ← State
+Assignment (orderId, partnerId, offeredAt, status OFFERED/ACCEPTED/DECLINED/EXPIRED)
+PartnerMatchingStrategy «interface»: Nearest, ScoreBased(distance, rating, load), Batched      ← Strategy
+OrderEvents → Observers: customer notifications, restaurant tablet, partner app, ETA service  ← Observer
+Scheduler for offer timeouts; PartnerLocationStore (geo index)</code></pre>
+<h4>Core code</h4>
+<pre><code>void AssignmentService::offerNext(OrderId o) {
+    auto order = orders_.get(o);
+    auto excluded = assignments_.triedPartners(o);                   // don't re-offer to decliners
+    auto candidates = locations_.nearbyAvailable(order.restaurantLoc(), 3_km, excluded);
+    auto partner = strategy_.pick(order, candidates);
+    if (!partner) { scheduler_.after(20s, [=]{ offerNext(o); }); return; }   // widen radius / retry later
+    if (!partners_.tryReserve(*partner, o)) return offerNext(o);           // CAS: partner busy → next
+    auto a = assignments_.create(o, *partner, clock_.now());
+    notifier_.offer(*partner, a);
+    scheduler_.after(30s, [=]{ onOfferTimeout(a.id); });
+}
+void AssignmentService::onOfferTimeout(AssignmentId id) {
+    if (!assignments_.transition(id, AStatus::OFFERED, AStatus::EXPIRED)) return;   // already accepted/declined
+    partners_.release(assignments_.get(id).partner);
+    offerNext(assignments_.get(id).order);
+}
+bool AssignmentService::accept(AssignmentId id, PartnerId p) {
+    return assignments_.transition(id, AStatus::OFFERED, AStatus::ACCEPTED);        // loses to timeout if late
+}</code></pre>
+<h4>Twist: reassign if the partner doesn't accept within 30 seconds</h4>
+<p>Each offer schedules a 30-second timeout. Accept and timeout race, so both use the same <strong>conditional transition</strong> (OFFERED to ACCEPTED or OFFERED to EXPIRED, compare-and-set on the assignment's status). Exactly one wins: a late accept gets "offer expired". On expiry or decline: release the partner's reservation, add them to the excluded set, and offer to the next candidate (widening the radius after N failures, and alerting ops after M). Partners are reserved with a CAS too, so one partner can't hold two simultaneous offers unless batching is intended.</p></div></details>
+<details class="q sol" id="sol-20"><summary><span class="pn">20</span> Ride hailing (Uber / Ola)</summary><div class="a"><h4>Requirements</h4>
+<ul><li>A rider requests a ride (pickup, drop, type); match a nearby available driver; driver accepts; trip lifecycle; fare with surge; payment; ratings.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>Ride: REQUESTED → MATCHED → DRIVER_ARRIVED → IN_PROGRESS → COMPLETED → PAID; CANCELLED  ← State
+Driver (id, status OFFLINE/AVAILABLE/RESERVED/ON_TRIP, location, vehicleType)
+LocationIndex (geohash/grid cells → driverIds), updated from pings                      ← Observer (location stream)
+MatchingStrategy: Nearest, BestEta, Batched                                            ← Strategy
+FareCalculator: BaseFare + Distance + Time, × SurgeMultiplier (decorator)               ← Strategy + Decorator
+SurgeService: demand/supply per cell</code></pre>
+<h4>Core code</h4>
+<pre><code>std::optional&lt;DriverId&gt; MatchingService::match(const Ride&amp; r) {
+    for (int radius : {1, 2, 4}) {                                   // km rings
+        auto candidates = geo_.nearby(r.pickup(), radius, r.vehicleType());
+        auto ranked = strategy_.rank(r, candidates);                 // by ETA, rating, acceptance rate
+        for (auto d : ranked)
+            if (drivers_.compareAndSetStatus(d, DriverStatus::AVAILABLE, DriverStatus::RESERVED))  // atomic claim
+                return d;
+    }
+    return std::nullopt;
+}
+
+Money FareCalculator::estimate(const Ride&amp; r) const {
+    Money base = rate_.base(r.type()).plus(rate_.perKm(r.type()).times(r.distanceKm()))
+                                     .plus(rate_.perMin(r.type()).times(r.etaMin()));
+    double surge = surge_.multiplierAt(r.pickupCell(), clock_.now());    // locked into the quote
+    return base.times(surge);
+}</code></pre>
+<h4>Twist: surge pricing, and a driver accepting two rides at once</h4>
+<ul><li><strong>Surge:</strong> per geo cell, compute demand (requests in the last 5 minutes) over supply (available drivers), mapped to a multiplier with caps and smoothing (no jumps every second). Show it in the quote, and <strong>lock the quoted multiplier</strong> into the ride (with a quote ID and expiry) so the rider pays what they accepted. A <code>SurgeDecorator</code> wraps the fare calculator, so pricing stays open for other modifiers (tolls, airport fee).</li>
+<li><strong>Double accept:</strong> driver status is the guard. Matching claims a driver with compare-and-set AVAILABLE to RESERVED; accepting moves RESERVED (for that ride) to ON_TRIP. A second ride's claim fails because the status isn't AVAILABLE. In the DB: <code>UPDATE drivers SET status='RESERVED', ride_id=? WHERE id=? AND status='AVAILABLE'</code>. Reservations expire (driver didn't respond), returning the driver to AVAILABLE.</li></ul></div></details>
+<details class="q sol" id="sol-21"><summary><span class="pn">21</span> Payments / wallet (PhonePe / Razorpay)</summary><div class="a"><h4>Requirements</h4>
+<ul><li>A user wallet: top up through a gateway, pay merchants, transfer peer-to-peer, refunds, statements.</li>
+<li>Never lose or create money; idempotent APIs; reconcile with gateways and banks.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>Ledger: double-entry; Account (user wallet, merchant, gateway-clearing, fees); Entry (txnId, account, debit/credit, amount)
+Transaction (id, idempotencyKey, type, status: INITIATED/PENDING/SUCCESS/FAILED/REVERSED)   ← State
+PaymentGateway «interface» + Razorpay/Cashfree adapters                                   ← Adapter (+ circuit breaker decorator)
+IdempotencyStore (key → txnId/response)   ReconciliationJob (gateway settlement files vs ledger)</code></pre>
+<h4>Core code</h4>
+<pre><code>// Every money movement = balanced entries in one DB transaction
+void Ledger::post(TxnId id, std::vector&lt;Entry&gt; entries) {
+    int64_t sum = 0; for (auto&amp; e : entries) sum += e.signedAmount();       // debits +, credits −
+    if (sum != 0) throw LedgerError("unbalanced");
+    db_.inTransaction([&amp;]{
+        for (auto&amp; e : entries) {
+            if (e.isDebitOf(AccountKind::USER_WALLET) &amp;&amp;
+                !db_.decrementIfEnough(e.account, e.amount))                    // balance &gt;= amount, atomically
+                throw InsufficientFunds(e.account);
+            db_.insertEntry(id, e);                                             // append-only
+        }
+    });
+}
+
+std::expected&lt;TxnId, PayError&gt; WalletService::topUp(UserId u, Money amt, IdempotencyKey k) {
+    if (auto prev = idem_.find(k)) return prev-&gt;txnId;                         // retry → same answer
+    auto txn = txns_.create(k, TxnType::TOPUP, u, amt);                         // INITIATED (unique on key)
+    auto r = gateway_.charge(amt, k);
+    switch (r.status) {
+        case GwStatus::SUCCESS: ledger_.post(txn.id, {debit(gatewayClearing, amt), credit(wallet(u), amt)});
+                                txns_.mark(txn.id, TxnStatus::SUCCESS); break;
+        case GwStatus::FAILED:  txns_.mark(txn.id, TxnStatus::FAILED); break;
+        case GwStatus::UNKNOWN: txns_.mark(txn.id, TxnStatus::PENDING);          // timeout: don't guess
+                                statusPoller_.schedule(txn.id); break;
+    }
+    return txn.id;
+}</code></pre>
+<h4>Twist: gateway timeout, refunds, daily reconciliation</h4>
+<ul><li><strong>Timeout:</strong> the outcome is unknown, so mark the transaction PENDING; don't credit and don't retry the charge blindly. Poll the gateway's status API with the same idempotency key, and accept its webhook. Whichever arrives first resolves the transaction (idempotently, through a conditional status transition). Show the user "processing".</li>
+<li><strong>Refunds:</strong> a new transaction referencing the original, with reverse ledger entries (credit the merchant's debit back), an idempotency key per refund request, and a check that the total refunded doesn't exceed the captured amount. Never edit or delete old entries; the ledger is append-only.</li>
+<li><strong>Reconciliation:</strong> a daily job compares the gateway settlement report against the ledger by gateway transaction ID. Mismatches (success at the gateway but PENDING or FAILED here, amounts differing, missing on either side) go to a queue for automated fixes (post the missing entries) or manual review. Ledger invariants checked daily: every transaction's entries sum to zero, and wallet balances equal the sum of their entries.</li></ul></div></details>
+<details class="q sol" id="sol-22"><summary><span class="pn">22</span> Message queue / pub-sub (Kafka-lite)</summary><div class="a"><h4>Requirements</h4>
+<ul><li>Topics with partitions; producers publish messages (with a key); consumers read; consumer groups share the partitions; offsets let consumers resume and replay.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>Broker (topics)   Topic (name, partitions[])   Partition (append-only log: vector&lt;Message&gt;, mutex, cv)
+Message (offset, key, value, timestamp)
+Producer: partitioner(key) → hash % n (Strategy)        ConsumerGroup (members, assignment, committedOffsets[partition])
+Consumer: poll(maxMessages) from assigned partitions at group offset; commit(offsets)
+Rebalancer: on join/leave, reassign partitions (range / round robin)    ← Strategy, Observer for membership</code></pre>
+<h4>Core code</h4>
+<pre><code>class Partition {
+    std::vector&lt;Message&gt; log_; mutable std::shared_mutex m_; std::condition_variable_any cv_;
+public:
+    int64_t append(std::string key, std::string value) {
+        std::unique_lock l(m_);
+        int64_t off = log_.size(); log_.push_back({off, std::move(key), std::move(value), Clock::now()});
+        l.unlock(); cv_.notify_all(); return off;
+    }
+    std::vector&lt;Message&gt; read(int64_t from, size_t max, std::chrono::milliseconds wait) {
+        std::shared_lock l(m_);
+        cv_.wait_for(l, wait, [&amp;]{ return int64_t(log_.size()) &gt; from; });              // long poll
+        auto end = std::min&lt;int64_t&gt;(log_.size(), from + max);
+        return from &lt; end ? std::vector&lt;Message&gt;(log_.begin() + from, log_.begin() + end) : std::vector&lt;Message&gt;{};
+    }
+};
+
+std::vector&lt;Message&gt; Consumer::poll(size_t max) {
+    std::vector&lt;Message&gt; out;
+    for (auto p : group_.assignmentFor(id_)) {
+        auto from = group_.committed(p);                     // group-level offset
+        auto batch = topic_.partition(p).read(from, max, 100ms);
+        out.insert(out.end(), batch.begin(), batch.end());
+    }
+    return out;                                              // app processes, then commit(lastOffset+1)
+}</code></pre>
+<h4>Twist: consumer groups and replay from an offset</h4>
+<ul><li><strong>Groups:</strong> each partition is assigned to exactly one consumer in a group, so a group processes each message once. Different groups each get every message (pub-sub). Offsets are stored per (group, partition). When members join or leave (heartbeat timeouts), a rebalance reassigns partitions, and the new owner starts from the committed offset.</li>
+<li><strong>Delivery semantics:</strong> commit after processing gives at-least-once (duplicates after a crash, so handlers must be idempotent); commit before processing gives at-most-once.</li>
+<li><strong>Replay:</strong> because the log is retained (not deleted on consumption), <code>seek(group, partition, offset)</code> or <code>seekToTimestamp</code> just rewrites the group's committed offset. Retention by time or size trims old segments.</li>
+<li><strong>Ordering:</strong> guaranteed per partition only, so the same key always maps to the same partition.</li></ul></div></details>
+<details class="q sol" id="sol-23"><summary><span class="pn">23</span> Job scheduler / cron</summary><div class="a"><h4>Requirements</h4>
+<ul><li>Schedule one-off jobs (run at T) and recurring jobs (cron expression); run them on a worker pool with priorities; retries; timeouts; history.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>JobDefinition (id, schedule: Once(T) | Cron(expr), handler name, payload, retryPolicy, priority)   ← Command (handler)
+JobRun (id, jobId, scheduledFor, attempt, status, startedAt, finishedAt, error)
+Scheduler: min-heap by nextRunAt + dispatcher thread (see 5.4)         WorkerPool (bounded, per-priority queues)
+RetryPolicy «interface»: ExponentialBackoff(base, max, jitter)                                     ← Strategy
+CronParser → nextAfter(time)    MisfirePolicy: RunOnce / RunAll / Skip                              ← Strategy
+JobStore (durable) with leases for multi-instance</code></pre>
+<h4>Core code</h4>
+<pre><code>Duration ExponentialBackoff::delay(int attempt) const {
+    auto d = std::min(max_, base_ * (1LL &lt;&lt; std::min(attempt, 20)));
+    std::uniform_int_distribution&lt;int64_t&gt; jitter(0, d.count() / 2);
+    return Duration(d.count() / 2 + jitter(rng_));                      // "equal jitter" to avoid herds
+}
+
+void Scheduler::onRunFinished(JobRun run, bool ok) {
+    auto job = store_.get(run.jobId);
+    if (!ok &amp;&amp; run.attempt + 1 &lt; job.retry.maxAttempts) {
+        store_.scheduleRun(job.id, clock_.now() + job.retry.delay(run.attempt), run.attempt + 1);
+    } else if (!ok) { store_.markDead(run.id); alerts_.jobFailed(job, run); }
+    if (job.isRecurring() &amp;&amp; run.attempt == 0) {
+        // next occurrence is computed from the schedule, not from "now", so runs don't drift
+        store_.scheduleRun(job.id, job.cron.nextAfter(run.scheduledFor), 0);
+    }
+}</code></pre>
+<h4>Twist: exponential backoff, and catching up on runs missed during downtime</h4>
+<p>Backoff is above (capped, with jitter). For downtime: on startup, for each recurring job compare <code>lastScheduledFor</code> with now and compute the missed occurrences through <code>cron.nextAfter</code> repeatedly. Then apply the job's <strong>misfire policy</strong>:</p>
+<ul><li><em>run once now</em> (most jobs: "generate today's report");</li>
+<li><em>run all missed</em> in order (each run is for a specific period, like hourly billing aggregation; the handler receives <code>scheduledFor</code> so it processes the right window);</li>
+<li><em>skip</em> (only the latest matters).</li></ul>
+<p>Persist runs in a durable store, and claim them with a lease (<code>UPDATE runs SET owner=?, lease_until=? WHERE id=? AND (owner IS NULL OR lease_until &lt; now)</code>) so multiple scheduler instances never double-run a job, and a crashed worker's run is picked up after its lease expires. Handlers must be idempotent for that reason.</p></div></details>
+<details class="q sol" id="sol-24"><summary><span class="pn">24</span> Key-value store with transactions</summary><div class="a"><h4>Requirements</h4>
+<ul><li><code>GET</code>, <code>SET</code>, <code>DELETE</code>, <code>COUNT value</code>; transactions with <code>BEGIN</code>, <code>ROLLBACK</code> and <code>COMMIT</code>, nestable. <code>ROLLBACK</code> undoes only the innermost transaction; <code>COMMIT</code> applies all open ones.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>KvStore (data: map&lt;key,value&gt;, valueCounts: map&lt;value,int&gt;)
+Transaction stack: vector&lt;UndoLog&gt;, UndoLog = map&lt;key, optional&lt;old value&gt;&gt; (first write wins)  ← Memento (delta) / Command
+CommandParser → Command objects (Set, Get, Delete, Count, Begin, Rollback, Commit)                  ← Command</code></pre>
+<h4>Core code</h4>
+<pre><code>class KvStore {
+    std::unordered_map&lt;std::string, std::string&gt; data_;
+    std::unordered_map&lt;std::string, int&gt; counts_;                       // value -&gt; number of keys
+    std::vector&lt;std::unordered_map&lt;std::string, std::optional&lt;std::string&gt;&gt;&gt; undo_;   // one log per open txn
+
+    void rawSet(const std::string&amp; k, std::optional&lt;std::string&gt; v) {
+        if (auto it = data_.find(k); it != data_.end()) { if (--counts_[it-&gt;second] == 0) counts_.erase(it-&gt;second); data_.erase(it); }
+        if (v) { data_[k] = *v; ++counts_[*v]; }
+    }
+    void record(const std::string&amp; k) {                                // remember old value once per txn
+        if (undo_.empty() || undo_.back().contains(k)) return;
+        auto it = data_.find(k);
+        undo_.back()[k] = it == data_.end() ? std::nullopt : std::optional(it-&gt;second);
+    }
+public:
+    void set(const std::string&amp; k, std::string v) { record(k); rawSet(k, std::move(v)); }
+    void del(const std::string&amp; k)                { record(k); rawSet(k, std::nullopt); }
+    std::optional&lt;std::string&gt; get(const std::string&amp; k) const { auto it = data_.find(k); return it == data_.end() ? std::nullopt : std::optional(it-&gt;second); }
+    int count(const std::string&amp; v) const { auto it = counts_.find(v); return it == counts_.end() ? 0 : it-&gt;second; }
+    void begin() { undo_.emplace_back(); }
+    bool rollback() {                                                   // O(keys changed in this txn)
+        if (undo_.empty()) return false;
+        for (auto&amp; [k, old] : undo_.back()) rawSet(k, old);
+        undo_.pop_back(); return true;
+    }
+    bool commit() {                                                     // changes already applied
+        if (undo_.empty()) return false;
+        undo_.clear(); return true;
+    }
+};</code></pre>
+<h4>Twist: nested <code>BEGIN</code>/<code>ROLLBACK</code>/<code>COMMIT</code> in O(changes)</h4>
+<p>Write-through with an <strong>undo log per transaction level</strong>: each level records only the <em>first</em> old value of each key it touches. ROLLBACK replays one level's log (O(keys changed in that level)), and reads stay O(1) because data is always current. COMMIT discards all logs (O(1) with <code>clear</code>, or O(changes) to free them). <code>COUNT</code> stays O(1) through the value-count map, which the rollback also restores via <code>rawSet</code>. The alternative is a layered overlay per transaction (writes go to the top layer, reads check layers top-down): rollback is O(1), but reads become O(depth) and commit must merge layers. Mention both and why you picked one.</p></div></details>
+<details class="q sol" id="sol-25"><summary><span class="pn">25</span> Stock exchange order matching</summary><div class="a"><h4>Requirements</h4>
+<ul><li>Users place limit and market orders (buy or sell) per symbol; match by price-time priority; partial fills; cancellations; trade reports.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>Order (id, user, symbol, side, type, price, qty, filled, timestamp/seq, status)
+OrderBook per symbol: bids map&lt;price, deque&lt;Order&gt;, greater&gt;, asks map&lt;price, deque&lt;Order&gt;&gt;, index id → (side, price, iterator)
+MatchingEngine: one thread per symbol (single writer) consuming an input queue            ← avoids locks on the book
+Trade (buyOrder, sellOrder, price, qty, seq) → TradeListeners (positions, market data)      ← Observer</code></pre>
+<h4>Core code</h4>
+<pre><code>std::vector&lt;Trade&gt; OrderBook::submit(Order o) {
+    std::vector&lt;Trade&gt; trades;
+    auto&amp; opposite = o.side == Side::BUY ? asks_ : bids_;           // asks ascending, bids descending
+    auto crosses = [&amp;](Price best) {
+        return o.type == OrderType::MARKET || (o.side == Side::BUY ? best &lt;= o.price : best &gt;= o.price);
+    };
+    while (o.remaining() &gt; 0 &amp;&amp; !opposite.empty() &amp;&amp; crosses(opposite.begin()-&gt;first)) {
+        auto&amp; [price, queue] = *opposite.begin();
+        Order&amp; resting = queue.front();                              // oldest at best price: time priority
+        Qty q = std::min(o.remaining(), resting.remaining());
+        trades.push_back({o.id, resting.id, price, q, nextSeq_++});  // trade at the RESTING order's price
+        o.fill(q); resting.fill(q);
+        if (resting.remaining() == 0) { index_.erase(resting.id); queue.pop_front(); }
+        if (queue.empty()) opposite.erase(opposite.begin());
+    }
+    if (o.remaining() &gt; 0 &amp;&amp; o.type == OrderType::LIMIT) rest(std::move(o));   // market remainder is cancelled
+    return trades;
+}
+bool OrderBook::cancel(OrderId id) {
+    auto it = index_.find(id); if (it == index_.end()) return false;           // already filled or cancelled
+    it-&gt;second.erase();                                                        // O(1) through a stored list iterator
+    index_.erase(it); return true;
+}</code></pre>
+<p>Use <code>std::list</code> per price level (rather than <code>deque</code>) if you store iterators for O(1) cancellation.</p>
+<h4>Twist: partial fills, cancellations, price-time priority</h4>
+<ul><li><strong>Price-time priority:</strong> best price first (an ordered map per side), then earliest at that price (a FIFO per level, with a sequence number rather than wall-clock time).</li>
+<li><strong>Partial fills:</strong> the incoming order walks levels, producing several trades. The remainder rests as a limit order, or is cancelled for market orders (or IOC/FOK variants: fill-or-kill checks available quantity first).</li>
+<li><strong>Cancellation:</strong> the ID index points at the order's position for O(1) removal. A cancel racing with a fill is resolved by processing both through the symbol's single-threaded engine queue in arrival order, so whichever arrives first wins and the other gets "too late" or "already cancelled".</li>
+<li><strong>Concurrency:</strong> one writer per symbol (the LMAX disruptor style) makes matching deterministic, replayable from the input log, and lock-free on the book.</li></ul></div></details>
+<details class="q sol" id="sol-26"><summary><span class="pn">26</span> Coupon / rule engine</summary><div class="a"><h4>Requirements</h4>
+<ul><li>Define coupons and offers as rules ("cart ≥ ₹999 AND category = electronics AND (new user OR has HDFC card)") with actions (10% off up to ₹200, free delivery).</li>
+<li>Evaluate for a cart; choose or stack applicable offers; explain why an offer did or didn't apply.</li></ul>
+<h4>Classes and patterns</h4>
+<pre><code>Condition «interface» eval(ctx) → EvalResult{ok, explanation}
+  Leaf: MinCartValue, CategoryIn, UserSegment, PaymentMethodIs, DateBetween, UsageLimitNotExceeded
+  Composite: And, Or, Not                                                        ← Composite / Interpreter
+Action «interface»: PercentOff(cap), FlatOff, FreeDelivery, BuyXGetY             ← Strategy
+Offer (id, condition, action, priority, stackable, validity)
+RuleParser: JSON/DSL → Condition tree                                            ← Interpreter
+OfferEngine: evaluate all → resolve conflicts (best-for-user / priority / stack rules)   ← Chain / policy</code></pre>
+<h4>Core code</h4>
+<pre><code>struct EvalResult { bool ok; std::string why; std::vector&lt;EvalResult&gt; children; };
+
+class Condition { public: virtual ~Condition() = default; virtual EvalResult eval(const CartContext&amp;) const = 0; };
+
+class MinCartValue : public Condition {
+    Money min_;
+public:
+    explicit MinCartValue(Money m) : min_(m) {}
+    EvalResult eval(const CartContext&amp; c) const override {
+        bool ok = c.subtotal() &gt;= min_;
+        return {ok, "cart " + c.subtotal().str() + (ok ? " &gt;= " : " &lt; ") + min_.str()};
+    }
+};
+class AllOf : public Condition {                       // AND
+    std::vector&lt;std::unique_ptr&lt;Condition&gt;&gt; parts_;
+public:
+    EvalResult eval(const CartContext&amp; c) const override {
+        EvalResult r{true, "ALL of", {}};
+        for (auto&amp; p : parts_) { auto x = p-&gt;eval(c); r.ok = r.ok &amp;&amp; x.ok; r.children.push_back(std::move(x)); }
+        return r;                                      // no short-circuit: full explanation (or short-circuit for speed)
+    }
+};
+class AnyOf : public Condition { /* OR: ok if any child ok */ };
+class NotC  : public Condition { /* negates */ };
+
+std::vector&lt;AppliedOffer&gt; OfferEngine::apply(const CartContext&amp; c) {
+    std::vector&lt;AppliedOffer&gt; eligible;
+    for (auto&amp; o : offers_) if (auto r = o.condition-&gt;eval(c); r.ok) eligible.push_back({&amp;o, o.action-&gt;discount(c), r});
+    return resolver_.choose(eligible, c);              // e.g. best single non-stackable + all stackables, capped at subtotal
+}</code></pre>
+<h4>Twist: AND/OR combinations and explaining which rule applied</h4>
+<p>Composite conditions (<code>AllOf</code>, <code>AnyOf</code>, <code>NotC</code>) build arbitrary boolean trees from leaf rules, typically parsed from JSON stored by the marketing team, so new offers need no deploy (the Interpreter pattern). Every <code>eval</code> returns an <strong>explanation tree</strong>, so the engine can say "Offer HDFC10 applied: cart ₹1,240 ≥ ₹999 AND payment method HDFC credit card", or "not applied: user is not new (3 previous orders)". Persist the applied offer ID and its explanation on the order for support and audit. Conflict resolution (stacking, best-for-customer, priority, per-user usage limits checked atomically at order placement) is a separate, swappable policy.</p></div></details>
+<p>For each problem, keep one page of notes: requirements, class diagram, patterns with a one-line reason each, the concurrency risk, and the twist answer. Rereading these pages is your revision the week before an interview.</p>
+</section>
+<section id="phase-7-the-machine-coding-round" data-toc="Phase 7 · The machine coding round"><h2><span class="num">§02</span>Phase 7 — The machine coding round (Advanced, ~6 days, overlaps Phase 6)</h2>
+<p>Goal: ship working, readable, extensible code in 90 minutes. Flipkart, Swiggy, Meesho, PhonePe, Razorpay and similar companies judge you mainly on whether it runs, how it is structured, and how fast you absorb a new requirement.</p>
+<h3 id="t7-1">7.1 Project setup and structure</h3>
+<div class="notes"><p>The machine coding round rewards whoever has working, structured code earliest. Have a skeleton you can type from memory in 3 minutes, so all your thinking goes into the problem.</p>
+<pre><code>splitwise/
+├── CMakeLists.txt            # or: g++ -std=c++20 -O1 -Wall -Wextra -fsanitize=address,undefined src/*.cpp
+├── src/
+│   ├── main.cpp              # driver: wires objects, runs scenarios
+│   ├── model/                # User, Group, Expense, Split, Money (value objects + entities)
+│   ├── strategy/             # SplitStrategy + Equal/Exact/Percent
+│   ├── service/              # ExpenseService, BalanceService
+│   ├── repository/           # interfaces + InMemory* implementations
+│   └── error/                # error enums / exception types
+└── tests/                    # a few asserts or GoogleTest for the tricky rules</code></pre>
+<pre><code># CMakeLists.txt (minimal)
+cmake_minimum_required(VERSION 3.20)
+project(splitwise CXX)
+set(CMAKE_CXX_STANDARD 20)
+add_compile_options(-Wall -Wextra -fsanitize=address,undefined)
+add_link_options(-fsanitize=address,undefined)
+file(GLOB_RECURSE SRC src/*.cpp)
+add_executable(app ${SRC})</code></pre>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>A single-file solution is acceptable when time is tight, if it's organised in clear sections (models, strategies, services, repositories, driver). Splitting into headers costs time; many Indian machine-coding rounds accept one file.</li>
+<li>Turn on warnings and sanitizers (<code>-fsanitize=address,undefined</code>) from minute one: they catch dangling references in C++ before the demo does.</li>
+<li>Header-only classes (definitions inside the class) are fine for interviews and avoid <code>.h</code>/<code>.cpp</code> duplication.</li>
+<li>Know your compiler's C++20/23 support (<code>std::expected</code> needs C++23 and a recent GCC or Clang). Have a fallback <code>Result&lt;T, E&gt;</code> struct ready.</li>
+<li>Practise on the machine and editor you'll use; online IDE rounds often lack CMake, so be able to build with a single <code>g++</code> line.</li>
+</ul></div></div><h4 class="sub">Check yourself</h4>
+<ul class="checks"><li><input type="checkbox" id="lld-t97"><div class="ci"><label for="lld-t97">A ready skeleton — Q: Can you create a C++ project (CMake or a single-file g++ build) with a runnable <code>main</code>, a tests folder and no build errors in under 3 minutes?</label><details class="ans"><summary>Answer</summary><div class="a"><p>Yes, with practice. Template from memory: the folder tree above, a one-line build command, <code>main.cpp</code> with a <code>runScenario(name, fn)</code> helper that prints PASS or FAIL and catches exceptions, and a tiny <code>Money</code> and <code>Id</code> header you reuse. Time it at home: if it's above 3 minutes, simplify it until it isn't.</p></div></details></div></li><li><input type="checkbox" id="lld-t98"><div class="ci"><label for="lld-t98">Layering: models, services, repositories, strategies, exceptions — Q: Lay out folders for a Splitwise solution before writing any logic.</label><details class="ans"><summary>Answer</summary><div class="a"><ul><li><strong>model/</strong>: <code>User</code>, <code>Group</code>, <code>Expense</code>, <code>Split</code>, <code>Money</code>, <code>SplitType</code>.</li>
+<li><strong>strategy/</strong>: <code>SplitStrategy</code>, <code>EqualSplit</code>, <code>ExactSplit</code>, <code>PercentSplit</code>, <code>SplitStrategyFactory</code>.</li>
+<li><strong>repository/</strong>: <code>UserRepository</code>, <code>GroupRepository</code>, <code>ExpenseRepository</code> (interfaces) plus <code>InMemory*</code>.</li>
+<li><strong>service/</strong>: <code>ExpenseService</code> (add expense), <code>BalanceService</code> (balances, simplify), <code>SettlementService</code>.</li>
+<li><strong>error/</strong>: <code>SplitError</code>, <code>NotFound</code>.</li>
+<li><strong>main.cpp</strong> or <strong>cli/</strong>: parse commands (<code>EXPENSE u1 1000 4 u1 u2 u3 u4 EQUAL</code>) and print balances.</li></ul></div></details></div></li><li><input type="checkbox" id="lld-t99"><div class="ci"><label for="lld-t99">In-memory repositories behind interfaces — Q: Write <code>InMemoryUserRepository implements UserRepository</code> so a DB could replace it later.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>class UserRepository {
+public:
+    virtual ~UserRepository() = default;
+    virtual void save(const User&amp;) = 0;
+    virtual std::optional&lt;User&gt; findById(const UserId&amp;) const = 0;
+    virtual std::vector&lt;User&gt; findAll() const = 0;
+};
+
+class InMemoryUserRepository : public UserRepository {
+    std::unordered_map&lt;UserId, User&gt; users_;
+    mutable std::shared_mutex m_;
+public:
+    void save(const User&amp; u) override { std::unique_lock l(m_); users_.insert_or_assign(u.id(), u); }
+    std::optional&lt;User&gt; findById(const UserId&amp; id) const override {
+        std::shared_lock l(m_); auto it = users_.find(id);
+        return it == users_.end() ? std::nullopt : std::optional(it-&gt;second);
+    }
+    std::vector&lt;User&gt; findAll() const override {
+        std::shared_lock l(m_); std::vector&lt;User&gt; v; for (auto&amp; [_, u] : users_) v.push_back(u); return v;
+    }
+};</code></pre>
+<p>Services take <code>UserRepository&amp;</code>, so a <code>PostgresUserRepository</code> can replace this without touching them. Returning copies (not references) keeps callers from holding pointers into a map that may rehash.</p></div></details></div></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>What does your standard skeleton look like, and how long does it take you to type?<details class="ans"><summary>Answer</summary><div class="a"><p>Describe your own, for example: "Five folders: model, strategy, service, repository, error, plus <code>main.cpp</code> with a scenario runner, a <code>Money</code> value object and typed IDs. About 2–3 minutes to type, because it's the same every time." Interviewers like hearing that you have a practised routine; it signals experience.</p></div></details></li><li>Where does input parsing live, and why never in a service?<details class="ans"><summary>Answer</summary><div class="a"><p>In the <strong>driver or CLI layer</strong> (<code>main.cpp</code>, <code>CommandParser</code>). It converts text into domain types (<code>UserId</code>, <code>Money</code>, <code>SplitType</code>) and calls services. Never in a service, because services should be reusable from any interface (CLI, HTTP, tests, a message consumer) and shouldn't know input formats. Parsing errors are reported at the edge with friendly messages; domain errors come back from the services as typed results.</p></div></details></li><li>How do you name packages so the interviewer understands your design from the folder tree alone?<details class="ans"><summary>Answer</summary><div class="a"><p>Name folders after <strong>design roles</strong> (<code>model</code>, <code>strategy</code>, <code>service</code>, <code>repository</code>) or, for larger problems, after <strong>domain modules</strong> (<code>booking/</code>, <code>pricing/</code>, <code>payment/</code>, each with its own model and service). Then the tree itself says "pricing is pluggable" (a <code>pricing/strategy/</code> folder with three files). File names match class names, one main class per file. Avoid <code>utils/</code> and <code>common/</code> dumping grounds.</p></div></details></li></ol>
+<h3 id="t7-2">7.2 Time management in the round</h3>
+<div class="notes"><div class="tbl"><table><thead><tr><th>Minutes</th><th>Do</th><th>Output</th></tr></thead><tbody>
+<tr><td>0–10</td><td>Read, clarify, list must-haves vs nice-to-haves, sketch the entities</td><td>Numbered requirements; a class list on paper</td></tr>
+<tr><td>10–20</td><td>Skeleton, models, interfaces for the extension points</td><td>Compiling project with models</td></tr>
+<tr><td>20–55</td><td>Core services for the must-haves, in-memory repos, driver scenario per feature</td><td>A demoable happy path</td></tr>
+<tr><td>55–75</td><td>Validation, error paths, concurrency where asked, nice-to-haves</td><td>Failure scenarios in the driver</td></tr>
+<tr><td>75–85</td><td>One or two tests for the trickiest rule, clean names, remove dead code</td><td>Tests pass</td></tr>
+<tr><td>85–90</td><td>The checklist, then rehearse the demo and trade-offs</td><td>Calm walkthrough</td></tr>
+</tbody></table></div>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li><strong>Compile every 10–15 minutes.</strong> C++ template errors pile up fast; ten small fixes are easier than one wall of errors at minute 80.</li>
+<li>Build features <strong>vertically</strong> (model, service, driver scenario for one feature) rather than all models, then all services. You'll always have something to demo.</li>
+<li>If the problem statement says "bonus" or "good to have", it's for after the core is runnable. Don't touch it before then.</li>
+<li>Stubs that compile (<code>throw NotImplemented("percent split")</code>) let you show the design even when time runs out.</li>
+</ul></div></div><h4 class="sub">Check yourself</h4>
+<ul class="checks"><li><input type="checkbox" id="lld-t100"><div class="ci"><label for="lld-t100">The 90-minute budget — Q: Write down your split: requirements, models, core logic, driver, extras.</label><details class="ans"><summary>Answer</summary><div class="a"><p>My split for 90 minutes: requirements and design 10, skeleton and models 10, core logic 35, driver and demo scenarios (built alongside) 10, validation, errors and extras 15, tests and cleanup 7, checklist and demo prep 3. Write it at the top of your notes and check the clock at each boundary.</p></div></details></div></li><li><input type="checkbox" id="lld-t101"><div class="ci"><label for="lld-t101">Must-have first — Q: Given eight requirements, which three do you build first and why?</label><details class="ans"><summary>Answer</summary><div class="a"><p>The three that form the <strong>core flow</strong>, the ones every other requirement depends on, and that the interviewer will demo first. For Splitwise: add users and groups, add an expense with an equal split, show balances. Then exact and percent splits (cheap once the strategy exists), then simplify debts, then history. Rule: dependencies first, then what's most visible in the demo, then whatever adds the most design signal (the extension points).</p></div></details></div></li><li><input type="checkbox" id="lld-t102"><div class="ci"><label for="lld-t102">Always runnable — Q: How do you keep the code compiling and demoable every 15 minutes?</label><details class="ans"><summary>Answer</summary><div class="a"><ul><li>Write each class so it compiles immediately (even if methods are stubs), and build after every class or two.</li>
+<li>Add a driver scenario as soon as each feature works, so the demo grows with the code.</li>
+<li>Never leave a half-refactor across several files: finish it or revert it.</li>
+<li>If something fails to compile and you're stuck for 3 minutes, comment it out, add a TODO, and move on.</li></ul>
+<p>The aim is that at <em>any</em> minute you could stop and show working code.</p></div></details></div></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Practise a full 90-minute timed run on BookMyShow and log where the time went.<details class="ans"><summary>Answer</summary><div class="a"><p>Run it, and log the time per phase. Typical leaks: over-long clarification, designing too many classes before writing any code, fighting compiler errors in templates, and building a fancy CLI parser. After the run, fix the biggest leak in the next attempt: a premade skeleton, simpler signatures, or a hard-coded driver instead of a parser.</p></div></details></li><li>You are at minute 70 with two features left; what do you do?<details class="ans"><summary>Answer</summary><div class="a"><p>Pick the feature that's <strong>most valuable to the evaluation</strong>, usually the one that exercises your extension point or the concurrency requirement, and finish it end to end with a demo scenario. For the other, write the interface and a stub implementation (or a short comment on the approach) and mention it in the walkthrough: "Feature X: here's where it plugs in; it would be a new strategy class". Then reserve the last 10 minutes for the checklist. A working subset beats two broken features.</p></div></details></li><li>How do you show unfinished work so it still earns credit?<details class="ans"><summary>Answer</summary><div class="a"><ul><li>Make sure it <strong>compiles</strong>; stub what's missing with clear <code>NotImplemented</code> errors.</li>
+<li>Show the <strong>interfaces and wiring</strong> that the missing part would use, which proves the design accommodates it.</li>
+<li><strong>Narrate</strong> the remaining steps precisely: classes, algorithm, edge cases.</li>
+<li>List known gaps yourself before the interviewer finds them (validation not done for X, not thread-safe in Y). Honesty here reads as seniority.</li></ul></div></details></li></ol>
+<h3 id="t7-3">7.3 Code quality signals reviewers check</h3>
+<div class="notes"><p>Reviewers skim your code for a short list of signals. Write to it deliberately:</p>
+<ol><li>It compiles and runs, and the demo covers requirements and failures.</li>
+<li>Separation into models, services, repositories and strategies.</li>
+<li>Extension points behind interfaces (the ones the problem hints at).</li>
+<li>Clear names, short methods (most under 20 lines), no deep nesting.</li>
+<li>Validation with specific errors; no silent failures.</li>
+<li>No magic numbers: config or constructor parameters.</li>
+<li>Encapsulation: no public mutable fields; const-correctness.</li>
+<li>Concurrency addressed where it matters.</li>
+<li>No duplicated logic; no dead code or commented-out blocks.</li>
+<li>A couple of tests for the trickiest rule.</li></ol>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>C++-specific signals reviewers notice: RAII everywhere (no naked <code>new</code>/<code>delete</code>), <code>const&amp;</code> parameters, <code>override</code>, <code>enum class</code>, <code>std::optional</code> instead of null pointers or sentinel values, and no <code>using namespace std;</code> in headers.</li>
+<li>Prefer <code>std::unordered_map</code> for lookups and say why (O(1) average). Use <code>std::map</code> when you need ordering (time slots, price levels).</li>
+<li>Print readable driver output ("Booking B1 CONFIRMED for seats A1, A2"), not dumps of internals.</li>
+</ul></div></div><h4 class="sub">Check yourself</h4>
+<ul class="checks"><li><input type="checkbox" id="lld-t103"><div class="ci"><label for="lld-t103">Naming and small methods — Q: Rewrite a 60-line method into steps that read like the requirement.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>// Before: everything inline
+// After: reads like the requirement
+Receipt CheckoutService::checkout(const CartId&amp; id, const PaymentInfo&amp; p) {
+    Cart cart = loadActiveCart(id);
+    ensureItemsInStock(cart);
+    PriceBreakdown price = priceWithOffers(cart);
+    Reservation hold = reserveStock(cart);
+    PaymentResult paid = chargeOrRelease(price.total(), p, hold);
+    Order order = createOrder(cart, price, paid);
+    notifyOrderPlaced(order);
+    return Receipt::of(order, price);
+}</code></pre>
+<p>Each step is a well-named private method or collaborator call at one level of abstraction. The top-level method is now its own documentation, and each step is testable and replaceable.</p></div></details></div></li><li><input type="checkbox" id="lld-t104"><div class="ci"><label for="lld-t104">Validation and custom errors — Q: Which invalid inputs must your Splitwise code reject, and with which errors?</label><details class="ans"><summary>Answer</summary><div class="a"><ul><li>Non-positive or zero amounts: <code>INVALID_AMOUNT</code>.</li>
+<li>Unknown user or group: <code>USER_NOT_FOUND</code>, <code>GROUP_NOT_FOUND</code>.</li>
+<li>Payer or participant not in the group: <code>USER_NOT_IN_GROUP</code>.</li>
+<li>Empty participant list or duplicate participants: <code>INVALID_PARTICIPANTS</code>.</li>
+<li>Exact split whose amounts don't sum to the total: <code>EXACT_SUM_MISMATCH</code> (show the expected and actual totals).</li>
+<li>Percent split not summing to 100, or a negative percent: <code>PERCENT_NOT_100</code>, <code>INVALID_PERCENT</code>.</li>
+<li>Settlement larger than what's owed (optionally allowed as an advance): <code>OVERPAYMENT</code>.</li></ul>
+<p>Return them as typed errors (<code>std::expected</code>) with a clear message in the driver output.</p></div></details></div></li><li><input type="checkbox" id="lld-t105"><div class="ci"><label for="lld-t105">No hard-coding — Q: Move magic numbers (rates, limits, timeouts) into config or constructor parameters.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>struct ParkingConfig {
+    std::chrono::minutes freeMinutes{15};
+    int64_t hourlyRatePaise{4000};
+    std::chrono::minutes holdTtl{10};
+    int maxSeatsPerBooking{10};
+};
+class SlabPricing : public PricingStrategy {
+    std::vector&lt;Slab&gt; slabs_;                          // injected, not hard-coded
+public:
+    explicit SlabPricing(std::vector&lt;Slab&gt; s) : slabs_(std::move(s)) {}
+};
+// main(): ParkingConfig cfg = loadConfig("config.json");  or defaults in code, in ONE place</code></pre>
+<p>Rates, limits, timeouts and capacities come through constructors or config structs, so tests can use small values (a 1-second TTL) and the business can change them without editing logic.</p></div></details></div></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Review your own Phase 6 code against a checklist of ten quality signals.<details class="ans"><summary>Answer</summary><div class="a"><p>Run the 10 signals above against each Phase 6 solution and score each 0–2. The usual weak spots: driver logic leaking into <code>main</code>, missing validation on the second and third split types, magic numbers in pricing, public fields in models, and missing error output in the demo. Fix the two lowest scores before the next mock.</p></div></details></li><li>What do interviewers mean by "extensible", concretely?<details class="ans"><summary>Answer</summary><div class="a"><p>Concretely: <strong>a new variant of an anticipated kind can be added by writing a new class and registering it, without modifying existing tested classes</strong>, and the change is localised (one module). Show it live: "a new split type is <code>class SharesSplit : SplitStrategy</code> plus one line in the factory". Also: no hard-coded values that will obviously change, and no <code>switch</code> on type spread across files.</p></div></details></li><li>Which shortcuts are acceptable in machine coding, and which cost you the round?<details class="ans"><summary>Answer</summary><div class="a"><p><strong>Acceptable:</strong> in-memory storage, no real persistence or network, a hard-coded driver instead of a full CLI parser, coarse locks, simplified IDs (an atomic counter), fewer DTOs or layers, skipping auth, and single-file code organised in sections.</p>
+<p><strong>Costly:</strong> code that doesn't compile or run, all logic in <code>main</code> or one god class, <code>switch</code> on type where an extension was asked for, no validation, floats for money, silent failures, ignoring stated concurrency requirements, and copy-pasted logic between variants.</p></div></details></li></ol>
+<h3 id="t7-4">7.4 Handling the live twist</h3>
+<div class="notes"><p>Around minute 60 the interviewer adds a requirement. They're testing three things: whether your design absorbs it, how fast you adapt, and whether you stay calm and communicative.</p>
+<ol><li><strong>Restate</strong> the new requirement and ask one clarifying question.</li>
+<li><strong>Locate the seam:</strong> "This is a new split strategy" or "this is a new state".</li>
+<li><strong>Say the diff</strong> before typing: new class X, one registration line, one validation.</li>
+<li><strong>Implement, add a driver scenario, run.</strong></li></ol>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>If the twist doesn't fit your design, say so honestly and propose the minimal refactor. Pretending it fits looks worse.</li>
+<li>Trade-off sentences have a shape: "I chose X over Y because Z; it costs W; I'd revisit if V".</li>
+<li>When you spot a bug in your own demo, saying "found a bug, here's the cause, here's the fix" scores better than hoping nobody noticed.</li>
+</ul></div></div><h4 class="sub">Check yourself</h4>
+<ul class="checks"><li><input type="checkbox" id="lld-t106"><div class="ci"><label for="lld-t106">Extending without rewriting — Q: At minute 60 the interviewer adds "percentage split"; show the diff you would make.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>// new file: strategy/PercentSplit.h
+class PercentSplit : public SplitStrategy {
+    std::expected&lt;std::vector&lt;Split&gt;, SplitError&gt;
+    split(Money total, const std::vector&lt;SplitInput&gt;&amp; ps) const override;   // validates sum == 100, fixes rounding
+};
+// SplitType.h:     enum class SplitType { EQUAL, EXACT, PERCENT };   // +1 value
+// main.cpp:        factory.registerStrategy(SplitType::PERCENT, std::make_unique&lt;PercentSplit&gt;());
+// CommandParser:   accept "PERCENT" tokens followed by percentages
+// driver:          scenario "dinner 1200 split 50/30/20" + one failing "60/30/20"</code></pre>
+<p>One new class, one enum value, one registration, a parser tweak, and a demo scenario. <code>ExpenseService</code> and the balance code don't change.</p></div></details></div></li><li><input type="checkbox" id="lld-t107"><div class="ci"><label for="lld-t107">Explaining trade-offs — Q: Justify an in-memory map over a list for lookups in one sentence.</label><details class="ans"><summary>Answer</summary><div class="a"><p>"I used a hash map from seat ID to seat state because the hot operations, check and hold, are lookups by ID, which are O(1) instead of O(n) scans; the cost is no ordering, which I don't need here."</p></div></details></div></li><li><input type="checkbox" id="lld-t108"><div class="ci"><label for="lld-t108">Demo and tests — Q: Write a driver that runs five scenarios, including two failures, and prints readable output.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>int main() {
+    App app = App::wireInMemory();                               // composition root
+    scenario("1. equal split", [&amp;]{ app.addExpense("u1", 1200, {"u1","u2","u3"}, SplitType::EQUAL); app.printBalances(); });
+    scenario("2. exact split", [&amp;]{ app.addExpense("u2", 500, {{"u1",200},{"u3",300}}, SplitType::EXACT); app.printBalances(); });
+    scenario("3. percent split", [&amp;]{ app.addExpense("u3", 1000, {{"u1",50},{"u2",50}}, SplitType::PERCENT); app.printBalances(); });
+    scenario("4. FAIL exact sum mismatch", [&amp;]{ expectError(app.addExpense("u1", 100, {{"u2",30},{"u3",30}}, SplitType::EXACT), SplitError::EXACT_SUM_MISMATCH); });
+    scenario("5. FAIL unknown user", [&amp;]{ expectError(app.addExpense("ghost", 100, {"u1"}, SplitType::EQUAL), SplitError::USER_NOT_FOUND); });
+}
+// scenario() prints "=== name ===", runs, catches exceptions and prints PASS/FAIL so the demo never crashes.</code></pre></div></details></div></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Practise three twists per Phase 6 problem with a friend or a timer.<details class="ans"><summary>Answer</summary><div class="a"><p>Pick 3 likely twists per Phase 6 problem (they're in each problem's twist column, plus "make it thread-safe" and "add persistence"). Give yourself 10–15 minutes per twist on your existing code, timed. Track which twists forced big refactors: those mark missing seams to add in your standard design for that problem.</p></div></details></li><li>How do you answer "how would this work with a real database?" in two minutes?<details class="ans"><summary>Answer</summary><div class="a"><p>"The services depend on repository interfaces, so I'd add <code>Pg*Repository</code> implementations; no service code changes. Tables map from aggregates (e.g. <code>bookings</code>, <code>show_seats</code> with <code>UNIQUE(show_id, seat_id)</code> and a <code>status</code> plus <code>held_until</code>). The concurrency guarantees move from in-memory locks to DB mechanisms: conditional updates, unique constraints, transactions around each service command. I'd add a unit-of-work or transaction boundary in the service layer, indexes for the hot queries, and an outbox table for events." That covers it in about 2 minutes.</p></div></details></li><li>What do you say when you notice a bug in your own code mid-demo?<details class="ans"><summary>Answer</summary><div class="a"><p>Stop and name it: "There's a bug: the balance didn't update for the payer because I skipped the payer in the loop. The fix is here." Fix it, rerun the scenario, and if time is short, explain the fix without implementing it. Interviewers treat calm self-correction as a positive signal; hiding it, or blaming the environment, is negative.</p></div></details></li></ol>
+<h3>Machine coding checklist (run it at minute 85)</h3>
+<ul class="checks"><li><input type="checkbox" id="lld-t109"><div class="ci"><label for="lld-t109">Code compiles and the driver runs every main flow</label></div></li><li><input type="checkbox" id="lld-t110"><div class="ci"><label for="lld-t110">Models, services and repositories are separated</label></div></li><li><input type="checkbox" id="lld-t111"><div class="ci"><label for="lld-t111">Every extension point named in the requirements sits behind an interface</label></div></li><li><input type="checkbox" id="lld-t112"><div class="ci"><label for="lld-t112">Inputs are validated and errors are specific</label></div></li><li><input type="checkbox" id="lld-t113"><div class="ci"><label for="lld-t113">No business logic in <code>main</code> or in models that should not own it</label></div></li><li><input type="checkbox" id="lld-t114"><div class="ci"><label for="lld-t114">Concurrency risk named, and handled where cheap</label></div></li><li><input type="checkbox" id="lld-t115"><div class="ci"><label for="lld-t115">One or two unit tests for the trickiest rule</label></div></li></ul>
+</section>
+<nav class="pager"><a href="lld-3-concurrency.html">← Level 3: Concurrency</a><a href="lld-5-expert.html">Level 5: Expert →</a></nav>
+  </article>
+</div>
+<footer class="foot">System Design Course · LLD Roadmap · Level 4 of 5 · Progress is saved in this browser only.</footer>
+<script>(function () {
+  // Saves ticked topics and problem statuses in this browser; drives the progress bar and TOC ticks.
+  var store = document.querySelector('meta[name="roadmap-store"]');
+  var KEY = "sd-roadmap:" + (store ? store.content : document.title);
+  var state = {};
+  try { state = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { state = {}; }
+  var save = function () { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
+  var GOOD = { "Solved": 1, "Mastered": 1, "Coded": 1 };
+  var WARN = { "Needed hint": 1, "Revisit": 1, "Designed": 1 };
+  var boxes = Array.prototype.slice.call(document.querySelectorAll("ul.checks input"));
+  var sels = Array.prototype.slice.call(document.querySelectorAll("select.status"));
+  function isDone(el) { return el.tagName === "SELECT" ? !!GOOD[el.value] : el.checked; }
+  function paint(sel) {
+    sel.dataset.v = GOOD[sel.value] ? "good" : (WARN[sel.value] ? "warn" : "");
+    var tr = sel.closest("tr"); if (tr) tr.classList.toggle("row-done", !!GOOD[sel.value]);
+  }
+  function render() {
+    var all = boxes.concat(sels), done = 0;
+    all.forEach(function (el) { if (isDone(el)) done++; });
+    var pct = all.length ? Math.round(done / all.length * 100) : 0;
+    document.getElementById("pbar").style.width = pct + "%";
+    document.getElementById("ptext").textContent = done + " of " + all.length + " topics and problems done";
+    document.querySelectorAll("article > section[id]").forEach(function (s) {
+      var items = s.querySelectorAll("ul.checks input, select.status"), n = 0;
+      items.forEach(function (el) { if (isDone(el)) n++; });
+      var link = document.querySelector('.toc a[data-sec="' + s.id + '"]');
+      if (link) link.classList.toggle("done", items.length > 0 && n === items.length);
+    });
+  }
+  boxes.forEach(function (b) {
+    b.checked = !!state[b.id];
+    b.addEventListener("change", function () { state[b.id] = b.checked; save(); render(); });
+  });
+  sels.forEach(function (s) {
+    if (state[s.id]) s.value = state[s.id];
+    paint(s);
+    s.addEventListener("change", function () { state[s.id] = s.value; save(); paint(s); render(); });
+  });
+  render();
+  if (window.matchMedia("(max-width: 900px)").matches) { var d = document.getElementById("toc-details"); if (d) d.open = false; }
+  var links = {};
+  document.querySelectorAll(".toc a[data-sec]").forEach(function (a) { links[a.dataset.sec] = a; });
+  if ("IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting) {
+          Object.keys(links).forEach(function (k) { links[k].classList.remove("active"); });
+          var l = links[e.target.id]; if (l) l.classList.add("active");
+        }
+      });
+    }, { rootMargin: "-10% 0px -80% 0px" });
+    document.querySelectorAll("article > section[id]").forEach(function (s) { io.observe(s); });
+  }
+})();
+</script>
+
+</body>
+</html>

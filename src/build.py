@@ -83,6 +83,11 @@ ARTIFACT_URLS = {
     "https://claude.ai/artifact/TxL1fJa826U5NqLjzpcsCh": "4-expert.html",
     "https://claude.ai/artifact/BrAi1qdUY3GJqD974o3eGK": "dsa-roadmap.html",
     "https://claude.ai/artifact/N2NVYCQFUwPRkTRrtumVec": "lld-roadmap.html",
+    "https://claude.ai/artifact/29F6JVcmbu1BKH1KLeDQSN": "lld-1-basic.html",
+    "https://claude.ai/artifact/52sWDnqvizV36q7R7uAc7p": "lld-2-intermediate.html",
+    "https://claude.ai/artifact/RFFPGmUrkTRC6XbFqDrnGG": "lld-3-concurrency.html",
+    "https://claude.ai/artifact/NztAWHGkhejQrgCwJAESJq": "lld-4-advanced.html",
+    "https://claude.ai/artifact/AZ3JzVM4n7qD9i3aTGbiCA": "lld-5-expert.html",
 }
 
 # Claude artifacts add the document skeleton and render mermaid natively; a plain web host does neither.
@@ -101,7 +106,8 @@ def make_web():
     docs = OUT / "docs"
     docs.mkdir(exist_ok=True)
     (docs / ".nojekyll").write_text("")
-    files = [c["out"] for c in LEVELS.values()] + ["dsa-roadmap.html", "lld-roadmap.html", "index.html"]
+    files = [c["out"] for c in LEVELS.values()] + ["dsa-roadmap.html", "lld-roadmap.html", "index.html"] \
+        + sorted(f.name for f in OUT.glob("lld-[0-9]-*.html"))
     for name in files:
         src = OUT / name
         if not src.exists():

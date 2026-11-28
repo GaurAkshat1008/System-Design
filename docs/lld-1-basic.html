@@ -1,0 +1,978 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LLD Level 1: OOP and SOLID</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="roadmap-store" content="LLD Roadmap: Basic to Expert">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>/* Layout: header band, then a sticky contents rail beside a single 46rem reading column. Engineering-notebook feel. */
+:root {
+  --bg: #F4F5F8;
+  --surface: #FFFFFF;
+  --fg: #151A22;
+  --muted: #586273;
+  --line: #DCE0E8;
+  --accent: #2F4BD0;
+  --accent-soft: #E7EBFC;
+  --key: #0E6B59;
+  --key-soft: #E1F3EE;
+  --tip: #8F5500;
+  --tip-soft: #FFF2DC;
+  --warn: #B3261E;
+  --warn-soft: #FCE8E6;
+  --code-bg: #ECEFF4;
+  --f-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0E1116; --surface: #161A21; --fg: #E5E8EE; --muted: #98A1B0; --line: #29303B;
+    --accent: #93A6FF; --accent-soft: #1D2646; --key: #5FD0B5; --key-soft: #112C26;
+    --tip: #F0B458; --tip-soft: #2D2313; --warn: #FF8D84; --warn-soft: #321A18; --code-bg: #1B2029;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0E1116; --surface: #161A21; --fg: #E5E8EE; --muted: #98A1B0; --line: #29303B;
+  --accent: #93A6FF; --accent-soft: #1D2646; --key: #5FD0B5; --key-soft: #112C26;
+  --tip: #F0B458; --tip-soft: #2D2313; --warn: #FF8D84; --warn-soft: #321A18; --code-bg: #1B2029;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  background: var(--bg); color: var(--fg);
+  font-family: var(--f-body); font-size: 16px; line-height: 1.65;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+a { color: var(--accent); text-underline-offset: 2px; }
+a:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+
+.masthead { max-width: 76rem; margin: 0 auto; padding-block: 2.5rem 1.75rem; border-bottom: 1px solid var(--line); }
+.crumbs { font-family: var(--f-mono); font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); display: flex; gap: 0.75rem; flex-wrap: wrap; }
+.crumbs .lvl { color: var(--accent); font-weight: 600; }
+.masthead h1 { font-family: var(--f-display); font-size: clamp(2rem, 5vw, 3.1rem); line-height: 1.08; margin: 0.6rem 0 0.8rem; letter-spacing: -0.02em; text-wrap: balance; }
+.masthead .lede { max-width: 46rem; color: var(--muted); font-size: 1.08rem; margin: 0; }
+.meta-row { display: flex; flex-wrap: wrap; gap: 1.5rem 2.5rem; margin-top: 1.5rem; }
+.meta-row div { min-width: 0; }
+.meta-row dt { font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.meta-row dd { margin: 0.15rem 0 0; font-weight: 500; }
+.progress { margin-top: 1.5rem; display: flex; align-items: center; gap: 0.9rem; font-family: var(--f-mono); font-size: 0.82rem; color: var(--muted); }
+.progress .bar { flex: 0 1 16rem; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.progress .bar i { display: block; height: 100%; width: 0; background: var(--key); transition: width .3s; }
+
+.layout { max-width: 76rem; margin: 0 auto; display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 3rem; padding-block: 2rem 5rem; }
+@media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; } }
+.toc { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 1rem); align-self: start; max-height: calc(100vh - 2rem); overflow-y: auto; font-size: 0.88rem; }
+@media (max-width: 900px) { .toc { position: static; max-height: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0.75rem 1rem; } }
+.toc summary { font-family: var(--f-mono); font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); cursor: pointer; padding-block: 0.25rem; }
+.toc ol { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.1rem; }
+.toc a { display: flex; gap: 0.55rem; text-decoration: none; color: var(--muted); padding: 0.28rem 0.5rem; border-radius: 5px; line-height: 1.35; }
+.toc a:hover { color: var(--fg); background: var(--accent-soft); }
+.toc a.active { color: var(--accent); background: var(--accent-soft); font-weight: 500; }
+.toc a .n { font-family: var(--f-mono); font-size: 0.75rem; min-width: 1.4rem; padding-top: 0.1rem; }
+.toc a.done .n::after { content: " ✓"; color: var(--key); }
+.toc .grp { font-family: var(--f-mono); font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 0.9rem 0.5rem 0.2rem; opacity: 0.8; }
+
+article { max-width: 48rem; min-width: 0; }
+article > section { padding-block: 0.5rem 2.5rem; border-bottom: 1px solid var(--line); margin-bottom: 2rem; scroll-margin-top: 1rem; }
+article > section:last-child { border-bottom: 0; }
+.part-label { font-family: var(--f-mono); font-size: 0.74rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); margin: 3rem 0 1rem; padding-top: 1rem; border-top: 2px solid var(--accent); }
+h2 { font-family: var(--f-display); font-size: 1.85rem; line-height: 1.15; letter-spacing: -0.015em; margin: 0.5rem 0 0.4rem; text-wrap: balance; }
+h2 .num { font-family: var(--f-mono); font-size: 0.95rem; color: var(--muted); font-weight: 500; display: block; margin-bottom: 0.3rem; letter-spacing: 0; }
+h3 { font-family: var(--f-display); font-size: 1.28rem; margin: 2rem 0 0.5rem; letter-spacing: -0.01em; text-wrap: balance; }
+h4 { font-size: 1rem; margin: 1.5rem 0 0.4rem; }
+p, li { max-width: 68ch; }
+ul, ol { padding-left: 1.3rem; }
+li { margin-block: 0.25rem; }
+li::marker { color: var(--muted); }
+strong { font-weight: 600; }
+code { font-family: var(--f-mono); font-size: 0.86em; background: var(--code-bg); padding: 0.1em 0.35em; border-radius: 4px; }
+pre { background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.1rem; overflow-x: auto; font-size: 0.84rem; line-height: 1.55; }
+pre code { background: none; padding: 0; font-size: inherit; }
+pre.mermaid { background: var(--surface); text-align: center; }
+.done-mark { display: inline-flex; align-items: center; gap: 0.45rem; font-family: var(--f-mono); font-size: 0.76rem; color: var(--muted); cursor: pointer; margin-bottom: 0.75rem; user-select: none; }
+.done-mark input { accent-color: var(--key); width: 1rem; height: 1rem; }
+
+.tbl { overflow-x: auto; margin: 1rem 0 1.25rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+th, td { text-align: left; padding: 0.55rem 0.8rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 500; background: var(--bg); }
+tr:last-child td { border-bottom: 0; }
+td.num, .tabnum { font-variant-numeric: tabular-nums; font-family: var(--f-mono); font-size: 0.85rem; white-space: nowrap; }
+
+.callout { border-radius: 8px; padding: 0.85rem 1.1rem; margin: 1.25rem 0; border: 1px solid; }
+.callout > :first-child { margin-top: 0; } .callout > :last-child { margin-bottom: 0; }
+.callout .lbl { display: block; font-family: var(--f-mono); font-size: 0.7rem; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 600; margin-bottom: 0.3rem; }
+.callout.key { background: var(--key-soft); border-color: color-mix(in srgb, var(--key) 30%, transparent); }
+.callout.key .lbl { color: var(--key); }
+.callout.tip { background: var(--tip-soft); border-color: color-mix(in srgb, var(--tip) 30%, transparent); }
+.callout.tip .lbl { color: var(--tip); }
+.callout.warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
+.callout.warn .lbl { color: var(--warn); }
+
+.case-head { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.2rem; margin: 1rem 0 1.5rem; display: grid; gap: 0.4rem; }
+.case-head .skills { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.chip { font-family: var(--f-mono); font-size: 0.72rem; padding: 0.15rem 0.5rem; border-radius: 999px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; margin: 1rem 0; }
+.grid2 > div { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0.9rem 1rem; min-width: 0; }
+.grid2 > div h4 { margin-top: 0; }
+.grid2 > div > :last-child { margin-bottom: 0; }
+
+details.q { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; margin: 0.6rem 0; }
+details.q summary { cursor: pointer; padding: 0.7rem 1rem; font-weight: 500; }
+details.q[open] summary { border-bottom: 1px solid var(--line); }
+details.q .a { padding: 0.6rem 1rem 0.9rem; }
+details.q .a > :first-child { margin-top: 0; } details.q .a > :last-child { margin-bottom: 0; }
+.foot { max-width: 76rem; margin: 0 auto; padding-block: 2rem 3rem; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.88rem; }
+
+/* Roadmap pages (DSA, LLD): checklists, status pickers and the 6-week plan, on top of shared.css. */
+ul.checks { list-style: none; padding-left: 0; }
+ul.checks li { display: flex; gap: 0.6rem; align-items: flex-start; }
+ul.checks input { accent-color: var(--key); width: 1rem; height: 1rem; margin-top: 0.32rem; flex: none; cursor: pointer; }
+ul.checks label { cursor: pointer; }
+ul.checks input:checked + label { color: var(--muted); }
+h4.sub { font-family: var(--f-mono); font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 500; margin: 1.6rem 0 0.4rem; }
+select.status { font: inherit; font-family: var(--f-mono); font-size: 0.76rem; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 0.15rem 0.5rem; cursor: pointer; }
+select.status:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+select.status[data-v="good"] { background: var(--key-soft); color: var(--key); border-color: color-mix(in srgb, var(--key) 35%, transparent); }
+select.status[data-v="warn"] { background: var(--tip-soft); color: var(--tip); border-color: color-mix(in srgb, var(--tip) 35%, transparent); }
+tr.row-done td:not(.st) { color: var(--muted); }
+td.st { white-space: nowrap; }
+
+.plan { margin: 1.25rem 0 1.5rem; }
+.plan-title { font-family: var(--f-display); font-weight: 600; font-size: 1.1rem; margin: 0; }
+.plan-sub { color: var(--muted); font-size: 0.9rem; margin: 0.15rem 0 1rem; }
+.plan-blocks { display: grid; gap: 0.75rem; }
+.plan-blocks.cols { grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr)); }
+.pb { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0.8rem 1rem; display: grid; gap: 0.25rem; align-content: start; }
+.pb .wk { font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+.pb strong { font-family: var(--f-display); font-size: 1.02rem; }
+.pb span.d { font-size: 0.9rem; }
+.pb span.q { font-size: 0.86rem; color: var(--muted); }
+.gate { display: flex; gap: 0.7rem; align-items: center; font-size: 0.92rem; padding: 0.1rem 0.2rem; }
+.gate::before { content: ""; flex: none; width: 0.8rem; height: 0.8rem; transform: rotate(45deg); border: 1.5px solid var(--muted); border-radius: 2px; }
+.gate.main::before { border-color: var(--accent); background: var(--accent-soft); border-width: 2px; }
+.gate b { font-weight: 600; }
+.plan-blocks.cols .gate { align-items: flex-start; }
+.plan-blocks.cols .gate::before { margin-top: 0.3rem; }
+
+/* Study notes and hidden answers (LLD). */
+.notes > :first-child { margin-top: 0.4rem; }
+.notes h4 { margin: 1.2rem 0 0.35rem; }
+ul.checks li > .ci { flex: 1; min-width: 0; }
+details.ans { margin: 0.3rem 0 0.7rem; }
+details.ans > summary { cursor: pointer; width: fit-content; list-style: none; font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); padding: 0.1rem 0; }
+details.ans > summary::-webkit-details-marker { display: none; }
+details.ans > summary::before { content: "▸ "; }
+details.ans[open] > summary::before { content: "▾ "; }
+details.ans > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+details.ans .a { border-left: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); padding: 0.3rem 0 0.3rem 0.9rem; margin-top: 0.3rem; font-size: 0.95rem; }
+details.ans .a > :first-child { margin-top: 0; } details.ans .a > :last-child { margin-bottom: 0; }
+details.ans pre, .notes pre, details.sol pre { font-size: 0.8rem; }
+details.sol summary .pn { display: inline-block; min-width: 1.8rem; font-family: var(--f-mono); font-size: 0.78rem; color: var(--accent); }
+details.sol .a h4 { margin: 1rem 0 0.3rem; }
+
+/* Level stepper and pager on the LLD study pages. */
+nav.levels { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 1rem 0 0.2rem; }
+nav.levels a { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.86rem; text-decoration: none; color: var(--fg); border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 0.2rem 0.75rem 0.2rem 0.3rem; }
+nav.levels a .n { display: inline-grid; place-items: center; width: 1.3rem; height: 1.3rem; border-radius: 50%; background: var(--line); font-family: var(--f-mono); font-size: 0.72rem; }
+nav.levels a[aria-current] { border-color: var(--accent); color: var(--accent); }
+nav.levels a[aria-current] .n { background: var(--accent); color: var(--bg); }
+nav.pager { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin: 2.5rem 0 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+p.study-link a { font-family: var(--f-mono); font-size: 0.8rem; }
+.crumbs a { color: inherit; }
+.toc li.sub a { padding-left: 2.1rem; font-size: 0.82rem; color: var(--muted); }
+p.levels-lead { margin: 1.1rem 0 0; font-size: 0.9rem; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <div class="crumbs"><a href="index.html">System Design Course</a><a href="lld-roadmap.html">LLD Roadmap</a><span class="lvl">Level 1 of 5</span><span>Basic</span></div>
+  <h1>LLD Level 1: OOP and SOLID</h1>
+  <p class="lede">Encapsulation, invariants, inheritance vs composition, polymorphism, class relationships and error design, then the five SOLID principles and the supporting ones, each with study notes, must-know nuances and hidden answers in C++.</p>
+  <nav class="levels" aria-label="LLD levels"><a href="lld-1-basic.html" aria-current=page><span class="n">1</span>Basic</a><a href="lld-2-intermediate.html"><span class="n">2</span>Intermediate</a><a href="lld-3-concurrency.html"><span class="n">3</span>Concurrency</a><a href="lld-4-advanced.html"><span class="n">4</span>Advanced</a><a href="lld-5-expert.html"><span class="n">5</span>Expert</a></nav>
+  <dl class="meta-row"><div><dt>Phases</dt><dd>1 and 2</dd></div><div><dt>Time</dt><dd>about 8 days</dd></div><div><dt>Next</dt><dd>Level 2: Intermediate</dd></div><div><dt>Sections</dt><dd>2</dd></div></dl>
+  <div class="progress"><div class="bar"><i id="pbar"></i></div><span id="ptext">0 of 35 topics and problems done</span></div>
+</header>
+<div class="layout">
+  <nav class="toc" aria-label="Contents"><details open id="toc-details"><summary>Contents</summary><ol><li class="grp">Phases</li><li><a href="#phase-1-oop-foundations" data-sec="phase-1-oop-foundations"><span class="n">01</span><span>Phase 1 · OOP foundations</span></a></li><li class="sub"><a href="#t1-1">1.1 Classes, objects and encapsulation</a></li><li class="sub"><a href="#t1-2">1.2 Inheritance vs composition</a></li><li class="sub"><a href="#t1-3">1.3 Polymorphism and abstraction</a></li><li class="sub"><a href="#t1-4">1.4 Relationships between classes</a></li><li class="sub"><a href="#t1-5">1.5 Enums, exceptions and generics in design</a></li><li><a href="#phase-2-solid-and-design-principles" data-sec="phase-2-solid-and-design-principles"><span class="n">02</span><span>Phase 2 · SOLID and design principles</span></a></li><li class="sub"><a href="#t2-1">2.1 Single Responsibility (SRP)</a></li><li class="sub"><a href="#t2-2">2.2 Open/Closed (OCP)</a></li><li class="sub"><a href="#t2-3">2.3 Liskov Substitution (LSP)</a></li><li class="sub"><a href="#t2-4">2.4 Interface Segregation (ISP)</a></li><li class="sub"><a href="#t2-5">2.5 Dependency Inversion (DIP)</a></li><li class="sub"><a href="#t2-6">2.6 Supporting principles</a></li></ol></details></nav>
+  <article>
+<div class="callout tip"><span class="lbl">How to study this page</span><p>Read a topic's notes, then answer every question under <b>Check yourself</b> out loud or on paper before opening its <b>Answer</b>. Tick a subtopic only when you got it without peeking. Ticks are shared with the roadmap overview.</p></div>
+<div class="part-label">Phases</div>
+<section id="phase-1-oop-foundations" data-toc="Phase 1 · OOP foundations"><h2><span class="num">§01</span>Phase 1 — OOP foundations (Basic, ~4 days)</h2>
+<p>Goal: explain each pillar with a real example from your own code, and pick the right relationship between two classes without hesitating.</p>
+<h3 id="t1-1">1.1 Classes, objects and encapsulation</h3>
+<div class="notes"><p>A <strong>class</strong> bundles state with the operations allowed on that state. <strong>Encapsulation</strong> means the class, not its callers, decides which states are legal. The aim is not "private fields plus getters". The aim is that callers <em>cannot</em> put the object into a state the business would call a bug.</p>
+<h4>Invariants</h4>
+<p>An invariant is a rule that is true for every object at every public method boundary: "balance ≥ 0", "an order has at least one item", "end time is after start time". The constructor establishes it. Every public method assumes it on entry and restores it before returning. If an invariant is broken, the bug is inside the class. Encapsulation exists so this argument holds.</p>
+<pre><code>class Order {
+public:
+    Order(OrderId id, std::vector&lt;OrderItem&gt; items) : id_(id), items_(std::move(items)) {
+        if (items_.empty()) throw std::invalid_argument("order needs at least one item");
+    }
+    void addItem(OrderItem it) { items_.push_back(std::move(it)); }          // keeps invariant
+    void removeItem(ProductId p);                                            // must refuse to remove the last item
+    const std::vector&lt;OrderItem&gt;&amp; items() const { return items_; }       // read-only view, no copy
+private:
+    OrderId id_;
+    std::vector&lt;OrderItem&gt; items_;
+};</code></pre>
+<h4>Entities and value objects</h4>
+<div class="grid2">
+<div><h4>Entity</h4><p>Has an identity that lasts while its attributes change. Two <code>Driver</code>s with the same name are still different drivers. Equality compares IDs. Entities are usually mutable through methods.</p></div>
+<div><h4>Value object</h4><p>Defined only by its data: <code>Money</code>, <code>Location</code>, <code>DateRange</code>. Equality compares all fields. Make them <strong>immutable</strong>, so "changing" one creates a new one and they are safe to share and to use as map keys.</p></div>
+</div>
+<pre><code>class Money {                       // value object
+public:
+    static Money of(int64_t paise, Currency c) { return Money(paise, c); }
+    Money plus(const Money&amp; o) const {
+        if (o.cur_ != cur_) throw CurrencyMismatch(cur_, o.cur_);
+        return Money(amount_ + o.amount_, cur_);
+    }
+    bool operator==(const Money&amp;) const = default;     // C++20: compare all fields
+private:
+    Money(int64_t a, Currency c) : amount_(a), cur_(c) {}
+    const int64_t amount_;   // smallest unit (paise), never double
+    const Currency cur_;
+};</code></pre>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>Returning a non-const reference to a member (<code>std::vector&lt;Item&gt;&amp; items()</code>) breaks encapsulation as badly as a public field. Return a <code>const&amp;</code>, a copy, or a <code>std::span&lt;const T&gt;</code>.</li>
+<li>Getters are fine. <strong>Setters are the smell.</strong> Replace <code>setStatus(PAID)</code> with <code>markPaid(paymentId)</code>, a method that checks the transition.</li>
+<li>In C++, a <code>const</code> member function promises not to change observable state. Mark every query <code>const</code>; interviewers notice.</li>
+<li><code>const</code> data members make a class non-assignable (the copy assignment operator is deleted). For value objects that is often fine; if you need them in a <code>std::vector</code> that reassigns elements, keep the fields private but non-const.</li>
+<li>Never store money as <code>double</code>. 0.1 + 0.2 is not 0.3 in binary floating point. Use integer minor units (<code>int64_t</code> paise), or a decimal type.</li>
+<li>Throwing from a constructor is the C++ way to refuse an invalid object: the object never exists and its members are destroyed. Alternatively, a static factory returns <code>std::optional</code> or <code>std::expected</code>.</li>
+</ul></div></div><h4 class="sub">Check yourself</h4>
+<ul class="checks"><li><input type="checkbox" id="lld-t1"><div class="ci"><label for="lld-t1">Access modifiers and information hiding — Q: Why should <code>BankAccount.balance</code> be private if a getter exposes it anyway?</label><details class="ans"><summary>Answer</summary><div class="a"><p>The getter is read-only. Making the field private means the <em>only</em> ways to change it are <code>deposit()</code> and <code>withdraw()</code>, which validate amounts, enforce "never negative", write an audit entry and can take a lock. A public field lets any caller write <code>balance = -500</code>, and then no single place guarantees correctness, logs the change or can be made thread-safe. Private fields also let you change the representation later (paise instead of rupees, or computing the balance from a ledger) without touching callers.</p></div></details></div></li><li><input type="checkbox" id="lld-t2"><div class="ci"><label for="lld-t2">Invariants and constructors — Q: How do you guarantee an <code>Order</code> can never exist with zero items?</label><details class="ans"><summary>Answer</summary><div class="a"><p>Establish the invariant in the constructor and never let a method break it:</p>
+<ul><li>Take the items in the constructor and throw (or use a factory returning <code>std::expected</code>) if the list is empty. There is no default constructor.</li>
+<li>Make <code>items_</code> private and expose it read-only.</li>
+<li><code>removeItem()</code> refuses to remove the last item: it throws, or it tells the caller to cancel the order instead.</li></ul>
+<p>Then "an order with zero items" cannot be represented, which beats checking for it everywhere.</p></div></details></div></li><li><input type="checkbox" id="lld-t3"><div class="ci"><label for="lld-t3">Immutability and value objects — Q: Model <code>Money</code> so that <code>100 INR + 5 USD</code> is impossible at compile time or construction time.</label><details class="ans"><summary>Answer</summary><div class="a"><p>Make <code>Money</code> a value object holding <code>(int64_t minorUnits, Currency)</code> with private fields and no setters. Have <code>plus()</code>/<code>minus()</code> throw <code>CurrencyMismatch</code> when currencies differ, which is construction-time safety. For compile-time safety, make the currency a type parameter: <code>template&lt;class C&gt; class Money</code> with tag types <code>struct INR{}; struct USD{};</code>. <code>Money&lt;INR&gt; + Money&lt;USD&gt;</code> then has no matching <code>operator+</code> and won't compile. Conversion happens only through an explicit <code>FxConverter::convert(Money&lt;USD&gt;, Rate) -&gt; Money&lt;INR&gt;</code>. In interviews, runtime checking is usually enough; mention the template version as the stricter option.</p></div></details></div></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Design a <code>Wallet</code> class whose balance can never go negative, even if a caller misuses it.<details class="ans"><summary>Answer</summary><div class="a"><pre><code>class Wallet {
+public:
+    explicit Wallet(WalletId id) : id_(id) {}
+    void credit(Money amt) {
+        requirePositive(amt);
+        std::lock_guard lk(m_);
+        balance_ = balance_.plus(amt);
+        ledger_.push_back({Entry::CREDIT, amt});
+    }
+    void debit(Money amt) {
+        requirePositive(amt);
+        std::lock_guard lk(m_);
+        if (balance_.lessThan(amt)) throw InsufficientBalance(id_, balance_, amt);
+        balance_ = balance_.minus(amt);
+        ledger_.push_back({Entry::DEBIT, amt});
+    }
+    Money balance() const { std::lock_guard lk(m_); return balance_; }
+private:
+    WalletId id_;
+    Money balance_ = Money::zero(Currency::INR);
+    std::vector&lt;Entry&gt; ledger_;
+    mutable std::mutex m_;
+};</code></pre>
+<p>Why misuse can't break it: the field is private, amounts are validated (no negative "credit" used as a debit), the check and the subtraction happen under one lock so two threads can't both pass the check, and money is an integer value object. The ledger makes every change auditable.</p></div></details></li><li>What is the difference between an entity (identity matters) and a value object (only data matters)? Give one of each from a ride-hailing app.<details class="ans"><summary>Answer</summary><div class="a"><p>An <strong>entity</strong> has identity: a <code>Ride</code> (ride_id) keeps being the same ride while its status, driver and fare change. Two rides with identical fields are still two rides. A <strong>value object</strong> is just data: a <code>Location(lat, lng)</code> or a <code>Fare(amount, currency)</code>. Two equal locations are interchangeable; you replace them rather than mutate them. Rule: if the business asks "which one?", it is an entity; if it asks "what value?", it is a value object.</p></div></details></li><li>Refactor a class with ten public fields and no methods into a properly encapsulated one; what moves inside?<details class="ans"><summary>Answer</summary><div class="a"><p>Move <strong>behaviour</strong> next to the data it uses. Steps:</p>
+<ol><li>Make all fields private.</li>
+<li>Find the code outside that reads several fields to make a decision (for example <code>if (o.status == PAID &amp;&amp; o.shippedAt == 0)</code>) and move it in as a method (<code>o.canShip()</code>).</li>
+<li>Replace setters with intent-revealing commands that validate (<code>ship(trackingId)</code>, <code>cancel(reason)</code>).</li>
+<li>Group related fields into value objects (<code>Address</code>, <code>Money</code>, <code>DateRange</code>).</li>
+<li>Have the constructor require the mandatory fields.</li></ol>
+<p>Validation, state checks, derived values (<code>total()</code>) and transitions move inside. Persistence, formatting and sending emails stay outside.</p></div></details></li></ol>
+<h3 id="t1-2">1.2 Inheritance vs composition</h3>
+<div class="notes"><p><strong>Inheritance</strong> says "B is a kind of A and can be used anywhere an A is expected". <strong>Composition</strong> says "B has an A and delegates work to it". Inheritance is the strongest coupling there is: the subclass depends on the base class's implementation details, is fixed at compile time and can't change at runtime. Composition is looser: the part is an interface, can be swapped at runtime, and the whole exposes only what it chooses.</p>
+<pre><code>// Inheritance: engine type frozen into the class hierarchy
+class Car { virtual void accelerate(); };
+class ElectricCar : public Car { void accelerate() override; };
+
+// Composition + delegation: the car HAS an engine, chosen at runtime
+class Engine { public: virtual ~Engine() = default; virtual void accelerate(int pct) = 0; };
+class PetrolEngine : public Engine { void accelerate(int pct) override; };
+class ElectricMotor : public Engine { void accelerate(int pct) override; };
+
+class Car {
+public:
+    explicit Car(std::unique_ptr&lt;Engine&gt; e) : engine_(std::move(e)) {}
+    void accelerate(int pct) { engine_-&gt;accelerate(pct); }       // delegate
+    void swapEngine(std::unique_ptr&lt;Engine&gt; e) { engine_ = std::move(e); }
+private:
+    std::unique_ptr&lt;Engine&gt; engine_;
+};</code></pre>
+<h4>When inheritance is right</h4>
+<ul><li>A real, stable is-a relationship that passes the Liskov test (Phase 2.3).</li>
+<li>Implementing an interface (pure abstract class): that is subtyping without inherited state, the safe kind.</li>
+<li>Template Method frameworks, where the base class owns the algorithm and subclasses fill in a few hooks.</li></ul>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li><strong>A base class used polymorphically needs a <code>virtual</code> destructor.</strong> Otherwise <code>delete basePtr</code> (or a <code>unique_ptr&lt;Base&gt;</code>) skips the derived destructor: undefined behaviour.</li>
+<li><strong>Object slicing:</strong> passing a <code>Derived</code> by value as a <code>Base</code> copies only the Base part and loses the overrides. Pass polymorphic types by reference or (smart) pointer.</li>
+<li>Calling a virtual function from a constructor or destructor calls the <em>base</em> version, because the derived part doesn't exist yet or is already gone. In Java the override runs, against an uninitialised subclass. Both are traps.</li>
+<li>Mark overrides with <code>override</code> and leaf classes with <code>final</code>. <code>override</code> catches signature typos at compile time.</li>
+<li>Private inheritance in C++ means "implemented in terms of", not is-a. Prefer a member instead.</li>
+<li>"Favour composition" doesn't mean "never inherit". Interviewers want to hear that you know the cost: coupling to the base implementation (the fragile base class problem).</li>
+</ul></div></div><h4 class="sub">Check yourself</h4>
+<ul class="checks"><li><input type="checkbox" id="lld-t4"><div class="ci"><label for="lld-t4">Is-a vs has-a — Q: Is a <code>Square</code> a <code>Rectangle</code>? Explain where inheritance breaks.</label><details class="ans"><summary>Answer</summary><div class="a"><p>Mathematically, a square is a rectangle. Behaviourally it isn't, if <code>Rectangle</code> has independent <code>setWidth()</code> and <code>setHeight()</code>. Client code that does <code>r.setWidth(5); r.setHeight(4); assert(r.area() == 20);</code> fails for a <code>Square</code>, which must keep its sides equal. So the subclass breaks the base's contract (an LSP violation). Fixes:</p>
+<ul><li>Make shapes immutable value objects (no setters). Then a square really can be a rectangle.</li>
+<li>Have both implement a <code>Shape</code> interface with <code>area()</code>, with no inheritance between them.</li></ul>
+<p>Is-a must hold for <strong>behaviour</strong>, not just for the English sentence.</p></div></details></div></li><li><input type="checkbox" id="lld-t5"><div class="ci"><label for="lld-t5">Composition and delegation — Q: Rebuild <code>class ElectricCar extends Car</code> so a car can switch engine type at runtime.</label><details class="ans"><summary>Answer</summary><div class="a"><p>Give <code>Car</code> a <code>std::unique_ptr&lt;Engine&gt;</code>, where <code>Engine</code> is an interface (<code>accelerate</code>, <code>refuel</code> or <code>charge</code> through a narrower interface, <code>range()</code>). <code>Car::accelerate()</code> delegates to the engine, and <code>swapEngine()</code> replaces it at runtime (the code above). A hybrid becomes a <code>HybridEngine</code> that composes both. With inheritance you'd need <code>PetrolCar</code>, <code>ElectricCar</code>, <code>HybridCar</code>, multiplied by every other dimension (manual or automatic gearbox...), which is a class explosion. With composition each dimension is its own small interface.</p></div></details></div></li><li><input type="checkbox" id="lld-t6"><div class="ci"><label for="lld-t6">Fragile base class — Q: A base class adds a method that calls an overridable one; what can break in subclasses?</label><details class="ans"><summary>Answer</summary><div class="a"><p>Example: <code>Collection::addAll(items)</code> calls <code>add(item)</code> for each item. A subclass <code>CountingCollection</code> overrides <code>add()</code> to increment a counter <em>and</em> overrides <code>addAll()</code> to add <code>items.size()</code>. Every element gets counted twice. Later the base class changes <code>addAll()</code> to stop calling <code>add()</code>, and the counts silently break again. In the scenario from the question, the base class adds <code>addMany()</code>, which calls the overridable <code>add()</code>; subclasses that override <code>add()</code> with side effects (validation, logging, a lock) now get those side effects called in ways they never planned for, and a subclass may already have a method with the same name. The subclass depends on <em>how</em> the base is implemented, not just on what it promises. Fixes: composition (wrap and delegate), make methods <code>final</code>/non-virtual unless designed for extension, and document which methods call which ("self-use").</p></div></details></div></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Model <code>Employee</code>, <code>Manager</code> and <code>Contractor</code> two ways (inheritance and composition) and argue which survives "a contractor becomes a manager".<details class="ans"><summary>Answer</summary><div class="a"><p><strong>Inheritance:</strong> <code>Employee</code>, with <code>Manager : Employee</code> and <code>Contractor : Employee</code>. When a contractor becomes a manager you have to create a new object of a different class, copy its state and fix every reference: the object's identity has to change. A contractor manager would need yet another class.</p>
+<p><strong>Composition:</strong> a <code>Person</code> (identity) has an <code>EmploymentType</code> (Permanent or Contract, a value or a Strategy for pay and benefits) and a set of <code>Role</code>s (<code>ManagerRole</code> holding its reports and approval limits). Promotion is <code>person.addRole(ManagerRole{...})</code>, and becoming permanent is <code>person.setEmployment(Permanent{...})</code>. Same object, same ID, no copying. <strong>Composition wins</strong>, because roles and employment type change over an object's lifetime. Use inheritance only for what never changes while the object exists.</p></div></details></li><li>When is inheritance still the right call? Give a concrete case.<details class="ans"><summary>Answer</summary><div class="a"><p>When the subtype relationship is real and stable and the base class is designed for extension. Example: an <code>abstract class Shape</code> with <code>virtual double area() const = 0</code>, or a framework's <code>abstract class HttpHandler</code> with a template method that calls hooks. Another case: a sealed set of exception types (<code>PaymentError</code> is a <code>std::runtime_error</code>), where callers catch the base. Even then, prefer inheriting <strong>interfaces</strong> to inheriting implementations with state.</p>
+<p>Rule of thumb: use inheritance for <em>types</em>, composition for <em>reuse</em>.</p></div></details></li><li>Why do most LLD interviewers push you toward interfaces plus composition?<details class="ans"><summary>Answer</summary><div class="a"><p>Interfaces plus composition give an interviewer exactly what they're checking for:</p>
+<ul><li>New requirements arrive as new classes, not edits (OCP).</li>
+<li>Behaviour can be swapped at runtime (Strategy and State).</li>
+<li>Each piece can be tested with fakes (DIP).</li>
+<li>There are no deep hierarchies to reason about.</li></ul>
+<p>The twist at minute 60 ("now add X") is designed to punish rigid inheritance trees. A design built from small interfaces absorbs it with one new class.</p></div></details></li></ol>
+<h3 id="t1-3">1.3 Polymorphism and abstraction</h3>
+<div class="notes"><p><strong>Abstraction</strong> means exposing what something does and hiding how. <strong>Polymorphism</strong> means one call site works with many types. C++ has two kinds:</p>
+<div class="grid2">
+<div><h4>Runtime (dynamic) polymorphism</h4><p>Virtual functions dispatched through a vtable. Choose the type at runtime, store it in a <code>std::unique_ptr&lt;Interface&gt;</code>, and swap it. Costs one indirect call and one heap allocation per object. This is what LLD designs use for strategies, states and plug-ins.</p></div>
+<div><h4>Compile-time (static) polymorphism</h4><p>Overloading and templates (optionally constrained by C++20 <code>concepts</code>). No virtual call, inlinable, type-checked when instantiated. Good for generic containers such as <code>Repository&lt;T, ID&gt;</code> and <code>Cache&lt;K, V&gt;</code>. You can't put different types in one vector without type erasure.</p></div>
+</div>
+<h4>Interface vs abstract class in C++</h4>
+<p>C++ has no <code>interface</code> keyword. An <strong>interface</strong> is a class with only pure virtual functions and a virtual destructor. An <strong>abstract class</strong> has at least one pure virtual function but may also hold state and shared implementation. Use both together: the interface is the contract callers depend on; an optional abstract base implements it with the shared parts.</p>
+<pre><code>class PaymentMethod {                          // interface: what callers see
+public:
+    virtual ~PaymentMethod() = default;
+    virtual PaymentResult pay(const Money&amp; amt) = 0;
+};
+
+class BasePaymentMethod : public PaymentMethod {   // abstract: shared validation (Template Method)
+public:
+    PaymentResult pay(const Money&amp; amt) final {
+        if (!amt.isPositive()) return PaymentResult::invalid("amount");
+        if (amt.greaterThan(limit())) return PaymentResult::invalid("over limit");
+        return doPay(amt);                      // the varying step
+    }
+protected:
+    virtual Money limit() const = 0;
+    virtual PaymentResult doPay(const Money&amp; amt) = 0;
+};
+class UpiPayment  : public BasePaymentMethod { /* limit 1 lakh, doPay via UPI */ };
+class CardPayment : public BasePaymentMethod { /* doPay via card network */ };</code></pre>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>Overloading is resolved at <strong>compile time</strong> from the <em>static</em> type; overriding at runtime from the <em>dynamic</em> type. <code>void f(Base&amp;)</code> and <code>void f(Derived&amp;)</code> called with a <code>Base&amp;</code> that refers to a Derived picks <code>f(Base&amp;)</code>. That's why Visitor (double dispatch) exists.</li>
+<li>A function with the same name in the derived class <strong>hides</strong> every base overload with that name. Bring them back with <code>using Base::f;</code>.</li>
+<li>Default arguments on virtual functions are bound statically. Never give an override a different default.</li>
+<li>Virtual functions can't be templates. If you need "virtual + generic", use type erasure or make the class template the interface.</li>
+<li><code>dynamic_cast</code> or a <code>type()</code> switch in business code usually means a missing virtual method. Move the behaviour into the type.</li>
+<li>"Program to an interface" also covers constructor parameters and members: hold a <code>PaymentMethod&amp;</code> or a <code>unique_ptr&lt;PaymentMethod&gt;</code>, never a <code>UpiPayment</code>.</li>
+</ul></div></div><h4 class="sub">Check yourself</h4>
+<ul class="checks"><li><input type="checkbox" id="lld-t7"><div class="ci"><label for="lld-t7">Interfaces vs abstract classes — Q: Payment methods share validation logic; interface, abstract class, or both?</label><details class="ans"><summary>Answer</summary><div class="a"><p><strong>Both.</strong> Define an interface <code>PaymentMethod { pay(); refund(); }</code> that every caller depends on. Put the shared validation (positive amount, limit check, currency check) in an abstract <code>BasePaymentMethod</code> that implements <code>pay()</code> as a template method calling a protected <code>doPay()</code> (the code above). Concrete methods extend the base. Keep the interface, because some future method (a wallet that wraps another provider, or a test fake) may not want the base's validation or state, and callers shouldn't be coupled to an implementation class. If the shared logic is small, a composed <code>PaymentValidator</code> works instead of the abstract base.</p></div></details></div></li><li><input type="checkbox" id="lld-t8"><div class="ci"><label for="lld-t8">Runtime polymorphism (overriding) — Q: Replace a <code>switch(vehicleType)</code> fee calculator with polymorphism.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>// Before
+double fee(VehicleType t, Hours h) {
+    switch (t) { case BIKE: return 10*h; case CAR: return 20*h; case TRUCK: return 50*h; }
+}
+// After
+class Vehicle {
+public:
+    virtual ~Vehicle() = default;
+    virtual Money hourlyRate() const = 0;
+};
+class Bike  : public Vehicle { Money hourlyRate() const override { return Money::inr(10); } };
+class Car   : public Vehicle { Money hourlyRate() const override { return Money::inr(20); } };
+Money fee(const Vehicle&amp; v, Hours h) { return v.hourlyRate().times(h); }</code></pre>
+<p>Better still, once pricing changes independently of the vehicle type (slabs, weekends), move it into a <code>PricingStrategy</code> keyed by vehicle type, so a rate change doesn't edit the vehicle classes. Adding a vehicle no longer means editing a switch in every function that switched on type.</p></div></details></div></li><li><input type="checkbox" id="lld-t9"><div class="ci"><label for="lld-t9">Compile-time polymorphism (overloading, generics) — Q: Write a generic <code>Repository&lt;T, ID&gt;</code> and say what it buys you.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>template &lt;class T, class ID&gt;
+class Repository {
+public:
+    virtual ~Repository() = default;
+    virtual void save(const T&amp; e) = 0;
+    virtual std::optional&lt;T&gt; findById(const ID&amp; id) const = 0;
+    virtual std::vector&lt;T&gt; findAll() const = 0;
+    virtual bool remove(const ID&amp; id) = 0;
+};
+
+template &lt;class T, class ID&gt;
+class InMemoryRepository : public Repository&lt;T, ID&gt; {
+    std::unordered_map&lt;ID, T&gt; store_;
+    mutable std::shared_mutex m_;
+public:
+    void save(const T&amp; e) override { std::unique_lock l(m_); store_.insert_or_assign(e.id(), e); }
+    std::optional&lt;T&gt; findById(const ID&amp; id) const override {
+        std::shared_lock l(m_);
+        auto it = store_.find(id);
+        return it == store_.end() ? std::nullopt : std::optional&lt;T&gt;(it-&gt;second);
+    }
+    /* findAll, remove ... */
+};</code></pre>
+<p>It buys you CRUD written and tested once for every entity, type safety (<code>findById</code> on users returns a <code>User</code>, and you can't pass an <code>OrderId</code>), and one place to add locking. Services depend on <code>Repository&lt;User, UserId&gt;</code>, so a database version can replace the in-memory one later. Entity-specific queries (<code>findByEmail</code>) go in a derived <code>UserRepository</code> interface.</p></div></details></div></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Remove every <code>dynamic_cast</code> from a notification sender that supports email, SMS and push.<details class="ans"><summary>Answer</summary><div class="a"><pre><code>class NotificationChannel {
+public:
+    virtual ~NotificationChannel() = default;
+    virtual ChannelType type() const = 0;
+    virtual SendResult send(const Recipient&amp; to, const Message&amp; m) = 0;
+};
+class EmailChannel : public NotificationChannel { /* SMTP */ };
+class SmsChannel   : public NotificationChannel { /* SMS gateway */ };
+class PushChannel  : public NotificationChannel { /* FCM/APNs */ };
+
+class NotificationSender {
+    std::unordered_map&lt;ChannelType, std::unique_ptr&lt;NotificationChannel&gt;&gt; channels_;
+public:
+    void registerChannel(std::unique_ptr&lt;NotificationChannel&gt; c) { auto t = c-&gt;type(); channels_[t] = std::move(c); }
+    SendResult send(ChannelType t, const Recipient&amp; r, const Message&amp; m) {
+        auto it = channels_.find(t);
+        if (it == channels_.end()) return SendResult::unsupported(t);
+        return it-&gt;second-&gt;send(r, m);   // virtual dispatch replaces dynamic_cast
+    }
+};</code></pre>
+<p>Channel-specific data (an email subject, the push payload) goes in <code>Message</code>, or each channel formats a common message itself. The sender never asks "what are you?".</p></div></details></li><li>What does "program to an interface, not an implementation" change in a parking-lot design?<details class="ans"><summary>Answer</summary><div class="a"><p>Code depends on <code>ParkingSpot</code>, <code>Vehicle</code>, <code>PricingStrategy</code>, <code>SpotAllocationStrategy</code> and <code>PaymentMethod</code> interfaces, not on <code>CompactSpot</code> or <code>HourlyPricing</code>. Concretely:</p>
+<ul><li><code>ParkingLot</code> takes an allocation strategy in its constructor (nearest spot, by floor, EV first), so changing it doesn't edit the lot.</li>
+<li><code>TicketService</code> asks <code>pricing.fee(ticket, exitTime)</code> without knowing about slabs.</li>
+<li>Adding EV spots adds a class and touches no existing ones.</li>
+<li>Tests inject a fixed-price strategy and a fake clock.</li></ul>
+<p>The change is that new requirements become new classes behind existing interfaces.</p></div></details></li><li>Design a <code>Shape</code> hierarchy where adding a new shape needs zero edits to existing classes.<details class="ans"><summary>Answer</summary><div class="a"><pre><code>class Shape {
+public:
+    virtual ~Shape() = default;
+    virtual double area() const = 0;
+    virtual double perimeter() const = 0;
+    virtual std::string name() const = 0;
+};
+class Circle : public Shape { double r_; public: explicit Circle(double r) : r_(r) {}
+    double area() const override { return std::numbers::pi * r_ * r_; }
+    double perimeter() const override { return 2 * std::numbers::pi * r_; }
+    std::string name() const override { return "circle"; } };
+// Adding Triangle = one new class; code that loops over vector&lt;unique_ptr&lt;Shape&gt;&gt; is untouched.</code></pre>
+<p>Zero edits requires that no code anywhere switches on the shape kind, and that new shapes reach the system through a registry or factory (<code>registry.add("triangle", makeTriangle)</code>) rather than a hard-coded <code>if</code>. Note the trade-off (the "expression problem"): adding <em>types</em> is easy here, but adding a new <em>operation</em> (say <code>toSvg()</code>) edits every class. Visitor flips that trade-off.</p></div></details></li></ol>
+<h3 id="t1-4">1.4 Relationships between classes</h3>
+<div class="notes"><p>Relationships answer two questions: <strong>who knows about whom</strong> (navigability), and <strong>who controls whose lifetime</strong> (ownership).</p>
+<div class="tbl"><table><thead><tr><th>Relationship</th><th>Meaning</th><th>Lifetime</th><th>C++ shape</th><th>UML</th></tr></thead><tbody>
+<tr><td>Dependency</td><td>Uses it temporarily (parameter, local)</td><td>Unrelated</td><td>function parameter</td><td>dashed arrow</td></tr>
+<tr><td>Association</td><td>Knows about it long-term</td><td>Independent</td><td>ID or non-owning pointer or reference</td><td>solid line</td></tr>
+<tr><td>Aggregation</td><td>Whole–part, parts can exist alone and be shared</td><td>Independent</td><td><code>std::vector&lt;PlayerId&gt;</code> or <code>shared_ptr</code></td><td>hollow diamond</td></tr>
+<tr><td>Composition</td><td>Whole–part, the part belongs to exactly one whole</td><td>Part dies with the whole</td><td>member by value or <code>unique_ptr</code></td><td>filled diamond</td></tr>
+<tr><td>Inheritance / realization</td><td>is-a / implements</td><td>n/a</td><td><code>: public Base</code></td><td>hollow triangle</td></tr>
+</tbody></table></div>
+<p><strong>Coupling</strong> is how much one class must know about another; <strong>cohesion</strong> is how related the things inside one class are. Aim for low coupling and high cohesion. Most coupling bugs come from a class creating its own dependencies (<code>new MySQLClient()</code>) or reaching through other objects.</p>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>In C++, ownership is visible in the type: by-value member or <code>unique_ptr</code> = owns; <code>shared_ptr</code> = shared ownership; raw pointer, reference or ID = does not own. Say this out loud; it shows depth.</li>
+<li>Two-way associations of <code>shared_ptr</code> leak (a reference cycle). Make the back edge a <code>weak_ptr</code>, a raw non-owning pointer or, best in LLD, just an ID.</li>
+<li>Across aggregates, hold <strong>IDs, not object references</strong> (<code>Booking</code> stores <code>userId</code>, not <code>User*</code>). That keeps coupling low and maps cleanly to a database.</li>
+<li>Multiplicity is a business rule: "a booking has 1..10 seats" belongs in the diagram <em>and</em> in a constructor check.</li>
+<li>Deleting a composite parent deletes its parts (cascade). Deleting an aggregate's parent only unlinks them. Say which one happens when the interviewer asks "what if the show is cancelled?"</li>
+</ul></div></div><h4 class="sub">Check yourself</h4>
+<ul class="checks"><li><input type="checkbox" id="lld-t10"><div class="ci"><label for="lld-t10">Association, aggregation, composition — Q: <code>Library</code>–<code>Book</code>, <code>Order</code>–<code>OrderItem</code>, <code>Team</code>–<code>Player</code>: which relationship is each, and why?</label><details class="ans"><summary>Answer</summary><div class="a"><ul><li><strong>Library–Book: aggregation.</strong> Books (and their copies) exist on their own; they can move to another branch, and closing a library doesn't destroy the book catalogue.</li>
+<li><strong>Order–OrderItem: composition.</strong> An item line means nothing outside its order, belongs to exactly one order and is deleted with it.</li>
+<li><strong>Team–Player: aggregation, or plain association with a role.</strong> A player exists without the team, can transfer, and may belong to several teams (club and country). Model membership as its own entity, <code>TeamMembership(teamId, playerId, from, to, role)</code>, if history matters.</li></ul></div></details></div></li><li><input type="checkbox" id="lld-t11"><div class="ci"><label for="lld-t11">Multiplicity and ownership — Q: Who owns a <code>Seat</code> in a booking system: the <code>Show</code>, the <code>Screen</code>, or the <code>Booking</code>?</label><details class="ans"><summary>Answer</summary><div class="a"><p>The <strong>Screen</strong> owns the physical <code>Seat</code>s (composition: the layout, row and number). A <code>Show</code> doesn't own seats; it owns <strong><code>ShowSeat</code></strong> objects (show ID, seat ID, status, price), one per seat per show, created when the show is scheduled. A <code>Booking</code> only <em>references</em> the <code>ShowSeat</code> IDs it holds. This split is the classic insight: physical seat vs seat-in-a-show. Status (AVAILABLE, LOCKED, BOOKED) lives on <code>ShowSeat</code>, so locking and booking never touch the shared screen layout.</p></div></details></div></li><li><input type="checkbox" id="lld-t12"><div class="ci"><label for="lld-t12">Dependency and coupling — Q: A class creates its own <code>new MySQLClient()</code>; what is wrong and how do you fix it?</label><details class="ans"><summary>Answer</summary><div class="a"><p>The class is hard-wired to a concrete database. You can't unit test it without MySQL, can't swap to Postgres or an in-memory store, can't share a connection pool, and the configuration (host, credentials) leaks into business code. Fix it with dependency inversion and injection: depend on an interface (<code>UserRepository</code> or <code>DbClient</code>) and receive it in the constructor.</p>
+<pre><code>class UserService {
+    UserRepository&amp; repo_;                       // abstraction, not MySQLClient
+public:
+    explicit UserService(UserRepository&amp; repo) : repo_(repo) {}
+};
+// composition root (main): MySqlUserRepository repo(pool); UserService svc(repo);</code></pre></div></details></div></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Draw the relationships for Hotel → Room → Booking → Guest → Payment, with multiplicities.<details class="ans"><summary>Answer</summary><div class="a"><pre><code>Hotel 1 ◆—— 1..* Room                 (composition: rooms belong to one hotel)
+Room  1 ——— 0..* Booking              (association: booking references roomId)
+Booking * ——— 1 Guest                 (association: guest exists independently; booking stores guestId)
+Booking 1 ◆—— 0..* Payment            (composition: payments recorded for this booking;
+                                        keep them even if cancelled → often 'soft delete' booking)
+Booking 1 ——— 1 DateRange             (value object)</code></pre>
+<p>Notes: a booking can cover several rooms (then <code>Booking 1—1..* BookedRoom</code>). Guests aggregate across hotels. Payments are never hard-deleted (financial audit), so "composition" here means owned and not shared, while deletion of the booking becomes a status change.</p></div></details></li><li>How do relationship choices change what happens when you delete a parent object?<details class="ans"><summary>Answer</summary><div class="a"><ul><li><strong>Composition:</strong> deleting the parent deletes the children (an order deletes its items). In the database, <code>ON DELETE CASCADE</code>.</li>
+<li><strong>Aggregation and association:</strong> deleting the parent only removes the link (a team disbands and the players remain). You must decide what the orphaned side does: nullify the reference, reassign it, or block the delete (<code>RESTRICT</code>).</li>
+<li><strong>References by ID across aggregates:</strong> the other side may now hold a dangling ID. Either publish an event (<code>ShowCancelled</code>, so bookings get refunded) or forbid the delete while live references exist.</li></ul>
+<p>In real systems you rarely hard-delete business entities: you mark them cancelled or archived, so history and audit survive.</p></div></details></li><li>Spot the circular dependency in <code>User ↔ Order ↔ Cart</code> and break it.<details class="ans"><summary>Answer</summary><div class="a"><p>The cycle: <code>User</code> holds <code>Cart</code>, <code>Cart</code> holds <code>User</code> (to price by membership), <code>Order</code> holds <code>User</code>, and <code>User</code> holds a list of <code>Order</code>s. Every class needs every other to compile, test or load, and with <code>shared_ptr</code>s they leak. Breaking it:</p>
+<ul><li>Make the dependencies point one way: <code>Cart</code> and <code>Order</code> store <code>userId</code> (a value), and <code>User</code> stores neither.</li>
+<li>"A user's orders" becomes a query, <code>orderRepo.findByUser(userId)</code>, not a field.</li>
+<li>Pricing that needs membership gets a <code>MembershipTier</code> passed in, or asks a <code>PricingService</code>.</li>
+<li>If two classes really need to talk both ways, introduce an interface owned by the lower layer, or an event.</li></ul></div></details></li></ol>
+<h3 id="t1-5">1.5 Enums, exceptions and generics in design</h3>
+<div class="notes"><h4>Enums with behaviour</h4>
+<p>A plain <code>enum class</code> is a closed set of names. When each value carries data or behaviour (a rate, a capacity, allowed transitions), keep that data <em>next to</em> the enum instead of scattered switches. Java enums can hold fields and methods directly. In C++ use a constexpr lookup function or table (exhaustive with <code>-Wswitch</code>), or a small class with static instances.</p>
+<pre><code>enum class VehicleType { BIKE, CAR, TRUCK };
+
+constexpr int64_t hourlyRatePaise(VehicleType t) {
+    switch (t) {                       // -Wswitch warns if a new enumerator is not handled
+        case VehicleType::BIKE:  return 1000;
+        case VehicleType::CAR:   return 2000;
+        case VehicleType::TRUCK: return 5000;
+    }
+    std::unreachable();                // C++23
+}</code></pre>
+<h4>Errors: exceptions vs return values</h4>
+<div class="grid2">
+<div><h4>Use exceptions for</h4><ul><li>Broken invariants and programmer errors (an invalid argument, null where not allowed)</li><li>Rare infrastructure failures the caller can't handle locally (DB down)</li><li>Constructors that can't produce a valid object</li></ul></div>
+<div><h4>Use return values for</h4><ul><li><strong>Expected business outcomes</strong>: insufficient balance, seat taken, coupon expired</li><li><code>std::optional&lt;T&gt;</code> for "not found"</li><li><code>std::expected&lt;T, Error&gt;</code> (C++23) when the caller must handle a typed failure</li></ul></div>
+</div>
+<p>Design a small error hierarchy or enum per domain (<code>BookingError::SEAT_UNAVAILABLE</code>, <code>LOCK_EXPIRED</code>, <code>PAYMENT_DECLINED</code>) so callers can react specifically instead of parsing message strings.</p>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>Throw by value, catch by <code>const&amp;</code> (to avoid slicing). Derive custom exceptions from <code>std::exception</code> (usually <code>std::runtime_error</code> or <code>std::logic_error</code>).</li>
+<li>Destructors are <code>noexcept</code> by default: throwing out of one during stack unwinding calls <code>std::terminate</code>.</li>
+<li>Mark move constructors <code>noexcept</code>, or <code>std::vector</code> copies instead of moving on reallocation.</li>
+<li><strong>Exception safety levels:</strong> basic (no leaks, valid state), strong (commit or rollback), nothrow. RAII gives you the basic level for free; copy-and-swap gives the strong level.</li>
+<li>Templates check their constraints at instantiation. Use C++20 <code>concepts</code> (<code>template&lt;Hashable K&gt;</code>) to get readable errors. That's the C++ answer to Java's <code>&lt;T extends Comparable&lt;T&gt;&gt;</code>.</li>
+<li>Java <code>enum</code> values are singletons with fields and methods. C++ <code>enum class</code> is just a scoped integer. Don't promise behaviour you haven't built around it.</li>
+</ul></div></div><h4 class="sub">Check yourself</h4>
+<ul class="checks"><li><input type="checkbox" id="lld-t13"><div class="ci"><label for="lld-t13">Enums with behaviour — Q: Make <code>VehicleType</code> carry its own parking rate instead of a lookup table.</label><details class="ans"><summary>Answer</summary><div class="a"><p>In Java, give the enum a field and a getter: <code>BIKE(10), CAR(20)</code> plus <code>rate()</code>. In C++, either an exhaustive constexpr function (above), or a class with fixed instances:</p>
+<pre><code>class VehicleType {
+public:
+    static const VehicleType BIKE, CAR, TRUCK;
+    Money hourlyRate() const { return rate_; }
+    std::string_view name() const { return name_; }
+private:
+    constexpr VehicleType(std::string_view n, Money r) : name_(n), rate_(r) {}
+    std::string_view name_; Money rate_;
+};</code></pre>
+<p>Benefit: adding a type forces you to give it a rate (the compiler warns on the switch), and no lookup table can drift out of sync. Caveat: if rates are business-configurable, they belong in config or a <code>PricingStrategy</code>, not hard-coded in the enum.</p></div></details></div></li><li><input type="checkbox" id="lld-t14"><div class="ci"><label for="lld-t14">Custom exceptions and error contracts — Q: Design the error types for a <code>withdraw()</code> call: which are exceptions, which are return values (e.g. std::optional or std::expected), and why?</label><details class="ans"><summary>Answer</summary><div class="a"><ul><li><strong>Invalid input</strong> (a negative or zero amount, a different currency): a programming error, so throw <code>std::invalid_argument</code> or a <code>ValidationError</code>, or reject it at the boundary.</li>
+<li><strong>Insufficient balance, daily limit exceeded, account frozen:</strong> expected business outcomes the caller must handle. Return <code>std::expected&lt;Receipt, WithdrawError&gt;</code> with <code>enum class WithdrawError { INSUFFICIENT_FUNDS, LIMIT_EXCEEDED, ACCOUNT_FROZEN }</code>.</li>
+<li><strong>Database or ledger unavailable:</strong> infrastructure, so throw (or return a distinct <code>RETRYABLE</code> error at the service boundary) and let a higher layer retry or fail the request.</li></ul>
+<p>Why: exceptions for business outcomes are invisible in the signature, so callers forget them; return types force handling. Exceptions for broken invariants mean you can't continue in a corrupt state by accident.</p></div></details></div></li><li><input type="checkbox" id="lld-t15"><div class="ci"><label for="lld-t15">Generics and bounded types — Q: Write <code>Cache&lt;K, V&gt;</code> whose eviction policy is pluggable.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>template &lt;class K&gt;
+class EvictionPolicy {
+public:
+    virtual ~EvictionPolicy() = default;
+    virtual void onGet(const K&amp;) = 0;
+    virtual void onPut(const K&amp;) = 0;
+    virtual void onRemove(const K&amp;) = 0;
+    virtual std::optional&lt;K&gt; victim() = 0;
+};
+
+template &lt;class K, class V&gt;
+class Cache {
+    size_t cap_;
+    std::unordered_map&lt;K, V&gt; data_;
+    std::unique_ptr&lt;EvictionPolicy&lt;K&gt;&gt; policy_;
+public:
+    Cache(size_t cap, std::unique_ptr&lt;EvictionPolicy&lt;K&gt;&gt; p) : cap_(cap), policy_(std::move(p)) {}
+    std::optional&lt;V&gt; get(const K&amp; k) {
+        auto it = data_.find(k);
+        if (it == data_.end()) return std::nullopt;
+        policy_-&gt;onGet(k); return it-&gt;second;
+    }
+    void put(const K&amp; k, V v) {
+        if (!data_.contains(k) &amp;&amp; data_.size() == cap_)
+            if (auto vk = policy_-&gt;victim()) { data_.erase(*vk); policy_-&gt;onRemove(*vk); }
+        data_.insert_or_assign(k, std::move(v)); policy_-&gt;onPut(k);
+    }
+};
+// LruPolicy&lt;K&gt;: list + map of iterators; LfuPolicy&lt;K&gt;: freq buckets.</code></pre>
+<p>Constrain <code>K</code> with a concept (<code>requires std::equality_comparable&lt;K&gt; &amp;&amp; requires { std::hash&lt;K&gt;{}(k); }</code>) to get clear errors.</p></div></details></div></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>When should a status be an enum, and when should it be a State object (Phase 4)?<details class="ans"><summary>Answer</summary><div class="a"><p>Use an <strong>enum</strong> when the status is just data: few values, behaviour doesn't differ much per state, and transitions are simple (enforce them with a small transition table). Use the <strong>State pattern</strong> when the <em>behaviour</em> of several methods changes per state, so you'd otherwise have the same switch on status in many methods (a vending machine's <code>insertCoin</code>, <code>select</code> and <code>dispense</code> all behave differently in Idle, HasMoney and Dispensing), or when states carry their own data (a timer, retries). Common middle ground: an enum plus a transition map <code>allowed[from] = {to...}</code> that is checked in one <code>transitionTo()</code> method.</p></div></details></li><li>How do you report "seat already booked" so the caller can recover?<details class="ans"><summary>Answer</summary><div class="a"><p>As a typed, expected outcome, not a generic failure. Return <code>std::expected&lt;Booking, BookingError&gt;</code> where the error carries the reason (<code>SEAT_UNAVAILABLE</code>) <em>and the data needed to recover</em>: which seat IDs were taken, and optionally suggested alternatives. Don't half-book: either all requested seats are locked or none (all-or-nothing). At the API layer this maps to HTTP 409 Conflict with a machine-readable code, so the client can refresh the seat map and let the user pick again. Never signal it with a <code>false</code> or a string message the client has to parse.</p></div></details></li><li>Where do generics reduce duplicated code in a typical LLD answer?<details class="ans"><summary>Answer</summary><div class="a"><ul><li><code>Repository&lt;T, ID&gt;</code>: one CRUD implementation for users, bookings and vehicles.</li>
+<li><code>Cache&lt;K, V&gt;</code>, <code>BlockingQueue&lt;T&gt;</code> and <code>EventBus&lt;Event&gt;</code>: infrastructure written once and type-safe.</li>
+<li><code>Result&lt;T&gt;</code> or <code>std::expected&lt;T, E&gt;</code> return types.</li>
+<li>ID types: <code>template&lt;class Tag&gt; struct Id { std::string value; }</code>, so <code>UserId</code> and <code>OrderId</code> can't be mixed up. That's a cheap correctness win.</li>
+<li>Strategy registries: <code>Registry&lt;Key, Strategy&gt;</code>.</li></ul>
+<p>Don't make domain classes generic "just in case". Generics belong in infrastructure.</p></div></details></li></ol>
+</section>
+<section id="phase-2-solid-and-design-principles" data-toc="Phase 2 · SOLID and design principles"><h2><span class="num">§02</span>Phase 2 — SOLID and design principles (Basic, ~4 days)</h2>
+<p>Goal: spot a violation in someone else's code within a minute and fix it with a small, named refactor. Interviewers ask "which principle does this break?" far more often than "define SOLID".</p>
+<h3 id="t2-1">2.1 Single Responsibility (SRP)</h3>
+<div class="notes"><p><strong>A class should have one reason to change</strong>, meaning one <em>actor</em> or stakeholder whose requests change it. "Does one thing" is too vague. Ask instead: "if finance changes the tax rule, design changes the PDF layout, and ops changes the email provider, how many of those edits touch this class?" If more than one, split it.</p>
+<pre><code>// Before: three reasons to change
+class InvoiceService {
+public:
+    void process(Order&amp; o) {
+        double total = ...;           // pricing + tax rules   (finance)
+        std::string pdf = ...;        // layout                (design)
+        smtp.send(o.email(), pdf);    // delivery              (ops)
+    }
+};
+// After
+class InvoiceCalculator { public: Invoice calculate(const Order&amp;) const; };
+class InvoiceRenderer   { public: virtual ~InvoiceRenderer() = default; virtual Document render(const Invoice&amp;) const = 0; };
+class InvoiceSender     { public: virtual ~InvoiceSender() = default; virtual void send(const Invoice&amp;, const Document&amp;) = 0; };
+
+class InvoiceService {               // orchestrates; changes only if the workflow changes
+    InvoiceCalculator&amp; calc_; InvoiceRenderer&amp; renderer_; InvoiceSender&amp; sender_;
+public:
+    InvoiceService(InvoiceCalculator&amp; c, InvoiceRenderer&amp; r, InvoiceSender&amp; s) : calc_(c), renderer_(r), sender_(s) {}
+    void issue(const Order&amp; o) { auto inv = calc_.calculate(o); sender_.send(inv, renderer_.render(inv)); }
+};</code></pre>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>SRP is about <strong>reasons to change</strong>, not method count. A class with ten methods that all serve one actor is fine.</li>
+<li>An orchestrating service that calls three collaborators doesn't violate SRP. Its single responsibility is the <em>workflow</em>.</li>
+<li>Smells: names ending in Manager, Helper, Util or Processor; "and" in the description; fields used by only half the methods; tests that need five mocks.</li>
+<li>SRP applies to modules and functions too. A method should work at one level of abstraction: don't mix "reserve seats" with string parsing.</li>
+<li>Don't split until there's a real second reason to change. In a 90-minute round, splitting by layer (model, service, repository) already gets you most of the benefit.</li>
+</ul></div></div><h4 class="sub">Check yourself</h4>
+<ul class="checks"><li><input type="checkbox" id="lld-t16"><div class="ci"><label for="lld-t16">Reasons to change — Q: <code>InvoiceService</code> calculates totals, renders a PDF and emails it; split it and name each class.</label><details class="ans"><summary>Answer</summary><div class="a"><ul><li><code>InvoiceCalculator</code>: totals, discounts, tax. Changes when pricing or tax rules change (finance).</li>
+<li><code>InvoiceRenderer</code> (interface; <code>PdfInvoiceRenderer</code>): layout and format. Changes when the design or format changes.</li>
+<li><code>InvoiceSender</code> (interface; <code>EmailInvoiceSender</code>): delivery. Changes when the provider or channel changes.</li>
+<li><code>InvoiceService</code>: orchestrates the three and owns the workflow (calculate, render, send, mark sent).</li></ul>
+<p>Bonus: you can now add <code>HtmlInvoiceRenderer</code> or <code>WhatsAppInvoiceSender</code> without touching pricing, and test pricing with no PDF library.</p></div></details></div></li><li><input type="checkbox" id="lld-t17"><div class="ci"><label for="lld-t17">Cohesion — Q: How do you tell a cohesive class from a "god class" just by reading its method names?</label><details class="ans"><summary>Answer</summary><div class="a"><p>Read the method names and ask whether they share one vocabulary and one set of fields. A cohesive <code>SeatLock</code> has <code>lock</code>, <code>release</code>, <code>isExpired</code> and <code>extend</code>, all about one concept using the same fields. A god class reads like a table of contents for the whole app: <code>createUser</code>, <code>calculateFare</code>, <code>sendSms</code>, <code>generateReport</code>, <code>parseCsv</code>. Other signals: method groups that use disjoint subsets of fields (they want to be separate classes), and names that need different domain words. If you can't name the class without "Manager" or "and", it isn't cohesive.</p></div></details></div></li><li><input type="checkbox" id="lld-t18"><div class="ci"><label for="lld-t18">SRP at method level — Q: Break a 120-line <code>bookTicket()</code> into steps without changing behaviour.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>Booking BookingService::bookTicket(const BookingRequest&amp; req) {
+    validate(req);                                         // shape, limits
+    auto show  = loadShow(req.showId);                     // throws if missing / started
+    auto seats = lockSeats(show, req.seatIds, req.userId); // all-or-nothing, with expiry
+    auto price = pricing_.quote(show, seats, req.coupon);
+    auto booking = createPendingBooking(req.userId, show, seats, price);
+    return booking;                                        // payment confirms it later
+}</code></pre>
+<p>Steps: (1) find the "paragraphs" (comment blocks or blank lines) in the long method; (2) extract each into a private method named after its <em>intent</em>; (3) pass in only what each step needs and return its result, with no shared mutable temporaries; (4) run the same tests or driver before and after (a pure refactor changes no behaviour). Steps that belong to another concept (pricing, seat locking) move into their own classes.</p></div></details></div></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Find the SRP violations in a <code>UserController</code> that validates input, hashes passwords, writes to the DB and sends a welcome email.<details class="ans"><summary>Answer</summary><div class="a"><p>The four violations and where each moves:</p>
+<ul><li><strong>Validation</strong> (format and required fields) is an input concern: <code>SignupRequestValidator</code>, or the request DTO.</li>
+<li><strong>Password hashing</strong> is a security policy that changes with algorithms (bcrypt, then argon2): <code>PasswordHasher</code> interface.</li>
+<li><strong>The DB write</strong> is persistence: <code>UserRepository</code>.</li>
+<li><strong>The welcome email</strong> is notification and changes with marketing: <code>WelcomeNotifier</code>, or better, publish a <code>UserRegistered</code> event that a listener handles.</li></ul>
+<p>The controller is left with only HTTP mapping (parse the request, call <code>UserService.register()</code>, map the result to a status code), and the service orchestrates. Each of the four can now change, and be tested, alone.</p></div></details></li><li>Can SRP be over-applied? Show what too many tiny classes costs.<details class="ans"><summary>Answer</summary><div class="a"><p>Yes. Splitting every two-line function into its own class with its own interface gives:</p>
+<ul><li>indirection: to follow one flow you open ten files;</li>
+<li>interfaces with a single implementation that will never have another;</li>
+<li>anaemic classes that are just data passed between "doers";</li>
+<li>constructor wiring that grows longer than the logic.</li></ul>
+<p>Cohesion drops because related logic is scattered. Rule: split when there are genuinely different reasons or rates of change, or when you need to swap or test a part on its own; otherwise keep related code together. In interviews, say "I'd split X out when Y happens" rather than splitting everything up front.</p></div></details></li><li>Apply SRP to one service from your own SupplyNote work and explain the split.<details class="ans"><summary>Answer</summary><div class="a"><p>Answer from your own code. A strong template: "Our <code>PurchaseOrderService</code> did validation, price calculation from vendor rate contracts, inventory updates and Kafka publishing in one class. Pricing changed every time procurement added a contract type, and each change risked breaking inventory. I split it into <code>PoValidator</code>, <code>PoPricingEngine</code> (strategies per contract type), <code>InventoryUpdater</code> and an <code>OutboxPublisher</code>, with the service orchestrating. Result: pricing changes ship without touching inventory code, and pricing tests run without Kafka." Swap in the real class names and say which reason to change drove each split.</p></div></details></li></ol>
+<h3 id="t2-2">2.2 Open/Closed (OCP)</h3>
+<div class="notes"><p><strong>Open for extension, closed for modification:</strong> adding a new variant (a payment method, a discount, a vehicle) should mean <em>adding</em> code, not editing working, tested code. You get there by putting the varying part behind an interface and selecting implementations by data, through a registry, factory or configuration, instead of <code>if/else</code> chains.</p>
+<pre><code>class DiscountRule {
+public:
+    virtual ~DiscountRule() = default;
+    virtual bool applies(const Cart&amp;) const = 0;
+    virtual Money discount(const Cart&amp;) const = 0;
+};
+class PricingEngine {
+    std::vector&lt;std::unique_ptr&lt;DiscountRule&gt;&gt; rules_;
+public:
+    void addRule(std::unique_ptr&lt;DiscountRule&gt; r) { rules_.push_back(std::move(r)); }
+    Money total(const Cart&amp; c) const {
+        Money d = Money::zero();
+        for (auto&amp; r : rules_) if (r-&gt;applies(c)) d = d.plus(r-&gt;discount(c));
+        return c.subtotal().minus(std::min(d, c.subtotal()));
+    }
+};
+// Festive sale = new class FestiveDiscount + one addRule() line at startup.</code></pre>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>OCP is about the <strong>axis of change you predicted</strong>. No design is closed against every change; pick the axes the requirements hint at (new payment methods, new rules) and say so.</li>
+<li>Somewhere a choice still has to be made: a factory, a registry or <code>main</code>. OCP pushes that single edit to the <strong>composition root</strong>, so business logic stays closed.</li>
+<li>A self-registering plugin (a static object whose constructor registers it) works, but in C++ static initialisation order across translation units is unspecified, and the linker may drop unused objects from static libraries. Prefer explicit registration in <code>main</code>.</li>
+<li>Rule order and conflicts matter: "can two discounts stack?" is a business rule. Make it explicit (a priority field, an exclusive flag) rather than relying on vector order.</li>
+<li>A <code>switch</code> over a closed set that truly never changes (days of the week) is fine. Don't apply OCP to everything.</li>
+</ul></div></div><h4 class="sub">Check yourself</h4>
+<ul class="checks"><li><input type="checkbox" id="lld-t19"><div class="ci"><label for="lld-t19">Extension through interfaces — Q: Add a "festive discount" to a pricing engine without editing existing discount classes.</label><details class="ans"><summary>Answer</summary><div class="a"><p>Put each discount behind <code>DiscountRule</code> (above). <code>FestiveDiscount</code> is a new class with its own <code>applies()</code> (date window, eligible categories) and <code>discount()</code> (say 10% capped at ₹500). Register it at startup or load it from config. The pricing engine and existing rules don't change. If rules must compose (stack, best-of, exclusive), add a <code>CombinationPolicy</code> strategy instead of editing rules.</p></div></details></div></li><li><input type="checkbox" id="lld-t20"><div class="ci"><label for="lld-t20">Plugin and registry patterns — Q: Register new report exporters (CSV, Excel, Parquet) at startup with no <code>if/else</code> chain.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>using ExporterFactory = std::function&lt;std::unique_ptr&lt;ReportExporter&gt;()&gt;;
+class ExporterRegistry {
+    std::unordered_map&lt;std::string, ExporterFactory&gt; makers_;
+public:
+    void add(std::string fmt, ExporterFactory f) { makers_.emplace(std::move(fmt), std::move(f)); }
+    std::unique_ptr&lt;ReportExporter&gt; create(const std::string&amp; fmt) const {
+        auto it = makers_.find(fmt);
+        if (it == makers_.end()) throw UnsupportedFormat(fmt);
+        return it-&gt;second();
+    }
+};
+// main():
+registry.add("csv",     []{ return std::make_unique&lt;CsvExporter&gt;(); });
+registry.add("xlsx",    []{ return std::make_unique&lt;ExcelExporter&gt;(); });
+registry.add("parquet", []{ return std::make_unique&lt;ParquetExporter&gt;(); });</code></pre>
+<p>Adding a format means one class and one registration line. Callers ask for <code>registry.create(fmt)</code> and never branch on it.</p></div></details></div></li><li><input type="checkbox" id="lld-t21"><div class="ci"><label for="lld-t21">Where OCP stops — Q: Which part of the code is allowed to change when a new type is added, and why is one factory edit acceptable?</label><details class="ans"><summary>Answer</summary><div class="a"><p>The <strong>composition root</strong> (<code>main</code>, a DI module or a registry setup) and <strong>factories</strong> may change, because <em>something</em> has to map "new type exists" to "use it". That's acceptable because:</p>
+<ul><li>it's one known place;</li>
+<li>it holds no business logic, so the edit is trivial and low-risk;</li>
+<li>everything that depends on the abstraction (pricing, booking, reporting) stays untouched and keeps its tests valid.</li></ul>
+<p>The violation OCP prevents is the same <code>switch(type)</code> repeated across many business classes.</p></div></details></div></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Make a parking-lot fee calculator open for new vehicle types and new pricing rules.<details class="ans"><summary>Answer</summary><div class="a"><p>Two independent axes, so two strategies:</p>
+<pre><code>class PricingRule { public: virtual ~PricingRule() = default;
+    virtual Money fee(const Ticket&amp; t, TimePoint exit) const = 0; };
+class HourlyPricing : public PricingRule { /* rate per started hour */ };
+class SlabPricing   : public PricingRule { /* 0–2h ₹40, 2–6h ₹100, then ₹30/h */ };
+
+class FeeCalculator {
+    std::unordered_map&lt;VehicleType, std::unique_ptr&lt;PricingRule&gt;&gt; rules_;   // per vehicle type
+public:
+    void setRule(VehicleType v, std::unique_ptr&lt;PricingRule&gt; r) { rules_[v] = std::move(r); }
+    Money fee(const Ticket&amp; t, TimePoint exit) const { return rules_.at(t.vehicleType())-&gt;fee(t, exit); }
+};</code></pre>
+<p>A new vehicle type is a new enum value (or class) plus <code>setRule</code>. A new pricing model is a new <code>PricingRule</code> class. Neither edits <code>FeeCalculator</code>. Weekend surcharges can be a <code>SurchargeDecorator</code> wrapping any rule.</p></div></details></li><li>Refactor <code>NotificationService.send(type, msg)</code> with a switch into an OCP-compliant design.<details class="ans"><summary>Answer</summary><div class="a"><pre><code>class NotificationChannel { public: virtual ~NotificationChannel() = default;
+    virtual void send(const Recipient&amp;, const Message&amp;) = 0; };
+class NotificationService {
+    std::unordered_map&lt;Channel, std::unique_ptr&lt;NotificationChannel&gt;&gt; channels_;
+public:
+    void registerChannel(Channel c, std::unique_ptr&lt;NotificationChannel&gt; impl) { channels_[c] = std::move(impl); }
+    void send(Channel c, const Recipient&amp; r, const Message&amp; m) {
+        auto it = channels_.find(c);
+        if (it == channels_.end()) throw UnsupportedChannel(c);
+        it-&gt;second-&gt;send(r, m);
+    }
+};</code></pre>
+<p>Each <code>case</code> body becomes a class (Email, SMS, Push, WhatsApp). The switch disappears; new channels register at startup.</p></div></details></li><li>How does OCP show up in a machine coding round when the interviewer adds a requirement at minute 60?<details class="ans"><summary>Answer</summary><div class="a"><p>The interviewer's twist ("add percentage split", "add EV spots", "add a new coupon type") <em>is</em> an OCP test. If you designed the axis as an interface, you answer with "one new class plus one registration line", show the small diff and keep the demo running, which is the strongest signal in a machine coding round. If you built a switch, you're editing several working classes under time pressure and risking regressions. So in the first 15 minutes, ask which dimensions are likely to grow and put exactly those behind interfaces.</p></div></details></li></ol>
+<h3 id="t2-3">2.3 Liskov Substitution (LSP)</h3>
+<div class="notes"><p><strong>Liskov Substitution:</strong> anywhere code uses a base type, any subtype must work <em>without the caller noticing</em>. That's about behaviour, not signatures. A subtype must:</p>
+<ul><li>accept at least what the base accepts (<strong>preconditions no stronger</strong>);</li>
+<li>guarantee at least what the base guarantees (<strong>postconditions no weaker</strong>);</li>
+<li>keep the base's invariants;</li>
+<li>not throw new kinds of failure callers can't expect;</li>
+<li>not change state the base promised to leave alone (the history constraint).</li></ul>
+<pre><code>// Violation: Penguin can't honour Bird::fly()
+class Bird { public: virtual void fly() = 0; };
+class Penguin : public Bird { void fly() override { throw std::logic_error("can't fly"); } };
+
+// Fix: model the capability separately
+class Bird    { public: virtual ~Bird() = default; virtual void eat() = 0; };
+class Flyer   { public: virtual ~Flyer() = default; virtual void fly() = 0; };
+class Sparrow : public Bird, public Flyer { ... };
+class Penguin : public Bird { ... };
+void migrate(std::vector&lt;Flyer*&gt;&amp; flock);   // can't receive a penguin</code></pre>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>A <code>throw NotSupported</code> override, or an empty override that silently does nothing, is the classic LSP smell. The type claims a capability it doesn't have.</li>
+<li>LSP violations hide in <strong>edge cases</strong>: a subclass that rounds money differently, returns null where the base never did, or is slower by orders of magnitude in a hot path.</li>
+<li>Read-only views: in C++ the clean answer is <code>const</code>. Give a <code>ReadableFile</code> interface and a <code>WritableFile</code> that extends it, rather than a writable base with a read-only subclass.</li>
+<li>Some standard library types relax this on purpose (some collections throw "unsupported" on mutation). Be ready to say it's a known trade-off, not a model to copy.</li>
+<li>The test for LSP: run the base class's contract tests against every subclass.</li>
+</ul></div></div><h4 class="sub">Check yourself</h4>
+<ul class="checks"><li><input type="checkbox" id="lld-t22"><div class="ci"><label for="lld-t22">Behavioural contracts — Q: <code>ReadOnlyFile extends File</code> throws on <code>write()</code>; why does that break LSP?</label><details class="ans"><summary>Answer</summary><div class="a"><p>Callers of <code>File</code> are entitled to call <code>write()</code>. <code>File</code>'s contract says writing works. <code>ReadOnlyFile</code> strengthens the precondition (now "never write") and throws a failure the caller couldn't expect, so code that works with any <code>File</code> breaks when handed a read-only one. Fix: split the capability. <code>ReadableFile</code> has <code>read()</code>; <code>WritableFile : ReadableFile</code> adds <code>write()</code>. Functions that only read take <code>ReadableFile&amp;</code>; functions that write demand <code>WritableFile&amp;</code>, and the type system enforces it.</p></div></details></div></li><li><input type="checkbox" id="lld-t23"><div class="ci"><label for="lld-t23">Pre- and post-conditions — Q: A subclass of <code>PaymentProcessor</code> accepts fewer currencies; is that allowed?</label><details class="ans"><summary>Answer</summary><div class="a"><p><strong>No, if callers of <code>PaymentProcessor</code> are allowed to pass any supported currency.</strong> Accepting fewer currencies strengthens the precondition, so code that pays in USD through the base type fails for this subclass. It's allowed only if the <em>base contract</em> already says the supported currencies vary per processor and callers must check: for example <code>virtual bool supports(Currency) const</code> is part of the interface and callers (or a router) consult it first. Then accepting fewer currencies is within the contract. Make the variation explicit in the interface rather than hidden in a throw.</p></div></details></div></li><li><input type="checkbox" id="lld-t24"><div class="ci"><label for="lld-t24">Fixing hierarchies — Q: Redesign the <code>Bird</code>/<code>Penguin</code>/<code>fly()</code> hierarchy so it holds.</label><details class="ans"><summary>Answer</summary><div class="a"><p>Separate the capability from the type (the code above): <code>Bird</code> holds what every bird does (eat, lay eggs); <code>Flyer</code> (or <code>FlyingBird : Bird</code>) adds <code>fly()</code>. <code>Penguin</code> implements only <code>Bird</code> (and perhaps a <code>Swimmer</code>). Code that needs flight asks for a <code>Flyer</code>, so a penguin can't reach it. Alternative: composition with a <code>MovementBehaviour</code> strategy (<code>FlyBehaviour</code>, <code>WalkSwimBehaviour</code>). Either way, nothing ever throws "can't fly".</p></div></details></div></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Give an LSP violation from a vehicle or account hierarchy and fix it two ways.<details class="ans"><summary>Answer</summary><div class="a"><p><strong>Violation:</strong> <code>SavingsAccount</code> and <code>FixedDepositAccount</code> both extend <code>Account</code>, which has <code>withdraw()</code>. An FD can't be withdrawn before maturity, so <code>FixedDeposit::withdraw</code> throws. A generic "pay from any account" loop breaks.</p>
+<p><strong>Fix 1, split interfaces:</strong> <code>Account</code> has <code>balance()</code> and <code>statement()</code>; <code>WithdrawableAccount : Account</code> adds <code>withdraw()</code>. Savings implements the withdrawable one and FD only <code>Account</code> (plus <code>breakDeposit()</code>, which applies a penalty).</p>
+<p><strong>Fix 2, make the variation part of the contract:</strong> <code>withdraw()</code> returns <code>std::expected&lt;Receipt, WithdrawError&gt;</code>, and the base contract says it may refuse with <code>LOCKED_UNTIL_MATURITY</code>; or add <code>canWithdraw(amount)</code>. Callers then handle refusal for every account, so no subtype surprises them. Fix 1 is cleaner when the capability is truly absent; fix 2 when it's sometimes available.</p></div></details></li><li>How does LSP justify splitting interfaces (ISP) or preferring composition?<details class="ans"><summary>Answer</summary><div class="a"><p>LSP tells you when a hierarchy is lying: if a subtype can't honour part of an interface, that part shouldn't be in that interface. Splitting it into smaller role interfaces (ISP) gives each type only the contracts it can keep. When behaviour differs on several axes (fly or not, swim or not, pay or not), one inheritance tree can't satisfy LSP for every combination, so you compose capabilities (has-a <code>FlyBehaviour</code>) instead of inheriting them. LSP is the reason; ISP and composition are the tools.</p></div></details></li><li>What test would catch an LSP violation automatically?<details class="ans"><summary>Answer</summary><div class="a"><p><strong>Contract tests:</strong> write the base interface's tests once, parameterised by a factory, and run them against every implementation.</p>
+<pre><code>template &lt;class Impl&gt;
+void accountContract() {
+    Impl a = makeFunded&lt;Impl&gt;(Money::inr(100));
+    assert(a.withdraw(Money::inr(40)).has_value());
+    assert(a.balance() == Money::inr(60));            // postcondition
+    assert(!a.withdraw(Money::inr(1000)).has_value()); // defined failure, no throw
+}
+// accountContract&lt;Savings&gt;(); accountContract&lt;Current&gt;(); accountContract&lt;Wallet&gt;();</code></pre>
+<p>A subtype that throws, returns different results or breaks an invariant fails the shared test. With GoogleTest, use typed tests (<code>TYPED_TEST_SUITE</code>) for exactly this. Property-based tests over random inputs strengthen it further.</p></div></details></li></ol>
+<h3 id="t2-4">2.4 Interface Segregation (ISP)</h3>
+<div class="notes"><p><strong>Interface Segregation:</strong> clients shouldn't be forced to depend on methods they don't use. Fat interfaces cause dummy implementations (<code>throw NotSupported</code>, which also breaks LSP), unnecessary recompilation and coupling, and harder mocking. Split interfaces by <strong>role</strong>, meaning what a particular client needs, not by entity.</p>
+<pre><code>class Printer { public: virtual ~Printer() = default; virtual void print(const Doc&amp;) = 0; };
+class Scanner { public: virtual ~Scanner() = default; virtual Image scan() = 0; };
+class Fax     { public: virtual ~Fax() = default;     virtual void fax(const Doc&amp;, Number) = 0; };
+
+class BasicPrinter    : public Printer { ... };
+class OfficeMachine   : public Printer, public Scanner, public Fax { ... };
+void printReport(Printer&amp; p);   // depends only on what it uses</code></pre>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>One class can implement many role interfaces. The <em>class</em> can be big; each <em>client</em> sees a small slice.</li>
+<li>In C++, multiple inheritance of pure interfaces is safe and normal (no diamond state). Avoid multiple inheritance of stateful classes.</li>
+<li>CQRS-style splits, <code>UserReader</code> and <code>UserWriter</code>, are ISP at the repository level, and they make permissions and read replicas easy later.</li>
+<li>Over-segregation (one method per interface, everywhere) makes wiring painful. Group by what clients actually use together.</li>
+<li>ISP reduces <strong>compile-time</strong> coupling in C++ too: a client header that includes only the small interface rebuilds less when the big class changes.</li>
+</ul></div></div><h4 class="sub">Check yourself</h4>
+<ul class="checks"><li><input type="checkbox" id="lld-t25"><div class="ci"><label for="lld-t25">Fat interfaces — Q: <code>Machine</code> has <code>print()</code>, <code>scan()</code> and <code>fax()</code>; a basic printer must implement all three. Fix it.</label><details class="ans"><summary>Answer</summary><div class="a"><p>Split it into <code>Printer</code>, <code>Scanner</code> and <code>Fax</code> (the code above). <code>BasicPrinter</code> implements only <code>Printer</code>, with no stub methods and no runtime "not supported" exceptions. A multi-function device implements all three. Clients take the narrowest interface they need: printing code takes <code>Printer&amp;</code>, so it works with both.</p></div></details></div></li><li><input type="checkbox" id="lld-t26"><div class="ci"><label for="lld-t26">Role interfaces — Q: Split <code>UserRepository</code> for a service that only reads users.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>class UserReader {
+public:
+    virtual ~UserReader() = default;
+    virtual std::optional&lt;User&gt; findById(UserId) const = 0;
+    virtual std::optional&lt;User&gt; findByEmail(const Email&amp;) const = 0;
+};
+class UserWriter {
+public:
+    virtual ~UserWriter() = default;
+    virtual void save(const User&amp;) = 0;
+    virtual void remove(UserId) = 0;
+};
+class UserRepository : public UserReader, public UserWriter {};  // full implementation implements both
+
+class ProfileViewService { const UserReader&amp; users_; ... };     // cannot write, by type</code></pre>
+<p>Benefits: the read-only service can't accidentally write; its tests fake two methods instead of ten; you can later point it at a read replica or cache.</p></div></details></div></li><li><input type="checkbox" id="lld-t27"><div class="ci"><label for="lld-t27">Client-specific contracts — Q: Design the interfaces a delivery partner app and an admin dashboard need from one <code>Order</code> model.</label><details class="ans"><summary>Answer</summary><div class="a"><p>Keep one <code>Order</code> aggregate, but expose role views:</p>
+<ul><li><code>DeliveryView</code> / <code>PartnerOrderOps</code>: pickup and drop addresses, items to collect, customer phone (masked), <code>markPickedUp()</code>, <code>markDelivered(otp)</code>.</li>
+<li><code>AdminOrderOps</code>: full details, payment status, <code>refund()</code>, <code>reassignPartner()</code>, <code>cancel(reason)</code>, audit history.</li></ul>
+<p>The partner app depends only on the first, so it can't refund or see payment data (also a security win: least privilege). In C++ these are interfaces that <code>Order</code>, or a service wrapping it, implements. Across a network they're separate DTOs and endpoints.</p></div></details></div></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Break a 15-method <code>StorageService</code> into role interfaces and show who depends on which.<details class="ans"><summary>Answer</summary><div class="a"><p>Group by client:</p>
+<ul><li><code>BlobReader</code> (get, exists, stat): used by the download and preview services.</li>
+<li><code>BlobWriter</code> (put, delete, copy): used by the upload service.</li>
+<li><code>MultipartUploader</code> (init, uploadPart, complete, abort): used by large-file upload.</li>
+<li><code>UrlSigner</code> (presignGet, presignPut): used by the API layer.</li>
+<li><code>StorageAdmin</code> (createBucket, setLifecycle, setAcl): used by ops tooling only.</li>
+<li><code>StorageMetrics</code> (usage, list): used by billing.</li></ul>
+<p><code>S3Storage</code> implements all of them. Each service's constructor takes only its roles, so a change to admin methods never touches the download path, and fakes stay small.</p></div></details></li><li>How does ISP make mocking easier in tests?<details class="ans"><summary>Answer</summary><div class="a"><p>A test fake must implement every pure virtual method of the interface it replaces. With a 15-method interface, a test of a read path needs a fake with 15 methods, or a mocking framework where you must reason about which ones are called. With a role interface of 2 methods, the fake is 5 lines, handwritten, obviously correct, and the test documents exactly what the class depends on. Small interfaces also make it obvious when a class's dependencies grow, an early SRP warning.</p></div></details></li><li>When does splitting interfaces go too far?<details class="ans"><summary>Answer</summary><div class="a"><p>When interfaces have one method each and every client needs five of them anyway, so constructors take a long list of tiny dependencies that are always injected together. Or when the "roles" don't correspond to any real client, just guesses. Signs: interfaces never used independently, and the same class always implements the same bundle. Merge interfaces that are always used together. Split by actual client needs, not on principle.</p></div></details></li></ol>
+<h3 id="t2-5">2.5 Dependency Inversion (DIP)</h3>
+<div class="notes"><p><strong>Dependency Inversion:</strong> high-level policy (booking rules) shouldn't depend on low-level detail (Razorpay SDK, MySQL). Both should depend on an <strong>abstraction owned by the high-level side</strong>. The arrow of source-code dependency points from the detail to the policy's interface, the inverse of the call direction.</p>
+<pre><code>// domain layer owns the port
+class PaymentGateway {
+public:
+    virtual ~PaymentGateway() = default;
+    virtual ChargeResult charge(const Money&amp;, const PaymentToken&amp;, const IdempotencyKey&amp;) = 0;
+};
+class OrderService {
+    PaymentGateway&amp; gateway_; OrderRepository&amp; orders_; Notifier&amp; notifier_;
+public:
+    OrderService(PaymentGateway&amp; g, OrderRepository&amp; o, Notifier&amp; n) : gateway_(g), orders_(o), notifier_(n) {}
+};
+// infrastructure layer implements it (the adapter)
+class RazorpayGateway : public PaymentGateway { RazorpayClient client_; ChargeResult charge(...) override; };
+
+int main() {                                      // composition root: the only place that knows concrete types
+    RazorpayGateway gw(cfg.razorpay);
+    PgOrderRepository orders(pool);
+    SmsNotifier sms(cfg.sms);
+    OrderService svc(gw, orders, sms);
+}</code></pre>
+<div class="tbl"><table><thead><tr><th>Term</th><th>What it is</th></tr></thead><tbody>
+<tr><td>DIP</td><td>A design <em>principle</em>: depend on abstractions; the policy owns the interface.</td></tr>
+<tr><td>DI</td><td>A <em>technique</em>: pass dependencies in (constructor, setter, parameter) instead of creating them inside.</td></tr>
+<tr><td>IoC</td><td>The general <em>idea</em> that a framework or caller controls flow or creation, not your code (DI containers, callbacks, event loops).</td></tr>
+</tbody></table></div>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li><strong>Constructor injection</strong> is the default: dependencies are explicit, required and immutable, and an object is never half-wired. Setter injection is for optional dependencies only.</li>
+<li>In C++, choose how dependencies are held: a reference (non-owning, must outlive the service, can't be reseated), <code>std::unique_ptr</code> (the service owns it) or <code>std::shared_ptr</code> (shared). For LLD, references wired in <code>main</code> are simplest; say the lifetime rule out loud.</li>
+<li>For a hot path in C++ you can inject through a template parameter (static DI, no virtual call). Mention it, but default to interfaces in interviews.</li>
+<li>A <strong>service locator</strong> (global registry you pull from) hides dependencies. It's the anti-pattern DI replaces.</li>
+<li>The interface belongs to the <em>consumer</em>'s package, shaped by what the consumer needs, not a mirror of the vendor SDK.</li>
+</ul></div></div><h4 class="sub">Check yourself</h4>
+<ul class="checks"><li><input type="checkbox" id="lld-t28"><div class="ci"><label for="lld-t28">Depend on abstractions — Q: <code>OrderService</code> imports <code>RazorpayClient</code> directly; invert the dependency.</label><details class="ans"><summary>Answer</summary><div class="a"><p>Define <code>PaymentGateway</code> in the order/domain module, shaped around what <code>OrderService</code> needs (<code>charge</code>, <code>refund</code>, <code>status</code>, with an idempotency key). Write <code>RazorpayGateway</code> in an infrastructure module, translating to the Razorpay SDK (the Adapter pattern). <code>OrderService</code> receives a <code>PaymentGateway&amp;</code> in its constructor and never includes Razorpay headers. Now the dependency points from Razorpay code to your interface. Switching to Cashfree, or adding a fallback, is a new adapter; tests use a <code>FakeGateway</code>.</p></div></details></div></li><li><input type="checkbox" id="lld-t29"><div class="ci"><label for="lld-t29">Dependency injection (constructor, setter, container) — Q: Wire <code>OrderService</code>, <code>PaymentGateway</code> and <code>Notifier</code> with constructor injection and no framework.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>class OrderService {
+public:
+    OrderService(PaymentGateway&amp; pg, Notifier&amp; n) : pg_(pg), n_(n) {}
+    Result placeOrder(const Cart&amp; c) {
+        auto r = pg_.charge(c.total(), c.token(), IdempotencyKey::from(c.id()));
+        if (r.ok()) n_.notify(c.userId(), "Order placed");
+        return r.ok() ? Result::ok() : Result::fail(r.error());
+    }
+private:
+    PaymentGateway&amp; pg_; Notifier&amp; n_;
+};
+
+int main() {
+    RazorpayGateway pg{loadConfig().razorpay};
+    SmsNotifier sms{loadConfig().sms};
+    OrderService orders{pg, sms};                 // wiring by hand, no framework
+    runDriver(orders);
+}</code></pre>
+<p>Lifetime rule: <code>pg</code> and <code>sms</code> are declared before <code>orders</code> in <code>main</code>, so they outlive it (destruction is in reverse order).</p></div></details></div></li><li><input type="checkbox" id="lld-t30"><div class="ci"><label for="lld-t30">Ports and adapters — Q: Where does the interface live: next to the service or next to the database code?</label><details class="ans"><summary>Answer</summary><div class="a"><p><strong>Next to the service that uses it</strong> (the domain or application layer). That's the whole point of the inversion: the high-level module defines the port in its own terms (<code>SeatRepository::lockSeats(showId, seatIds, ttl)</code>), and the database module depends on the domain to implement it. If the interface sat next to the database code it would mirror DB concepts (rows, connections), and the domain would still depend on the persistence package. This is hexagonal architecture (ports and adapters): ports inside, adapters outside, dependencies pointing inward.</p></div></details></div></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Make a rate limiter swappable between in-memory and Redis without touching callers.<details class="ans"><summary>Answer</summary><div class="a"><pre><code>class RateLimiter {
+public:
+    virtual ~RateLimiter() = default;
+    virtual bool allow(const std::string&amp; key) = 0;
+};
+class InMemoryTokenBucketLimiter : public RateLimiter { /* map + mutex per key */ };
+class RedisTokenBucketLimiter    : public RateLimiter { /* Lua script: atomic refill+take */ };
+
+class ApiGateway {
+    RateLimiter&amp; limiter_;
+public:
+    explicit ApiGateway(RateLimiter&amp; l) : limiter_(l) {}
+    Response handle(const Request&amp; r) {
+        if (!limiter_.allow(r.userId())) return Response::tooManyRequests();
+        return forward(r);
+    }
+};
+// main chooses: InMemoryTokenBucketLimiter for one node, RedisTokenBucketLimiter for a cluster.</code></pre>
+<p>Callers (<code>ApiGateway</code>, middleware) never change; config decides which implementation <code>main</code> builds.</p></div></details></li><li>DIP vs DI vs IoC: explain the difference in two sentences each.<details class="ans"><summary>Answer</summary><div class="a"><ul><li><strong>DIP:</strong> a principle about the direction of dependencies. High-level code and low-level code both depend on an abstraction that the high-level side owns. It's about <em>what you depend on</em>.</li>
+<li><strong>DI:</strong> a technique where an object receives its dependencies from outside (constructor, setter or method parameter) instead of creating them. It's <em>how they get there</em>, and it makes DIP practical.</li>
+<li><strong>IoC:</strong> the broader idea that something outside your code controls flow or object creation: a framework calls you ("don't call us, we'll call you"), or a container builds your object graph. DI is one form of IoC.</li></ul></div></details></li><li>Show how DIP lets you test <code>CheckoutService</code> without a network call.<details class="ans"><summary>Answer</summary><div class="a"><pre><code>class FakeGateway : public PaymentGateway {
+public:
+    std::vector&lt;Money&gt; charged;
+    bool fail = false;
+    ChargeResult charge(const Money&amp; m, const PaymentToken&amp;, const IdempotencyKey&amp;) override {
+        if (fail) return ChargeResult::declined("test");
+        charged.push_back(m); return ChargeResult::ok("txn-1");
+    }
+};
+TEST(Checkout, chargesCartTotal) {
+    FakeGateway pg; InMemoryOrderRepo repo; FakeClock clock{"2026-11-28T10:00"};
+    CheckoutService svc(pg, repo, clock);
+    auto r = svc.checkout(cartWith(Money::inr(499)));
+    EXPECT_TRUE(r.ok());
+    EXPECT_EQ(pg.charged.at(0), Money::inr(499));
+    EXPECT_EQ(repo.find(r.orderId())-&gt;status(), OrderStatus::PAID);
+}</code></pre>
+<p>Because <code>CheckoutService</code> depends on interfaces, the test injects fakes. It's fast, deterministic, needs no network, and can simulate failures (<code>pg.fail = true</code>) that are hard to trigger against a real gateway.</p></div></details></li></ol>
+<h3 id="t2-6">2.6 Supporting principles</h3>
+<div class="notes"><div class="tbl"><table><thead><tr><th>Principle</th><th>One-line meaning</th><th>Common mistake</th></tr></thead><tbody>
+<tr><td>DRY</td><td>Every piece of <em>knowledge</em> has one source of truth</td><td>Merging code that merely looks alike but changes for different reasons</td></tr>
+<tr><td>KISS</td><td>Prefer the simplest design that meets the requirements</td><td>Patterns everywhere "for flexibility"</td></tr>
+<tr><td>YAGNI</td><td>Don't build features until they're needed</td><td>Multi-tenant, multi-currency, plugin systems nobody asked for</td></tr>
+<tr><td>Composition over inheritance</td><td>Combine small behaviours instead of deep trees</td><td>Class per combination (FlyingShootingSwimmer)</td></tr>
+<tr><td>Law of Demeter</td><td>Talk to your immediate collaborators only</td><td>Train wrecks: <code>a.getB().getC().doX()</code></td></tr>
+<tr><td>Fail fast</td><td>Detect invalid state at the boundary, loudly</td><td>Silently defaulting bad input deep inside</td></tr>
+<tr><td>Tell, don't ask</td><td>Ask objects to do things rather than pulling their data to decide</td><td>Getters plus decisions in the caller</td></tr>
+</tbody></table></div>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>Duplication is far cheaper than the wrong abstraction. Merge when the <strong>knowledge</strong> is the same (one tax rule), not when the <em>text</em> is.</li>
+<li>YAGNI is not "design nothing for change". It means <em>leave seams</em> (an interface at the predicted axis) without <em>building</em> the speculative implementations.</li>
+<li>The Law of Demeter is about object graphs, not dots: <code>builder.a().b().c()</code> on one fluent builder, and <code>stream | filter | map</code>, don't violate it.</li>
+<li>Fail fast also applies to C++ itself: <code>assert</code> for programmer errors (compiled out in release), exceptions or <code>expected</code> for runtime errors. Don't use <code>assert</code> for user input.</li>
+<li>Coupling has kinds: content (reaching into internals) is worst, then common (globals), control (flags that steer another module), stamp (passing whole objects when one field is needed), and data (passing exactly what's needed) is best.</li>
+</ul></div></div><h4 class="sub">Check yourself</h4>
+<ul class="checks"><li><input type="checkbox" id="lld-t31"><div class="ci"><label for="lld-t31">DRY vs accidental duplication — Q: Two validators look identical today; should you merge them?</label><details class="ans"><summary>Answer</summary><div class="a"><p><strong>Usually no, not yet.</strong> Ask whether they encode the <em>same knowledge</em> that must change together. If a PAN-number validator for KYC and one for invoices are both "the official PAN format", there is one rule, so merge them into one <code>PanNumber</code> value object. If two validators match today by coincidence (signup password length and API-key length), merging couples unrelated rules: when one changes you add flags and branches. Wait until a third use shows the real abstraction (the "rule of three").</p></div></details></div></li><li><input type="checkbox" id="lld-t32"><div class="ci"><label for="lld-t32">KISS and YAGNI — Q: The interviewer did not ask for multi-currency; do you design for it?</label><details class="ans"><summary>Answer</summary><div class="a"><p><strong>No, don't build it.</strong> But leave a cheap seam and say so: "I'm modelling amounts as <code>Money</code> with a currency field instead of a raw <code>int</code>, so multi-currency would be an extension, not a rewrite; I'm not building conversion or FX rates because it isn't in scope." That shows judgement (KISS and YAGNI) and foresight. If the interviewer then asks for it, you already have the seam.</p></div></details></div></li><li><input type="checkbox" id="lld-t33"><div class="ci"><label for="lld-t33">Composition over inheritance — Q: Model game characters with abilities (fly, swim, shoot) without a class explosion.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>class Ability { public: virtual ~Ability() = default; virtual void use(Character&amp; self, World&amp;) = 0;
+                virtual std::string_view name() const = 0; };
+class Fly : public Ability { ... };  class Swim : public Ability { ... };  class Shoot : public Ability { int ammo_; ... };
+
+class Character {
+    std::string name_; int hp_;
+    std::unordered_map&lt;std::string, std::unique_ptr&lt;Ability&gt;&gt; abilities_;
+public:
+    void grant(std::unique_ptr&lt;Ability&gt; a) { auto n = std::string(a-&gt;name()); abilities_[n] = std::move(a); }
+    void revoke(std::string_view n) { abilities_.erase(std::string(n)); }
+    bool can(std::string_view n) const { return abilities_.contains(std::string(n)); }
+    void perform(std::string_view n, World&amp; w) { if (auto it = abilities_.find(std::string(n)); it != abilities_.end()) it-&gt;second-&gt;use(*this, w); }
+};</code></pre>
+<p>Three abilities would need up to 7 subclasses (every combination), and they couldn't change at runtime (a power-up grants flight). Composition makes it N classes and runtime-changeable. That's the same idea as an entity-component system in games.</p></div></details></div></li><li><input type="checkbox" id="lld-t34"><div class="ci"><label for="lld-t34">Law of Demeter — Q: Rewrite <code>order.getCustomer().getAddress().getCity()</code> and explain the benefit.</label><details class="ans"><summary>Answer</summary><div class="a"><p>Train wreck: the caller knows the structure of Order, Customer and Address, so any change in that chain breaks it. Give the closest object a method that answers the actual question:</p>
+<pre><code>// What does the caller need the city for? Say, a delivery fee:
+Money fee = order.deliveryFee(pricing);          // Order asks its own address internally
+// or, if the city really is needed:
+std::string city = order.deliveryCity();         // Order delegates to customer/address</code></pre>
+<p>Benefits: lower coupling (the caller depends only on <code>Order</code>), the structure can change (the delivery address moves from Customer to Order), there's one place to handle a missing address, and it's easier to fake in tests.</p></div></details></div></li><li><input type="checkbox" id="lld-t35"><div class="ci"><label for="lld-t35">Fail fast and defensive design — Q: Where do you validate input in a three-layer design, and where do you not?</label><details class="ans"><summary>Answer</summary><div class="a"><ul><li><strong>At the edge (controller or input parser):</strong> syntactic validation, meaning types, required fields, formats and ranges. Reject with 400 and clear messages.</li>
+<li><strong>In the domain (entities and services):</strong> business invariants, meaning "seat must be available", "split percentages sum to 100", "balance not negative". These are enforced in constructors and methods <em>always</em>, whoever calls.</li>
+<li><strong>In the repository or DB:</strong> unique and foreign-key constraints as the last safety net, especially for race conditions.</li></ul>
+<p><strong>Don't</strong> re-validate the same syntactic rules in every internal private method, or check for null everywhere "just in case": that hides which layer owns which rule. Trust validated internal types, such as a <code>Email</code> value object that can only exist if valid.</p></div></details></div></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Review a 50-line snippet and name every principle it breaks, ordered by impact.<details class="ans"><summary>Answer</summary><div class="a"><p>A method: read it once, then list violations with a one-line fix each, highest impact first. Typical ranking:</p>
+<ol><li><strong>Correctness risks:</strong> a race on shared state, money in floats, swallowed exceptions.</li>
+<li><strong>DIP:</strong> <code>new</code>-ing a concrete DB or HTTP client inside business logic, which blocks testing and swapping.</li>
+<li><strong>SRP:</strong> one class doing validation, persistence and notification.</li>
+<li><strong>OCP:</strong> <code>switch</code> on type repeated in several places.</li>
+<li><strong>LSP:</strong> overrides that throw "not supported".</li>
+<li><strong>Law of Demeter</strong> and tell-don't-ask: chains of getters.</li>
+<li><strong>Hygiene:</strong> magic numbers, poor names, long methods, public fields.</li></ol>
+<p>Order by impact (correctness, then testability and change cost, then readability) and propose the smallest named refactor for each.</p></div></details></li><li>Which principle would you trade away under a 90-minute machine coding clock, and why?<details class="ans"><summary>Answer</summary><div class="a"><p>Trade <strong>ISP</strong> and fine-grained <strong>SRP</strong> splits first: one service per aggregate with a few interfaces is fine for 90 minutes. Also defer DRY across similar code. Never trade <strong>correctness</strong> (validation, money as integers, thread safety where asked), <strong>DIP</strong> at the predicted extension points (strategies for the axes the interviewer hinted at), or a <strong>runnable demo</strong>. Say the trade-off aloud: "I'm keeping one <code>BookingService</code> for time; in production I'd split pricing out."</p></div></details></li><li>Explain coupling and cohesion with one example of each from a payments system.<details class="ans"><summary>Answer</summary><div class="a"><ul><li><strong>Coupling</strong>, how much one module depends on another's internals. Bad: <code>RefundService</code> reads <code>Payment</code>'s private fields and calls the Razorpay SDK directly, so a gateway change breaks refunds. Good: <code>RefundService</code> calls <code>PaymentGateway::refund(paymentId, amount, key)</code> through an interface.</li>
+<li><strong>Cohesion</strong>, how much a module's contents belong together. High: a <code>Ledger</code> class with <code>post(entry)</code>, <code>balance(account)</code> and <code>reverse(entryId)</code>, all about double-entry bookkeeping. Low: a <code>PaymentUtils</code> with <code>formatCurrency</code>, <code>retryHttp</code>, <code>calculateGst</code> and <code>sendReceiptEmail</code>.</li></ul>
+<p>Target: high cohesion inside, low coupling between.</p></div></details></li></ol>
+</section>
+<nav class="pager"><a href="lld-roadmap.html">← Roadmap overview</a><a href="lld-2-intermediate.html">Level 2: Intermediate →</a></nav>
+  </article>
+</div>
+<footer class="foot">System Design Course · LLD Roadmap · Level 1 of 5 · Progress is saved in this browser only.</footer>
+<script>(function () {
+  // Saves ticked topics and problem statuses in this browser; drives the progress bar and TOC ticks.
+  var store = document.querySelector('meta[name="roadmap-store"]');
+  var KEY = "sd-roadmap:" + (store ? store.content : document.title);
+  var state = {};
+  try { state = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { state = {}; }
+  var save = function () { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
+  var GOOD = { "Solved": 1, "Mastered": 1, "Coded": 1 };
+  var WARN = { "Needed hint": 1, "Revisit": 1, "Designed": 1 };
+  var boxes = Array.prototype.slice.call(document.querySelectorAll("ul.checks input"));
+  var sels = Array.prototype.slice.call(document.querySelectorAll("select.status"));
+  function isDone(el) { return el.tagName === "SELECT" ? !!GOOD[el.value] : el.checked; }
+  function paint(sel) {
+    sel.dataset.v = GOOD[sel.value] ? "good" : (WARN[sel.value] ? "warn" : "");
+    var tr = sel.closest("tr"); if (tr) tr.classList.toggle("row-done", !!GOOD[sel.value]);
+  }
+  function render() {
+    var all = boxes.concat(sels), done = 0;
+    all.forEach(function (el) { if (isDone(el)) done++; });
+    var pct = all.length ? Math.round(done / all.length * 100) : 0;
+    document.getElementById("pbar").style.width = pct + "%";
+    document.getElementById("ptext").textContent = done + " of " + all.length + " topics and problems done";
+    document.querySelectorAll("article > section[id]").forEach(function (s) {
+      var items = s.querySelectorAll("ul.checks input, select.status"), n = 0;
+      items.forEach(function (el) { if (isDone(el)) n++; });
+      var link = document.querySelector('.toc a[data-sec="' + s.id + '"]');
+      if (link) link.classList.toggle("done", items.length > 0 && n === items.length);
+    });
+  }
+  boxes.forEach(function (b) {
+    b.checked = !!state[b.id];
+    b.addEventListener("change", function () { state[b.id] = b.checked; save(); render(); });
+  });
+  sels.forEach(function (s) {
+    if (state[s.id]) s.value = state[s.id];
+    paint(s);
+    s.addEventListener("change", function () { state[s.id] = s.value; save(); paint(s); render(); });
+  });
+  render();
+  if (window.matchMedia("(max-width: 900px)").matches) { var d = document.getElementById("toc-details"); if (d) d.open = false; }
+  var links = {};
+  document.querySelectorAll(".toc a[data-sec]").forEach(function (a) { links[a.dataset.sec] = a; });
+  if ("IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting) {
+          Object.keys(links).forEach(function (k) { links[k].classList.remove("active"); });
+          var l = links[e.target.id]; if (l) l.classList.add("active");
+        }
+      });
+    }, { rootMargin: "-10% 0px -80% 0px" });
+    document.querySelectorAll("article > section[id]").forEach(function (s) { io.observe(s); });
+  }
+})();
+</script>
+
+</body>
+</html>

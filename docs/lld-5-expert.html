@@ -1,0 +1,551 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LLD Level 5: What gets probed after your design works</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="roadmap-store" content="LLD Roadmap: Basic to Expert">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>/* Layout: header band, then a sticky contents rail beside a single 46rem reading column. Engineering-notebook feel. */
+:root {
+  --bg: #F4F5F8;
+  --surface: #FFFFFF;
+  --fg: #151A22;
+  --muted: #586273;
+  --line: #DCE0E8;
+  --accent: #2F4BD0;
+  --accent-soft: #E7EBFC;
+  --key: #0E6B59;
+  --key-soft: #E1F3EE;
+  --tip: #8F5500;
+  --tip-soft: #FFF2DC;
+  --warn: #B3261E;
+  --warn-soft: #FCE8E6;
+  --code-bg: #ECEFF4;
+  --f-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0E1116; --surface: #161A21; --fg: #E5E8EE; --muted: #98A1B0; --line: #29303B;
+    --accent: #93A6FF; --accent-soft: #1D2646; --key: #5FD0B5; --key-soft: #112C26;
+    --tip: #F0B458; --tip-soft: #2D2313; --warn: #FF8D84; --warn-soft: #321A18; --code-bg: #1B2029;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0E1116; --surface: #161A21; --fg: #E5E8EE; --muted: #98A1B0; --line: #29303B;
+  --accent: #93A6FF; --accent-soft: #1D2646; --key: #5FD0B5; --key-soft: #112C26;
+  --tip: #F0B458; --tip-soft: #2D2313; --warn: #FF8D84; --warn-soft: #321A18; --code-bg: #1B2029;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  background: var(--bg); color: var(--fg);
+  font-family: var(--f-body); font-size: 16px; line-height: 1.65;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+a { color: var(--accent); text-underline-offset: 2px; }
+a:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+
+.masthead { max-width: 76rem; margin: 0 auto; padding-block: 2.5rem 1.75rem; border-bottom: 1px solid var(--line); }
+.crumbs { font-family: var(--f-mono); font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); display: flex; gap: 0.75rem; flex-wrap: wrap; }
+.crumbs .lvl { color: var(--accent); font-weight: 600; }
+.masthead h1 { font-family: var(--f-display); font-size: clamp(2rem, 5vw, 3.1rem); line-height: 1.08; margin: 0.6rem 0 0.8rem; letter-spacing: -0.02em; text-wrap: balance; }
+.masthead .lede { max-width: 46rem; color: var(--muted); font-size: 1.08rem; margin: 0; }
+.meta-row { display: flex; flex-wrap: wrap; gap: 1.5rem 2.5rem; margin-top: 1.5rem; }
+.meta-row div { min-width: 0; }
+.meta-row dt { font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.meta-row dd { margin: 0.15rem 0 0; font-weight: 500; }
+.progress { margin-top: 1.5rem; display: flex; align-items: center; gap: 0.9rem; font-family: var(--f-mono); font-size: 0.82rem; color: var(--muted); }
+.progress .bar { flex: 0 1 16rem; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.progress .bar i { display: block; height: 100%; width: 0; background: var(--key); transition: width .3s; }
+
+.layout { max-width: 76rem; margin: 0 auto; display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 3rem; padding-block: 2rem 5rem; }
+@media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; } }
+.toc { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 1rem); align-self: start; max-height: calc(100vh - 2rem); overflow-y: auto; font-size: 0.88rem; }
+@media (max-width: 900px) { .toc { position: static; max-height: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0.75rem 1rem; } }
+.toc summary { font-family: var(--f-mono); font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); cursor: pointer; padding-block: 0.25rem; }
+.toc ol { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.1rem; }
+.toc a { display: flex; gap: 0.55rem; text-decoration: none; color: var(--muted); padding: 0.28rem 0.5rem; border-radius: 5px; line-height: 1.35; }
+.toc a:hover { color: var(--fg); background: var(--accent-soft); }
+.toc a.active { color: var(--accent); background: var(--accent-soft); font-weight: 500; }
+.toc a .n { font-family: var(--f-mono); font-size: 0.75rem; min-width: 1.4rem; padding-top: 0.1rem; }
+.toc a.done .n::after { content: " ✓"; color: var(--key); }
+.toc .grp { font-family: var(--f-mono); font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 0.9rem 0.5rem 0.2rem; opacity: 0.8; }
+
+article { max-width: 48rem; min-width: 0; }
+article > section { padding-block: 0.5rem 2.5rem; border-bottom: 1px solid var(--line); margin-bottom: 2rem; scroll-margin-top: 1rem; }
+article > section:last-child { border-bottom: 0; }
+.part-label { font-family: var(--f-mono); font-size: 0.74rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); margin: 3rem 0 1rem; padding-top: 1rem; border-top: 2px solid var(--accent); }
+h2 { font-family: var(--f-display); font-size: 1.85rem; line-height: 1.15; letter-spacing: -0.015em; margin: 0.5rem 0 0.4rem; text-wrap: balance; }
+h2 .num { font-family: var(--f-mono); font-size: 0.95rem; color: var(--muted); font-weight: 500; display: block; margin-bottom: 0.3rem; letter-spacing: 0; }
+h3 { font-family: var(--f-display); font-size: 1.28rem; margin: 2rem 0 0.5rem; letter-spacing: -0.01em; text-wrap: balance; }
+h4 { font-size: 1rem; margin: 1.5rem 0 0.4rem; }
+p, li { max-width: 68ch; }
+ul, ol { padding-left: 1.3rem; }
+li { margin-block: 0.25rem; }
+li::marker { color: var(--muted); }
+strong { font-weight: 600; }
+code { font-family: var(--f-mono); font-size: 0.86em; background: var(--code-bg); padding: 0.1em 0.35em; border-radius: 4px; }
+pre { background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.1rem; overflow-x: auto; font-size: 0.84rem; line-height: 1.55; }
+pre code { background: none; padding: 0; font-size: inherit; }
+pre.mermaid { background: var(--surface); text-align: center; }
+.done-mark { display: inline-flex; align-items: center; gap: 0.45rem; font-family: var(--f-mono); font-size: 0.76rem; color: var(--muted); cursor: pointer; margin-bottom: 0.75rem; user-select: none; }
+.done-mark input { accent-color: var(--key); width: 1rem; height: 1rem; }
+
+.tbl { overflow-x: auto; margin: 1rem 0 1.25rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+th, td { text-align: left; padding: 0.55rem 0.8rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 500; background: var(--bg); }
+tr:last-child td { border-bottom: 0; }
+td.num, .tabnum { font-variant-numeric: tabular-nums; font-family: var(--f-mono); font-size: 0.85rem; white-space: nowrap; }
+
+.callout { border-radius: 8px; padding: 0.85rem 1.1rem; margin: 1.25rem 0; border: 1px solid; }
+.callout > :first-child { margin-top: 0; } .callout > :last-child { margin-bottom: 0; }
+.callout .lbl { display: block; font-family: var(--f-mono); font-size: 0.7rem; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 600; margin-bottom: 0.3rem; }
+.callout.key { background: var(--key-soft); border-color: color-mix(in srgb, var(--key) 30%, transparent); }
+.callout.key .lbl { color: var(--key); }
+.callout.tip { background: var(--tip-soft); border-color: color-mix(in srgb, var(--tip) 30%, transparent); }
+.callout.tip .lbl { color: var(--tip); }
+.callout.warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
+.callout.warn .lbl { color: var(--warn); }
+
+.case-head { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.2rem; margin: 1rem 0 1.5rem; display: grid; gap: 0.4rem; }
+.case-head .skills { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.chip { font-family: var(--f-mono); font-size: 0.72rem; padding: 0.15rem 0.5rem; border-radius: 999px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; margin: 1rem 0; }
+.grid2 > div { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0.9rem 1rem; min-width: 0; }
+.grid2 > div h4 { margin-top: 0; }
+.grid2 > div > :last-child { margin-bottom: 0; }
+
+details.q { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; margin: 0.6rem 0; }
+details.q summary { cursor: pointer; padding: 0.7rem 1rem; font-weight: 500; }
+details.q[open] summary { border-bottom: 1px solid var(--line); }
+details.q .a { padding: 0.6rem 1rem 0.9rem; }
+details.q .a > :first-child { margin-top: 0; } details.q .a > :last-child { margin-bottom: 0; }
+.foot { max-width: 76rem; margin: 0 auto; padding-block: 2rem 3rem; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.88rem; }
+
+/* Roadmap pages (DSA, LLD): checklists, status pickers and the 6-week plan, on top of shared.css. */
+ul.checks { list-style: none; padding-left: 0; }
+ul.checks li { display: flex; gap: 0.6rem; align-items: flex-start; }
+ul.checks input { accent-color: var(--key); width: 1rem; height: 1rem; margin-top: 0.32rem; flex: none; cursor: pointer; }
+ul.checks label { cursor: pointer; }
+ul.checks input:checked + label { color: var(--muted); }
+h4.sub { font-family: var(--f-mono); font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 500; margin: 1.6rem 0 0.4rem; }
+select.status { font: inherit; font-family: var(--f-mono); font-size: 0.76rem; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 0.15rem 0.5rem; cursor: pointer; }
+select.status:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+select.status[data-v="good"] { background: var(--key-soft); color: var(--key); border-color: color-mix(in srgb, var(--key) 35%, transparent); }
+select.status[data-v="warn"] { background: var(--tip-soft); color: var(--tip); border-color: color-mix(in srgb, var(--tip) 35%, transparent); }
+tr.row-done td:not(.st) { color: var(--muted); }
+td.st { white-space: nowrap; }
+
+.plan { margin: 1.25rem 0 1.5rem; }
+.plan-title { font-family: var(--f-display); font-weight: 600; font-size: 1.1rem; margin: 0; }
+.plan-sub { color: var(--muted); font-size: 0.9rem; margin: 0.15rem 0 1rem; }
+.plan-blocks { display: grid; gap: 0.75rem; }
+.plan-blocks.cols { grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr)); }
+.pb { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0.8rem 1rem; display: grid; gap: 0.25rem; align-content: start; }
+.pb .wk { font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+.pb strong { font-family: var(--f-display); font-size: 1.02rem; }
+.pb span.d { font-size: 0.9rem; }
+.pb span.q { font-size: 0.86rem; color: var(--muted); }
+.gate { display: flex; gap: 0.7rem; align-items: center; font-size: 0.92rem; padding: 0.1rem 0.2rem; }
+.gate::before { content: ""; flex: none; width: 0.8rem; height: 0.8rem; transform: rotate(45deg); border: 1.5px solid var(--muted); border-radius: 2px; }
+.gate.main::before { border-color: var(--accent); background: var(--accent-soft); border-width: 2px; }
+.gate b { font-weight: 600; }
+.plan-blocks.cols .gate { align-items: flex-start; }
+.plan-blocks.cols .gate::before { margin-top: 0.3rem; }
+
+/* Study notes and hidden answers (LLD). */
+.notes > :first-child { margin-top: 0.4rem; }
+.notes h4 { margin: 1.2rem 0 0.35rem; }
+ul.checks li > .ci { flex: 1; min-width: 0; }
+details.ans { margin: 0.3rem 0 0.7rem; }
+details.ans > summary { cursor: pointer; width: fit-content; list-style: none; font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); padding: 0.1rem 0; }
+details.ans > summary::-webkit-details-marker { display: none; }
+details.ans > summary::before { content: "▸ "; }
+details.ans[open] > summary::before { content: "▾ "; }
+details.ans > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+details.ans .a { border-left: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); padding: 0.3rem 0 0.3rem 0.9rem; margin-top: 0.3rem; font-size: 0.95rem; }
+details.ans .a > :first-child { margin-top: 0; } details.ans .a > :last-child { margin-bottom: 0; }
+details.ans pre, .notes pre, details.sol pre { font-size: 0.8rem; }
+details.sol summary .pn { display: inline-block; min-width: 1.8rem; font-family: var(--f-mono); font-size: 0.78rem; color: var(--accent); }
+details.sol .a h4 { margin: 1rem 0 0.3rem; }
+
+/* Level stepper and pager on the LLD study pages. */
+nav.levels { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 1rem 0 0.2rem; }
+nav.levels a { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.86rem; text-decoration: none; color: var(--fg); border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 0.2rem 0.75rem 0.2rem 0.3rem; }
+nav.levels a .n { display: inline-grid; place-items: center; width: 1.3rem; height: 1.3rem; border-radius: 50%; background: var(--line); font-family: var(--f-mono); font-size: 0.72rem; }
+nav.levels a[aria-current] { border-color: var(--accent); color: var(--accent); }
+nav.levels a[aria-current] .n { background: var(--accent); color: var(--bg); }
+nav.pager { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin: 2.5rem 0 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+p.study-link a { font-family: var(--f-mono); font-size: 0.8rem; }
+.crumbs a { color: inherit; }
+.toc li.sub a { padding-left: 2.1rem; font-size: 0.82rem; color: var(--muted); }
+p.levels-lead { margin: 1.1rem 0 0; font-size: 0.9rem; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <div class="crumbs"><a href="index.html">System Design Course</a><a href="lld-roadmap.html">LLD Roadmap</a><span class="lvl">Level 5 of 5</span><span>Expert</span></div>
+  <h1>LLD Level 5: What gets probed after your design works</h1>
+  <p class="lede">Extensibility, aggregates and domain events, persistence and the LLD–HLD boundary, failure handling, testability, security by design and communicating like a senior engineer.</p>
+  <nav class="levels" aria-label="LLD levels"><a href="lld-1-basic.html"><span class="n">1</span>Basic</a><a href="lld-2-intermediate.html"><span class="n">2</span>Intermediate</a><a href="lld-3-concurrency.html"><span class="n">3</span>Concurrency</a><a href="lld-4-advanced.html"><span class="n">4</span>Advanced</a><a href="lld-5-expert.html" aria-current=page><span class="n">5</span>Expert</a></nav>
+  <dl class="meta-row"><div><dt>Phase</dt><dd>8</dd></div><div><dt>Time</dt><dd>about 6 days</dd></div><div><dt>Next</dt><dd>Mock interviews</dd></div><div><dt>Sections</dt><dd>1</dd></div></dl>
+  <div class="progress"><div class="bar"><i id="pbar"></i></div><span id="ptext">0 of 21 topics and problems done</span></div>
+</header>
+<div class="layout">
+  <nav class="toc" aria-label="Contents"><details open id="toc-details"><summary>Contents</summary><ol><li class="grp">Phases</li><li><a href="#phase-8-expert-level" data-sec="phase-8-expert-level"><span class="n">01</span><span>Phase 8 · Expert level</span></a></li><li class="sub"><a href="#t8-1">8.1 Extensibility and change</a></li><li class="sub"><a href="#t8-2">8.2 Domain modelling depth</a></li><li class="sub"><a href="#t8-3">8.3 Persistence and the LLD–HLD boundary</a></li><li class="sub"><a href="#t8-4">8.4 Failure handling and resilience</a></li><li class="sub"><a href="#t8-5">8.5 Testability and testing</a></li><li class="sub"><a href="#t8-6">8.6 Security and correctness by design</a></li><li class="sub"><a href="#t8-7">8.7 Communicating like a senior engineer</a></li></ol></details></nav>
+  <article>
+<div class="callout tip"><span class="lbl">How to study this page</span><p>Read a topic's notes, then answer every question under <b>Check yourself</b> out loud or on paper before opening its <b>Answer</b>. Tick a subtopic only when you got it without peeking. Ticks are shared with the roadmap overview.</p></div>
+<div class="part-label">Phases</div>
+<section id="phase-8-expert-level" data-toc="Phase 8 · Expert level"><h2><span class="num">§01</span>Phase 8 — Expert level: what gets probed after your design works (~6 days)</h2>
+<p>Goal: handle the last 15 minutes of a strong round, when the interviewer stops checking whether your design works and starts checking whether it would survive production. This is where your real backend experience (Kafka, ClickHouse, a 30-finding pentest) becomes an advantage; tie answers back to it.</p>
+<h3 id="t8-1">8.1 Extensibility and change</h3>
+<div class="notes"><p>After your design works, interviewers probe <strong>change</strong>: how much code moves when the business changes its mind? Good designs make likely changes additive, keep rules as data where the business owns them, and evolve contracts without breaking consumers.</p>
+<ul><li><strong>Plugin points:</strong> interfaces plus a registry (or a DI container) at each anticipated axis of variation.</li>
+<li><strong>Configuration over code:</strong> numbers and toggles the business changes (rates, limits, feature flags) live in config or a DB, validated at load. Logic stays in code.</li>
+<li><strong>Backward compatibility:</strong> add, don't change: new optional fields, new event versions, tolerant readers.</li></ul>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>Too much configuration becomes an untested programming language. If a "config" needs conditionals and loops, it's code; treat it as a rule engine with tests.</li>
+<li><strong>Event compatibility rules:</strong> only add optional fields; never rename or remove fields, or change their meaning or type; consumers ignore unknown fields. Breaking changes go out as a new event version or type.</li>
+<li>Feature flags need owners and expiry dates; otherwise they rot into permanent branches.</li>
+<li>Speculative generality (interfaces with one implementation "for the future") is a smell. Add seams where the requirements or the domain clearly point.</li>
+</ul></div></div><h4 class="sub">Check yourself</h4>
+<ul class="checks"><li><input type="checkbox" id="lld-t116"><div class="ci"><label for="lld-t116">Plugin points and registries — Q: Add a new payment method to your design by adding one class and one registration line.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>// 1 new class
+class PayLaterMethod : public PaymentMethod {
+    PayLaterClient&amp; client_;
+public:
+    explicit PayLaterMethod(PayLaterClient&amp; c) : client_(c) {}
+    PaymentResult pay(const Money&amp; m, const IdempotencyKey&amp; k) override { return client_.authorise(m, k); }
+};
+// 1 registration line in main()
+paymentRegistry.add("paylater", [&amp;]{ return std::make_unique&lt;PayLaterMethod&gt;(payLaterClient); });</code></pre>
+<p>Checkout, refunds and reporting go through <code>PaymentMethod</code> and the registry, so nothing else changes. If the method needs extra input (an EMI tenure), it travels in a generic <code>PaymentDetails</code> map or a method-specific DTO parsed by its factory.</p></div></details></div></li><li><input type="checkbox" id="lld-t117"><div class="ci"><label for="lld-t117">Configuration over code — Q: Which of your parking-lot rules should live in config, and which in code?</label><details class="ans"><summary>Answer</summary><div class="a"><ul><li><strong>Config:</strong> hourly rates and slab boundaries, free minutes, lost-ticket penalty, spot counts per floor, opening hours, which vehicle types map to which spot types. These are numbers and mappings the business tunes.</li>
+<li><strong>Code:</strong> how a fee is computed from slabs (the algorithm), spot allocation strategies, the ticket lifecycle and validation, concurrency control.</li></ul>
+<p>Validate config at startup (slabs contiguous, rates non-negative) and fail fast on bad config.</p></div></details></div></li><li><input type="checkbox" id="lld-t118"><div class="ci"><label for="lld-t118">Backward-compatible changes — Q: Add a field to <code>Order</code> without breaking existing consumers of its events.</label><details class="ans"><summary>Answer</summary><div class="a"><p>Add it as an <strong>optional</strong> field with a sensible default (<code>deliveryInstructions</code>, absent meaning none). Producers start populating it; consumers that don't know it ignore unknown fields (a tolerant reader), and consumers that need it handle its absence for old events. Never rename or repurpose an existing field. If the change is semantic (an amount moves from rupees to paise), publish a new event version (<code>OrderPlaced.v2</code>) or a new field (<code>amountPaise</code>), dual-write for a migration period, move consumers over, then retire v1. With a schema registry (Avro or Protobuf), enforce backward compatibility in CI.</p></div></details></div></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Take any Phase 6 design and list the three most likely future requirements; show each one's diff.<details class="ans"><summary>Answer</summary><div class="a"><p>Example: BookMyShow.</p>
+<ol><li><strong>"Add a new seat category or pricing rule"</strong> (a recliner premium, weekend pricing): a new <code>PricingRule</code> class registered in config, with no change to booking.</li>
+<li><strong>"Add a new payment method"</strong>: one adapter plus registration.</li>
+<li><strong>"Group bookings with a different hold time"</strong>: the hold TTL becomes a <code>HoldPolicy</code> strategy chosen by booking type, a two-line change in <code>hold()</code> plus the new policy class.</li></ol>
+<p>The skill being tested is predicting changes and showing that each is small.</p></div></details></li><li>How do you keep a design extensible without speculative generality (YAGNI)?<details class="ans"><summary>Answer</summary><div class="a"><p>Put seams only where (1) the requirements list variants ("cards and UPI"), (2) the domain obviously varies (pricing, payment, notification channels, matching algorithms), or (3) the interviewer hinted. Build only what's needed today behind those seams. Everywhere else, write plain concrete code; refactoring later behind tests is cheap. Say it explicitly: "I'm adding an interface here because pricing will vary; I'm not adding one for the repository of X because nothing suggests it will change."</p></div></details></li><li>Where would feature flags sit in your class diagram?<details class="ans"><summary>Answer</summary><div class="a"><p>Behind the strategy and registry seams, as a <strong>selection policy</strong>: a <code>FeatureFlags</code> interface (injected) consulted in the factory or composition root, for example <code>flags.enabled("slab_pricing", lotId) ? slabPricing : hourlyPricing</code>, or a decorator that routes a percentage of traffic to the new implementation. Business classes don't read flags directly in many places; ideally one decision point per feature. In the class diagram, <code>FeatureFlags</code> is a dependency of the factory or service, not of the entities.</p></div></details></li></ol>
+<h3 id="t8-2">8.2 Domain modelling depth</h3>
+<div class="notes"><p>Domain-driven design concepts that show up in senior LLD answers:</p>
+<ul><li><strong>Aggregate:</strong> a cluster of objects changed together through one root (Order plus its OrderItems), and the boundary of a transaction and of an invariant. Other aggregates are referenced by ID.</li>
+<li><strong>Domain event:</strong> something that happened that other parts care about (<code>OrderPlaced</code>, <code>PaymentCaptured</code>), named in the past tense and immutable.</li>
+<li><strong>Value objects</strong> for money, time ranges and identifiers, to kill whole classes of bugs.</li></ul>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li><strong>Keep aggregates small.</strong> A huge aggregate means lock contention and big transactions. Consistency <em>across</em> aggregates is eventual, through events.</li>
+<li>Publish events <em>after</em> the state change commits. Use the transactional outbox (write the event to a table in the same transaction; a relay publishes it) to avoid "saved but never published" or "published but rolled back".</li>
+<li>Money: integer minor units plus a currency; define the rounding mode (banker's or half-up) and who absorbs the rounding difference.</li>
+<li>Time: store UTC instants (<code>std::chrono::sys_time</code>); convert to local time only for display and for business rules defined in local time (show times, quiet hours) using the venue's or user's <code>time_zone</code> (C++20 <code>std::chrono::zoned_time</code>). Use a monotonic clock (<code>steady_clock</code>) for durations and timeouts.</li>
+<li>IDs: opaque, globally unique (UUIDv7 or Snowflake are time-ordered and index-friendly), and strongly typed in code.</li>
+</ul></div></div><h4 class="sub">Check yourself</h4>
+<ul class="checks"><li><input type="checkbox" id="lld-t119"><div class="ci"><label for="lld-t119">Aggregates and consistency boundaries — Q: In a booking system, what must change atomically together, and what can be eventually consistent?</label><details class="ans"><summary>Answer</summary><div class="a"><ul><li><strong>Atomic together</strong> (one aggregate or transaction): the seat states for a show and the booking that holds them, for the "no double booking" invariant. Either the <code>Show</code> aggregate holds seat states and bookings reference it, or the booking transaction conditionally updates the <code>show_seats</code> rows. Also a booking's status together with its payment reference.</li>
+<li><strong>Eventually consistent:</strong> sending the ticket email or SMS, loyalty points, analytics counts, the "available seats" number in search listings, and the cache of seat maps. These react to <code>BookingConfirmed</code> events and can lag or retry.</li></ul></div></details></div></li><li><input type="checkbox" id="lld-t120"><div class="ci"><label for="lld-t120">Domain events — Q: Model <code>OrderPlaced</code> and <code>PaymentCaptured</code> as events, and decide who publishes and who reacts.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>struct OrderPlaced     { EventId id; OrderId order; UserId user; Money total; Instant at; };
+struct PaymentCaptured { EventId id; OrderId order; PaymentId payment; Money amount; Instant at; };</code></pre>
+<ul><li><code>OrderService</code> publishes <code>OrderPlaced</code> (through an outbox) after saving the order. Reactors: payment initiation (if async), the inventory reservation confirmation, notifications, analytics.</li>
+<li><code>PaymentService</code> publishes <code>PaymentCaptured</code> when the gateway confirms. Reactors: <code>OrderService</code> (moves the order to PAID, idempotently, keyed on event ID), fulfilment (starts packing), notifications, the ledger.</li></ul>
+<p>Publishers don't know their subscribers, and subscribers must be idempotent and tolerate out-of-order delivery (ignore <code>PaymentCaptured</code> for an order already CANCELLED, and trigger a refund instead).</p></div></details></div></li><li><input type="checkbox" id="lld-t121"><div class="ci"><label for="lld-t121">Money, time and IDs — Q: Why should money never be a float, and how do you handle time zones in a booking?</label><details class="ans"><summary>Answer</summary><div class="a"><ul><li><strong>Money is never a float:</strong> binary floating point can't represent 0.1 exactly, so sums drift (0.1 + 0.2 ≠ 0.3), and rounding errors accumulate across thousands of transactions into real discrepancies and failed reconciliations. Use <code>int64_t</code> paise, or a decimal type with an explicit scale and rounding mode.</li>
+<li><strong>Time zones in a booking:</strong> store show start times as UTC instants plus the venue's IANA time zone (<code>Asia/Kolkata</code>). Display in the venue's zone (not the user's browser zone). Compute rules like "cancellation allowed until 2 hours before the show" on instants. Beware DST in zones that have it (a local time can occur twice or not at all), and store recurring schedules as local time plus zone, expanding to instants per occurrence.</li></ul></div></details></div></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Draw the aggregate boundaries for a food-delivery order and explain each one.<details class="ans"><summary>Answer</summary><div class="a"><ul><li><strong>Order aggregate:</strong> Order plus OrderItems plus the price breakdown snapshot plus delivery address snapshot plus status. Invariants: items non-empty, total = sum of items + fees − discounts, valid status transitions.</li>
+<li><strong>Payment aggregate:</strong> attempts, status and gateway references for the order (referenced by order ID). Its own lifecycle and retries.</li>
+<li><strong>Delivery or Assignment aggregate:</strong> partner, offers, pickup and drop timestamps, live status. It changes at a high rate and independently of the order, so keep it separate to avoid contention.</li>
+<li><strong>Restaurant and Menu aggregate:</strong> availability, prices (orders snapshot prices at placement).</li>
+<li><strong>Partner aggregate:</strong> availability, location (very high write rate, often a separate store).</li></ul>
+<p>They're linked by IDs and events (<code>OrderPlaced</code>, then assignment starts; <code>DeliveryCompleted</code>, then the order becomes DELIVERED).</p></div></details></li><li>When is an event-driven design better than direct service calls inside one process?<details class="ans"><summary>Answer</summary><div class="a"><p>Event-driven inside one process is better when: several independent reactions follow one action and the originator shouldn't know them (open for extension); reactions can be slow or fail independently (send them to an async executor or queue so they don't block or roll back the main action); or you want an audit trail. Direct calls are better when the caller needs the result <em>now</em> or the step must be part of the same transaction or invariant; when there's exactly one reaction; and for debuggability (events make control flow harder to follow). Rule: direct calls for the core command, events for the side effects.</p></div></details></li><li>Model a ledger (double-entry) for a wallet and show why it makes refunds safe.<details class="ans"><summary>Answer</summary><div class="a"><pre><code>// Every movement = entries that sum to zero across accounts
+// Top-up ₹500:     DR gateway_clearing 500 | CR user_wallet 500
+// Pay merchant 200: DR user_wallet 200     | CR merchant 196 | CR fee_revenue 4
+// Refund 200:      DR merchant 196 | DR fee_revenue 4 | CR user_wallet 200   (new entries; originals untouched)
+struct Entry { TxnId txn; AccountId account; int64_t amountPaise; /* + debit, − credit */ };
+Money balance(AccountId a) = sum of entries for a;   // or a maintained balance column, verified against entries</code></pre>
+<p>Why it makes refunds safe: a refund is new, balanced entries referencing the original transaction, so nothing is mutated or deleted and history is complete. Every transaction balances, so money can't be created or destroyed by a bug without the books visibly not summing to zero. Partial refunds are just smaller reversing entries, with a check that refunded ≤ captured. And reconciliation compares the ledger with gateway and bank statements line by line.</p></div></details></li></ol>
+<h3 id="t8-3">8.3 Persistence and the LLD–HLD boundary</h3>
+<div class="notes"><p>LLD defines classes and their contracts; HLD decides where state lives and how it's distributed. Senior answers show the mapping: aggregates become tables, repository interfaces become DB access, locks become DB constraints and transactions, observers become queues.</p>
+<div class="tbl"><table><thead><tr><th>LLD concept</th><th>Becomes in production</th></tr></thead><tbody>
+<tr><td>In-memory repository</td><td>Postgres or MySQL repository; the interface is unchanged</td></tr>
+<tr><td>Mutex around check-then-act</td><td>Conditional update, unique constraint, <code>SELECT FOR UPDATE</code></td></tr>
+<tr><td>Observer / event bus</td><td>Outbox plus Kafka or SQS; idempotent consumers</td></tr>
+<tr><td>Scheduler thread</td><td>Durable job table or delay queue with leases</td></tr>
+<tr><td>In-memory cache</td><td>Redis with TTL and an invalidation strategy</td></tr>
+</tbody></table></div>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>A repository interface that returns live object graphs (lazy-loaded relations) leaks ORM behaviour. Return aggregates and IDs.</li>
+<li>The transaction boundary belongs in the <strong>application service</strong> (one command = one transaction), not in repositories (too small) or controllers (too far from the logic).</li>
+<li>Don't call external services (payment, email) inside a DB transaction: they hold locks and can't be rolled back. Use reservation states and the outbox.</li>
+<li>Cache-aside invalidation: update the DB, then delete the cache key (not update it) to avoid races; use short TTLs as a backstop.</li>
+</ul></div></div><h4 class="sub">Check yourself</h4>
+<ul class="checks"><li><input type="checkbox" id="lld-t122"><div class="ci"><label for="lld-t122">Repository pattern with a real store — Q: Swap your in-memory repository for PostgreSQL; which interfaces change?</label><details class="ans"><summary>Answer</summary><div class="a"><p><strong>Ideally none of the repository interfaces change</strong>: the Postgres implementations are new classes. What does change: (1) methods that relied on in-memory atomicity become explicit, for example <code>holdSeats(showId, seatIds, user, until)</code> must be implemented as one transaction or conditional update, and the interface should already express that (not separate <code>get</code> and <code>save</code> calls); (2) error types gain infrastructure failures (timeouts, conflicts); (3) you may add a unit-of-work or transaction abstraction for multi-repository commands; (4) query methods may need pagination. That's why interfaces should be shaped around domain operations, not CRUD on individual objects.</p></div></details></div></li><li><input type="checkbox" id="lld-t123"><div class="ci"><label for="lld-t123">Transactions and consistency — Q: Where does the transaction boundary sit in <code>placeOrder()</code>?</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>Result&lt;OrderId&gt; OrderService::placeOrder(const PlaceOrder&amp; cmd) {
+    return tx_.run([&amp;]() -&gt; Result&lt;OrderId&gt; {                   // ---- one DB transaction ----
+        if (auto prev = orders_.findByIdempotencyKey(cmd.key)) return prev-&gt;id();
+        auto hold = inventory_.reserve(cmd.items, clock_.now() + 15min);   // conditional updates
+        if (!hold) return hold.error();
+        Order o = Order::create(cmd, *hold, pricing_.price(cmd));
+        orders_.save(o);
+        outbox_.add(OrderPlaced{o.id(), o.total()});
+        return o.id();
+    });                                                           // ---- commit ----
+    // payment happens after commit (async or a separate call), never inside the transaction
+}</code></pre>
+<p>Inside: the idempotency check, stock reservation, order creation, and the outbox event. Outside: payment and notifications (external calls), handled through states and events.</p></div></details></div></li><li><input type="checkbox" id="lld-t124"><div class="ci"><label for="lld-t124">Caching layers — Q: Add a cache to the seat-map read path and say how you keep it correct.</label><details class="ans"><summary>Answer</summary><div class="a"><ul><li><strong>Cache:</strong> seat map per show in Redis (<code>seatmap:{showId}</code>), with a short TTL (a few seconds), plus explicit invalidation (delete the key) after every hold, release or booking commit. Or keep a per-show version number and have clients fetch when the version changes.</li>
+<li><strong>Correctness:</strong> the cache is <em>only for display</em>. The hold path always checks the source of truth (a conditional update in the DB), so a stale cache can only cause a failed hold with a clear message ("seat just taken"), never a double booking.</li>
+<li><strong>Delete vs update:</strong> deleting on write avoids racing writers caching stale values; consider a brief lock or single-flight on cache misses to prevent a stampede on hot shows.</li></ul></div></details></div></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Turn your BookMyShow LLD into a sketch of the tables and indexes it needs.<details class="ans"><summary>Answer</summary><div class="a"><pre><code>shows(id PK, movie_id, screen_id, start_utc, venue_tz, status)        INDEX (movie_id, start_utc), (screen_id, start_utc)
+seats(id PK, screen_id, row, number, category)                         UNIQUE (screen_id, row, number)
+show_seats(show_id, seat_id, status, holder_user, booking_id, held_until, price,
+           PRIMARY KEY (show_id, seat_id))                             INDEX (show_id, status)
+bookings(id PK, user_id, show_id, status, amount_paise, idempotency_key UNIQUE, created_at, expires_at)
+                                                                       INDEX (user_id, created_at), (status, expires_at) -- expiry sweeper
+booking_seats(booking_id, show_id, seat_id, PRIMARY KEY (booking_id, seat_id), UNIQUE (show_id, seat_id) -- for CONFIRMED only, via partial index)
+payments(id PK, booking_id, gateway, gateway_ref UNIQUE, status, amount_paise, created_at)
+outbox(id PK, aggregate_id, type, payload, created_at, published_at NULL)  INDEX (published_at)</code></pre>
+<p>Hold: <code>UPDATE show_seats SET status='HELD', ... WHERE show_id=? AND seat_id = ANY(?) AND (status='FREE' OR held_until &lt; now())</code>, and require the row count to equal the number of seats.</p></div></details></li><li>What would you move to a queue (Kafka) and what must stay synchronous?<details class="ans"><summary>Answer</summary><div class="a"><ul><li><strong>Synchronous:</strong> anything the user's response depends on or an invariant needs. Seat hold and confirm, stock reservation, the payment authorisation result shown to the user, idempotency checks.</li>
+<li><strong>Queue (Kafka):</strong> side effects and fan-out, such as notifications, ticket PDF generation, analytics, search index updates, loyalty points, recommendation signals, ledger exports, the email to the theatre. Also slow or unreliable third-party calls with retries.</li></ul>
+<p>Rule: if failure of step X should fail the user's request, it's synchronous; if X can retry later without the user waiting, it goes on the queue (with the outbox for reliability).</p></div></details></li><li>Where does LLD end and HLD begin in an answer, and how do you signal that you know the difference?<details class="ans"><summary>Answer</summary><div class="a"><p><strong>LLD:</strong> inside one service, meaning classes, interfaces, patterns, method contracts, in-process concurrency, error types. <strong>HLD:</strong> across services and machines, meaning data stores, partitioning, replication, caches, queues, load balancers, scaling and availability. Signal that you know the boundary by saying it: "Within this service the design is X. At scale, these repositories map to sharded Postgres by <code>show_id</code>, events go through Kafka, and the seat-map cache is Redis; I'm keeping that out of the class diagram unless you want to go there." Then stop and let the interviewer choose.</p></div></details></li></ol>
+<h3 id="t8-4">8.4 Failure handling and resilience</h3>
+<div class="notes"><p>Production code spends more lines on failure than on the happy path. The vocabulary interviewers want:</p>
+<ul><li><strong>Timeouts</strong> on every remote call, with deadlines propagated down the call chain.</li>
+<li><strong>Retries</strong> only for transient errors, with exponential backoff and jitter, bounded, and only for idempotent operations (or with idempotency keys).</li>
+<li><strong>Circuit breaker:</strong> stop calling a failing dependency for a while (OPEN), probe it (HALF_OPEN), and resume (CLOSED).</li>
+<li><strong>Bulkheads:</strong> separate pools or limits per dependency, so one slow dependency can't exhaust everything.</li>
+<li><strong>Compensation (saga):</strong> multi-step workflows undo completed steps when a later step fails.</li>
+<li><strong>Fallbacks and degradation:</strong> serve cached or partial results rather than nothing.</li></ul>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>A <strong>timeout is not a failure</strong>: the remote side may have succeeded. That's why payments need status queries and reconciliation, not blind retries.</li>
+<li>Retries multiply load during outages (retry storms). Limit them per request <em>and</em> globally (a retry budget), and never retry at several layers at once.</li>
+<li>Compensations must themselves be idempotent and retryable; some actions can't be undone (an SMS sent), so order the steps with the least reversible last.</li>
+<li>Circuit breakers are per dependency (per endpoint or host), and their state should be observable (metrics).</li>
+</ul></div></div><h4 class="sub">Check yourself</h4>
+<ul class="checks"><li><input type="checkbox" id="lld-t125"><div class="ci"><label for="lld-t125">Retries, backoff and idempotency — Q: Make the notification sender retry safely without duplicate messages.</label><details class="ans"><summary>Answer</summary><div class="a"><ul><li>Each send has a <strong>deterministic idempotency key</strong>: <code>hash(notificationId, channel)</code>.</li>
+<li>Before sending, <code>claim(key)</code> in the delivery log (unique insert); if it already exists with SENT, skip.</li>
+<li>Pass the key to the provider if it supports dedupe (many email and SMS APIs do).</li>
+<li>Retry transient failures (5xx, timeouts) with exponential backoff and jitter, up to N attempts, then dead-letter. Don't retry permanent failures (invalid number).</li>
+<li>On a timeout with unknown outcome, prefer querying the provider's status by message ID before resending. If impossible, accept a small duplicate risk for non-critical messages and say so.</li></ul></div></details></div></li><li><input type="checkbox" id="lld-t126"><div class="ci"><label for="lld-t126">Timeouts and circuit breakers — Q: Wrap the payment gateway adapter with a circuit breaker; where does it live in the class diagram?</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>class CircuitBreakerGateway : public PaymentGateway {        // Decorator around the adapter
+    PaymentGateway&amp; inner_; Clock&amp; clock_; std::mutex m_;
+    enum class S { CLOSED, OPEN, HALF_OPEN } s_ = S::CLOSED;
+    int failures_ = 0; TimePoint openedAt_;
+    const int threshold_ = 5; const Duration coolDown_ = 30s;
+public:
+    ChargeResult charge(const Money&amp; m, const std::string&amp; tok, const std::string&amp; key) override {
+        {   std::lock_guard l(m_);
+            if (s_ == S::OPEN &amp;&amp; clock_.now() - openedAt_ &lt; coolDown_) return ChargeResult::unavailable();
+            if (s_ == S::OPEN) s_ = S::HALF_OPEN;                 // let a probe through
+        }
+        auto r = inner_.charge(m, tok, key);
+        std::lock_guard l(m_);
+        if (r.isInfraFailure()) { if (++failures_ &gt;= threshold_ || s_ == S::HALF_OPEN) { s_ = S::OPEN; openedAt_ = clock_.now(); } }
+        else { failures_ = 0; s_ = S::CLOSED; }
+        return r;
+    }
+};</code></pre>
+<p>In the class diagram it's a <strong>decorator</strong> implementing <code>PaymentGateway</code> and wrapping the concrete adapter, wired in <code>main</code>: <code>CircuitBreakerGateway(TimeoutGateway(RazorpayAdapter))</code>. The service still depends only on <code>PaymentGateway</code>. A production version would allow only one probe in HALF_OPEN and count failures in a rolling window. When open, checkout can fall back to a second gateway (a <code>FailoverGateway</code> composite).</p></div></details></div></li><li><input type="checkbox" id="lld-t127"><div class="ci"><label for="lld-t127">Compensation (saga-style) — Q: The hotel is booked but the flight fails; how does your design undo the hotel?</label><details class="ans"><summary>Answer</summary><div class="a"><p>A <strong>saga</strong>: a <code>TripBookingSaga</code> orchestrator records each completed step durably (BOOK_HOTEL done, with its reservation ID). When the flight booking fails, it executes the compensations for the completed steps in reverse order: <code>hotel.cancel(reservationId)</code>, with an idempotency key, retried until it succeeds (or escalated to a human after N attempts). Then it marks the trip FAILED and refunds any payment. Design choices to mention: order steps so the hardest to undo goes last, use reservation-style APIs (hold, then confirm) where possible so compensation is cheap, and persist saga state so a crash mid-way resumes compensation.</p></div></details></div></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>List every failure point in your ride-hailing design and its handling.<details class="ans"><summary>Answer</summary><div class="a"><ul><li><strong>Location ping ingestion:</strong> drops and delays are tolerated (the latest wins; stale drivers excluded after 30 s without pings).</li>
+<li><strong>Matching finds no driver:</strong> widen the radius, retry, then tell the rider "no cabs" with a retry option.</li>
+<li><strong>Driver doesn't respond to the offer:</strong> timeout and re-offer to the next driver (conditional state transitions).</li>
+<li><strong>Driver app crash mid-trip:</strong> the trip state lives on the server; reconnect resumes it, and the fare uses server-side distance from pings (with gaps interpolated).</li>
+<li><strong>Payment fails at trip end:</strong> mark it unpaid, retry the saved method, add to the rider's outstanding balance, and block new rides until settled.</li>
+<li><strong>Surge service down:</strong> fall back to multiplier 1.0 or the last known value (a fail-safe default).</li>
+<li><strong>Double accept or double request:</strong> idempotency keys on requests; CAS on driver status.</li>
+<li><strong>Notifications fail:</strong> async with retries; never block the trip.</li>
+<li><strong>DB or cache outage:</strong> circuit breakers, read-only degraded mode, and queue writes where safe.</li></ul></div></details></li><li>How do you design for partial failure in a multi-step checkout?<details class="ans"><summary>Answer</summary><div class="a"><p>Model checkout as states with persisted progress: CREATED, then STOCK_RESERVED, then PAYMENT_PENDING, then PAID, then CONFIRMED, plus failure states. Each step is idempotent (keyed by the order ID), each completed step has a compensation (release stock, refund payment), and a recovery job scans for orders stuck in an intermediate state past a timeout and either advances them (payment status query says captured) or compensates. External calls happen outside DB transactions, and events go through the outbox, so a crash at any point leaves a recoverable, consistent state.</p></div></details></li><li>What do you log, and what metrics do you emit, for the rate limiter?<details class="ans"><summary>Answer</summary><div class="a"><ul><li><strong>Logs</strong> (structured, sampled): denials with key, rule and remaining quota at DEBUG or sampled INFO; config reloads; backend errors (Redis unreachable) and fail-open activations at WARN.</li>
+<li><strong>Metrics:</strong> requests allowed and denied per rule and route (counters), decision latency (histogram), backend errors and fail-open count, number of active keys (memory), and the top-N throttled keys (for abuse detection).</li>
+<li><strong>Alerts:</strong> a deny-rate spike (abuse or misconfiguration), fail-open active, latency over budget.</li></ul>
+<p>Never log every allowed request at INFO: the limiter is on the hot path.</p></div></details></li></ol>
+<h3 id="t8-5">8.5 Testability and testing</h3>
+<div class="notes"><p>Testability is a design property: code is testable when its dependencies (I/O, time, randomness, IDs) are injected behind interfaces and its logic is in small deterministic units.</p>
+<div class="tbl"><table><thead><tr><th>Double</th><th>What it is</th><th>Use for</th></tr></thead><tbody>
+<tr><td>Stub</td><td>Returns canned answers</td><td>Feeding inputs ("gateway says declined")</td></tr>
+<tr><td>Fake</td><td>A working lightweight implementation (in-memory repository)</td><td>Realistic behaviour without infrastructure; the most useful in LLD</td></tr>
+<tr><td>Mock</td><td>Pre-programmed with expectations, verifies calls</td><td>Asserting an interaction happened (notify called once)</td></tr>
+<tr><td>Spy</td><td>Records calls for later assertions</td><td>Checking what was sent without strict expectations</td></tr>
+</tbody></table></div>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>Prefer <strong>fakes and state-based assertions</strong> (check the resulting state) over mocks with interaction expectations, which break on refactoring.</li>
+<li>Inject a <code>Clock</code> (and <code>IdGenerator</code>, RNG). Any <code>std::chrono::system_clock::now()</code> inside business logic is untestable time.</li>
+<li>In C++, test doubles need virtual interfaces (or template injection). GoogleMock's <code>MOCK_METHOD</code> requires a virtual method.</li>
+<li>Concurrency tests are probabilistic: run them many times and under ThreadSanitizer.</li>
+</ul></div></div><h4 class="sub">Check yourself</h4>
+<ul class="checks"><li><input type="checkbox" id="lld-t128"><div class="ci"><label for="lld-t128">Dependency injection for tests — Q: Unit test <code>BookingService</code> with fake repositories and a fake clock.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>class FakeClock : public Clock {
+    TimePoint now_;
+public:
+    explicit FakeClock(TimePoint t) : now_(t) {}
+    TimePoint now() const override { return now_; }
+    void advance(Duration d) { now_ += d; }
+};
+TEST(BookingService, holdsAndConfirms) {
+    FakeClock clock{at("2026-11-28T10:00:00Z")};
+    InMemoryShowSeatRepo seats; InMemoryBookingRepo bookings; FakeGateway pay;
+    seats.seed(show1, {A1, A2, A3});
+    BookingService svc(seats, bookings, pay, clock);
+
+    auto b = svc.hold(show1, {A1, A2}, alice);
+    ASSERT_TRUE(b);
+    EXPECT_EQ(seats.statusOf(show1, A1), SeatStatus::HELD);
+    auto c = svc.confirm(b-&gt;id(), token);
+    ASSERT_TRUE(c);
+    EXPECT_EQ(bookings.get(b-&gt;id()).status(), BookingStatus::CONFIRMED);
+    EXPECT_EQ(pay.charged.size(), 1u);
+}</code></pre></div></details></div></li><li><input type="checkbox" id="lld-t129"><div class="ci"><label for="lld-t129">Testing time and randomness — Q: How do you test seat-lock expiry without waiting ten minutes?</label><details class="ans"><summary>Answer</summary><div class="a"><p>Inject a <code>Clock</code> and advance it:</p>
+<pre><code>TEST(SeatHold, expiresAfterTenMinutes) {
+    FakeClock clock{t0}; BookingService svc(..., clock);
+    auto b = svc.hold(show1, {A1}, alice);
+    clock.advance(10min + 1s);
+    EXPECT_FALSE(svc.confirm(b-&gt;id(), token));                 // HOLD_EXPIRED
+    EXPECT_TRUE(svc.hold(show1, {A1}, bob));                    // seat free again (lazy expiry)
+}</code></pre>
+<p>If a background sweeper exists, make it a method (<code>expireHolds(now)</code>) the test can call directly, rather than a thread with real sleeps. Configurable TTLs in config also help integration tests.</p></div></details></div></li><li><input type="checkbox" id="lld-t130"><div class="ci"><label for="lld-t130">Contract and concurrency tests — Q: Write a test that fires 100 concurrent bookings at one seat and asserts exactly one succeeds.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>TEST(BookingConcurrency, exactlyOneOfHundredWins) {
+    for (int run = 0; run &lt; 200; ++run) {
+        auto env = makeService();                                 // fresh fakes, thread-safe repos
+        std::latch start(100); std::atomic&lt;int&gt; ok{0}, conflict{0};
+        {
+            std::vector&lt;std::jthread&gt; ts;
+            for (int i = 0; i &lt; 100; ++i)
+                ts.emplace_back([&amp;, i]{
+                    start.arrive_and_wait();                      // release all at once
+                    auto r = env.svc.hold(show1, {A1}, UserId(i));
+                    (r ? ok : conflict)++;
+                });
+        }                                                         // join
+        ASSERT_EQ(ok.load(), 1);
+        ASSERT_EQ(conflict.load(), 99);
+        ASSERT_EQ(env.seats.statusOf(show1, A1), SeatStatus::HELD);
+    }
+}</code></pre>
+<p>Run it under <code>-fsanitize=thread</code> too. Against a real DB, the same test validates the conditional update or unique constraint.</p></div></details></div></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Which three tests would you write first for Splitwise, and why those?<details class="ans"><summary>Answer</summary><div class="a"><ol><li><strong>Split calculation with rounding</strong>: ₹100 three ways gives 33.34 + 33.33 + 33.33, and the splits always sum to the total, for every split type. Money bugs are the costliest.</li>
+<li><strong>Validation failures</strong>: exact sums that don't match, percentages not totalling 100, users not in the group. These protect the invariants.</li>
+<li><strong>Balance and simplification correctness</strong>: after a sequence of expenses and settlements, net balances sum to zero, and the simplified transfers reproduce the same net balances.</li></ol>
+<p>These cover the riskiest logic (money and invariants) and are cheap and deterministic.</p></div></details></li><li>How do design choices (static calls, singletons, <code>new</code> everywhere) make testing hard?<details class="ans"><summary>Answer</summary><div class="a"><ul><li><strong>Static calls and singletons:</strong> hidden dependencies you can't replace, so tests hit real infrastructure or share global state.</li>
+<li><strong><code>new</code> everywhere (concrete construction inside logic):</strong> you can't inject fakes, so a unit test drags in the DB, network and clock.</li>
+<li><strong>Direct <code>now()</code> and random calls:</strong> non-deterministic tests, and waiting for time to pass.</li>
+<li><strong>Big classes with many responsibilities:</strong> huge setup per test.</li></ul>
+<p>The fix is the same each time: dependency injection of interfaces, small classes, and pure functions for rules.</p></div></details></li><li>Explain test doubles: stub, mock, fake, spy. Which do you reach for most?<details class="ans"><summary>Answer</summary><div class="a"><ul><li><strong>Stub:</strong> returns fixed data so the code under test can proceed (the gateway always declines).</li>
+<li><strong>Mock:</strong> has expectations about how it's called, verified by the framework (<code>EXPECT_CALL(notifier, send(alice, _)).Times(1)</code>).</li>
+<li><strong>Fake:</strong> a working simplified implementation (an in-memory repository, a fake clock).</li>
+<li><strong>Spy:</strong> a real or simple object that records calls for later assertions.</li></ul>
+<p>I reach for <strong>fakes</strong> most: they make tests read like real usage and survive refactoring; mocks only where the interaction itself is the behaviour (exactly one notification sent).</p></div></details></li></ol>
+<h3 id="t8-6">8.6 Security and correctness by design</h3>
+<div class="notes"><p>Security bugs in LLD are design bugs: trusting the client, checking permissions in the wrong layer, and losing the trail of who did what.</p>
+<ul><li><strong>Authorisation in the domain:</strong> who may do what is a business rule. Enforce it in the application service or domain (a policy object), not only in the UI or controller.</li>
+<li><strong>Trust boundaries:</strong> everything from the client is untrusted: IDs, prices, quantities, roles. Recompute and re-check on the server.</li>
+<li><strong>Auditability:</strong> append-only records of security- and money-relevant actions: actor, action, target, before and after, time, request ID.</li></ul>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li><strong>IDOR</strong> (insecure direct object reference): <code>GET /bookings/123</code> must check the booking belongs to the caller. The most common real-world API bug.</li>
+<li>Check authorisation <em>after</em> loading the resource, and on every path (including bulk and export endpoints).</li>
+<li>Avoid mass assignment: don't bind request JSON straight onto entities (a <code>role</code> or <code>price</code> field sneaks in). Use explicit DTOs.</li>
+<li>Rate limit sensitive operations (login, OTP, coupon redemption) per user <em>and</em> per IP or device.</li>
+<li>Log identifiers, not secrets: no card numbers, OTPs or tokens in logs.</li>
+</ul></div></div><h4 class="sub">Check yourself</h4>
+<ul class="checks"><li><input type="checkbox" id="lld-t131"><div class="ci"><label for="lld-t131">Authorization in the model — Q: Where does "only the group admin can delete an expense" get enforced?</label><details class="ans"><summary>Answer</summary><div class="a"><p>In the <strong>application or domain layer</strong>, through a policy: <code>ExpenseService::deleteExpense(actor, expenseId)</code> loads the expense and its group, then calls <code>groupPolicy.canDeleteExpense(actor, group, expense)</code> (admin, or the expense's creator within 24 hours, for example) and returns <code>FORBIDDEN</code> otherwise. The controller authenticates (who is the actor) but doesn't decide. That way the rule holds for every entry point (API, admin tool, batch job) and is unit-testable. The UI hiding the button is a convenience, not security.</p></div></details></div></li><li><input type="checkbox" id="lld-t132"><div class="ci"><label for="lld-t132">Input trust boundaries — Q: Which fields in a booking request must the server recompute instead of trusting?</label><details class="ans"><summary>Answer</summary><div class="a"><ul><li><strong>Price, seat category price, fees, taxes, discount amounts and totals:</strong> recompute from the server's pricing and show data.</li>
+<li><strong>User ID:</strong> take it from the authenticated session or token, never from the body.</li>
+<li><strong>Seat availability and status:</strong> re-check at hold time.</li>
+<li><strong>Coupon validity:</strong> re-evaluate rules and usage limits server-side.</li>
+<li><strong>Show time and whether booking is still open:</strong> server clock.</li>
+<li><strong>Seat count limits</strong> and that the seats belong to that show's screen.</li></ul>
+<p>The client may send seat IDs, a show ID, a coupon <em>code</em> and an idempotency key, and the server validates all of them.</p></div></details></div></li><li><input type="checkbox" id="lld-t133"><div class="ci"><label for="lld-t133">Auditability — Q: Add an audit trail to wallet transactions without cluttering business logic.</label><details class="ans"><summary>Answer</summary><div class="a"><pre><code>class AuditingWallet : public WalletService {           // decorator: business logic stays clean
+    WalletService&amp; inner_; AuditLog&amp; audit_; RequestContext&amp; ctx_;
+public:
+    Result debit(AccountId a, Money m, IdempotencyKey k) override {
+        auto before = inner_.balance(a);
+        auto r = inner_.debit(a, m, k);
+        audit_.append({ctx_.actor(), "wallet.debit", a, m, before, inner_.balance(a), r.status(), ctx_.requestId(), clock_.now()});
+        return r;
+    }
+};</code></pre>
+<p>Alternatives: publish domain events and have an audit subscriber persist them, or derive the audit trail from the double-entry ledger plus the transaction table (who initiated, through which channel). The audit store is append-only, protected from modification (separate permissions, or hash chaining), and retained per compliance rules.</p></div></details></div></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Use your SupplyNote pentest experience to point out two security flaws in a sample LLD.<details class="ans"><summary>Answer</summary><div class="a"><p>Two common flaws, framed from pentest experience:</p>
+<ol><li><strong>Broken object-level authorisation (IDOR):</strong> <code>getBooking(bookingId)</code> or <code>cancelOrder(orderId)</code> doesn't check ownership, so any logged-in user can read or cancel others' data by changing the ID. Fix: load, then authorise against the actor, in the service, for every operation (and use non-guessable IDs as defence in depth).</li>
+<li><strong>Trusting client-computed values:</strong> the cart sends <code>price</code> or <code>discount</code> and the server uses it, or the coupon's per-user limit is checked in the UI only. Fix: recompute server-side, and enforce limits atomically (a unique constraint on <code>(coupon, user)</code>).</li></ol>
+<p>Also worth mentioning: missing rate limits on OTP or login, and secrets or PII in logs.</p></div></details></li><li>How do you prevent price tampering in a cart design?<details class="ans"><summary>Answer</summary><div class="a"><ul><li>Never accept prices from the client. The cart stores SKUs and quantities; the server prices them at checkout from the catalogue and current offers, and the order stores that server-computed snapshot.</li>
+<li>If the client showed a price, send a <strong>signed quote</strong> (a server-issued quote ID with expiry, or an HMAC over the line items and prices) and verify it or re-price at checkout; if the price changed, ask the user to confirm.</li>
+<li>Validate quantities (positive, within limits) and that the coupon applies, server-side.</li>
+<li>Log mismatches between client-displayed and server totals as a fraud signal.</li></ul></div></details></li><li>Where does rate limiting belong in a layered design?<details class="ans"><summary>Answer</summary><div class="a"><p>At the <strong>edge</strong> (API gateway or middleware) for coarse protection: per IP, per API key, per route; it rejects early and cheaply. In the <strong>application layer</strong> for business limits that need domain knowledge: OTP sends per user per hour, coupon redemptions, withdrawals per day, through a <code>RateLimiter</code> interface injected into those services. Not in the domain entities themselves. In the class diagram, an HTTP middleware decorator plus a limiter dependency of specific services.</p></div></details></li></ol>
+<h3 id="t8-7">8.7 Communicating like a senior engineer</h3>
+<div class="notes"><p>Senior signal is mostly communication: stating trade-offs, steering time to what matters, and handling disagreement and uncertainty well.</p>
+<ul><li><strong>Trade-off template:</strong> "I chose X over Y because Z. It costs W. I'd revisit if V."</li>
+<li><strong>Signposting:</strong> say what you're about to do, and summarise at transitions ("Requirements done; now entities").</li>
+<li><strong>Checkpoints:</strong> every 10–15 minutes ask whether to go deeper somewhere.</li></ul>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>Silence while coding is fine in machine coding rounds, but narrate decisions briefly ("adding a strategy here because...").</li>
+<li>Don't argue for a pattern; argue from the requirement it serves, and offer the simpler alternative.</li>
+<li>"I don't know, but here's how I'd reason about it" beats bluffing every time.</li>
+</ul></div></div><h4 class="sub">Check yourself</h4>
+<ul class="checks"><li><input type="checkbox" id="lld-t134"><div class="ci"><label for="lld-t134">Trade-off statements — Q: Phrase a design decision as "I chose X over Y because Z; it costs W".</label><details class="ans"><summary>Answer</summary><div class="a"><p>"I chose a per-show lock over per-seat locks because contention is within a show and it keeps multi-seat holds deadlock-free; it costs some parallelism when thousands book the same show at once; I'd move to per-seat locks in sorted order, or DB conditional updates, if one show became a hotspot."</p></div></details></div></li><li><input type="checkbox" id="lld-t135"><div class="ci"><label for="lld-t135">Driving the interview — Q: Practise asking "would you like me to go deeper on concurrency or extensibility?" at the right moment.</label><details class="ans"><summary>Answer</summary><div class="a"><p>Good moments: after the class diagram is agreed, after the core flow runs, and when you have 10–15 minutes left. Phrase it as a choice with your recommendation: "The core flow works. I can go deeper on concurrency (two users booking the same seat) or on extensibility (adding pricing rules). I'd suggest concurrency since it's the main risk. Which would you prefer?" This shows you know what matters and respects their agenda.</p></div></details></div></li><li><input type="checkbox" id="lld-t136"><div class="ci"><label for="lld-t136">Handling pushback — Q: The interviewer says your Strategy pattern is overkill; how do you respond without getting defensive?</label><details class="ans"><summary>Answer</summary><div class="a"><p>Acknowledge, explain the force behind it, and offer to simplify: "Fair point. I added it because pricing rules looked likely to change; with one rule, a function is simpler. Shall I inline it? It's a two-minute change, and I can reintroduce the interface when a second rule appears." Agree where they're right, stay concrete, and let the requirement decide, not ego.</p></div></details></div></li></ul>
+<h4 class="sub">Topic questions</h4>
+<ol><li>Record yourself explaining one design in 5 minutes and review it for filler and vagueness.<details class="ans"><summary>Answer</summary><div class="a"><p>Record a 5-minute explanation of one Phase 6 design, then listen for: filler ("basically", "like"), vague words ("handle", "manage", "stuff"), unexplained jumps, and missing trade-offs. Rewrite the script with a structure (requirements, entities, key patterns with reasons, the tricky flow, concurrency, extension) and record again. Two or three iterations make a noticeable difference.</p></div></details></li><li>What do you do when you do not know the answer to a follow-up?<details class="ans"><summary>Answer</summary><div class="a"><p>Say so plainly, then reason aloud: "I haven't implemented that before. Here's how I'd think about it: the constraints are A and B, so I'd consider X or Y, and I'd lean towards X because..." Ask a clarifying question if it helps. Interviewers grade the reasoning; bluffing a specific fact is risky and obvious.</p></div></details></li><li>How do you summarise your design in the last 2 minutes?<details class="ans"><summary>Answer</summary><div class="a"><p>A 2-minute wrap-up: "To summarise, the core entities are X, Y and Z; the extension points are pricing and payment behind strategies; concurrency is handled by seat holds with expiry and conditional updates; failures are compensated by releasing holds and refunding through idempotent calls. With more time I'd add persistence behind the repositories, metrics on hold expiry, and tests for the pricing rules." It's short, structured, honest about gaps, and ends on what you'd do next.</p></div></details></li></ol>
+</section>
+<nav class="pager"><a href="lld-4-advanced.html">← Level 4: Advanced</a><a href="lld-roadmap.html">Roadmap overview →</a></nav>
+  </article>
+</div>
+<footer class="foot">System Design Course · LLD Roadmap · Level 5 of 5 · Progress is saved in this browser only.</footer>
+<script>(function () {
+  // Saves ticked topics and problem statuses in this browser; drives the progress bar and TOC ticks.
+  var store = document.querySelector('meta[name="roadmap-store"]');
+  var KEY = "sd-roadmap:" + (store ? store.content : document.title);
+  var state = {};
+  try { state = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { state = {}; }
+  var save = function () { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
+  var GOOD = { "Solved": 1, "Mastered": 1, "Coded": 1 };
+  var WARN = { "Needed hint": 1, "Revisit": 1, "Designed": 1 };
+  var boxes = Array.prototype.slice.call(document.querySelectorAll("ul.checks input"));
+  var sels = Array.prototype.slice.call(document.querySelectorAll("select.status"));
+  function isDone(el) { return el.tagName === "SELECT" ? !!GOOD[el.value] : el.checked; }
+  function paint(sel) {
+    sel.dataset.v = GOOD[sel.value] ? "good" : (WARN[sel.value] ? "warn" : "");
+    var tr = sel.closest("tr"); if (tr) tr.classList.toggle("row-done", !!GOOD[sel.value]);
+  }
+  function render() {
+    var all = boxes.concat(sels), done = 0;
+    all.forEach(function (el) { if (isDone(el)) done++; });
+    var pct = all.length ? Math.round(done / all.length * 100) : 0;
+    document.getElementById("pbar").style.width = pct + "%";
+    document.getElementById("ptext").textContent = done + " of " + all.length + " topics and problems done";
+    document.querySelectorAll("article > section[id]").forEach(function (s) {
+      var items = s.querySelectorAll("ul.checks input, select.status"), n = 0;
+      items.forEach(function (el) { if (isDone(el)) n++; });
+      var link = document.querySelector('.toc a[data-sec="' + s.id + '"]');
+      if (link) link.classList.toggle("done", items.length > 0 && n === items.length);
+    });
+  }
+  boxes.forEach(function (b) {
+    b.checked = !!state[b.id];
+    b.addEventListener("change", function () { state[b.id] = b.checked; save(); render(); });
+  });
+  sels.forEach(function (s) {
+    if (state[s.id]) s.value = state[s.id];
+    paint(s);
+    s.addEventListener("change", function () { state[s.id] = s.value; save(); paint(s); render(); });
+  });
+  render();
+  if (window.matchMedia("(max-width: 900px)").matches) { var d = document.getElementById("toc-details"); if (d) d.open = false; }
+  var links = {};
+  document.querySelectorAll(".toc a[data-sec]").forEach(function (a) { links[a.dataset.sec] = a; });
+  if ("IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting) {
+          Object.keys(links).forEach(function (k) { links[k].classList.remove("active"); });
+          var l = links[e.target.id]; if (l) l.classList.add("active");
+        }
+      });
+    }, { rootMargin: "-10% 0px -80% 0px" });
+    document.querySelectorAll("article > section[id]").forEach(function (s) { io.observe(s); });
+  }
+})();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,379 @@
+@@ 4.1
+<p>Creational patterns control <strong>how objects get made</strong>, so callers depend on abstractions rather than on <code>new ConcreteThing</code>. For each pattern, know the problem it solves, its shape, and when it's overkill.</p>
+<div class="tbl"><table><thead><tr><th>Pattern</th><th>Problem</th><th>Shape</th><th>Overkill when</th></tr></thead><tbody>
+<tr><td>Singleton</td><td>Exactly one shared instance (config, registry)</td><td>Private constructor + static accessor</td><td>Almost always: prefer one instance created in <code>main</code> and injected</td></tr>
+<tr><td>Simple Factory / Factory Method</td><td>Choose a concrete type from data without callers knowing the types</td><td>A function or registry returning <code>unique_ptr&lt;Interface&gt;</code></td><td>Only one implementation exists</td></tr>
+<tr><td>Abstract Factory</td><td>Create <em>families</em> of related objects that must match</td><td>Interface with several <code>createX()</code> methods, one concrete factory per family</td><td>No real families</td></tr>
+<tr><td>Builder</td><td>Many optional parts, validation across fields, immutable result</td><td>Fluent setters + <code>build()</code></td><td>Two or three required fields (use a constructor)</td></tr>
+<tr><td>Prototype</td><td>Copy a configured object cheaply</td><td><code>virtual clone()</code></td><td>Construction is already cheap</td></tr>
+<tr><td>Object Pool</td><td>Expensive resources reused (connections, threads)</td><td>Borrow and return, capped size, timeout</td><td>Objects are cheap to make</td></tr>
+</tbody></table></div>
+<pre><code>// Thread-safe singleton in modern C++ ("Meyers singleton"): function-local static is initialised
+// exactly once, thread-safely, since C++11.
+class ConfigManager {
+public:
+    static ConfigManager&amp; instance() { static ConfigManager inst; return inst; }
+    ConfigManager(const ConfigManager&amp;) = delete;
+    ConfigManager&amp; operator=(const ConfigManager&amp;) = delete;
+    std::string get(const std::string&amp; k) const { std::shared_lock l(m_); return values_.at(k); }
+private:
+    ConfigManager() { load(); }
+    void load();
+    mutable std::shared_mutex m_;
+    std::unordered_map&lt;std::string, std::string&gt; values_;
+};</code></pre>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li><strong>Double-checked locking</strong> is the Java answer (<code>volatile</code> + <code>synchronized</code>). In C++ the function-local static is simpler and correct. Know both, because interviewers ask.</li>
+<li>Singletons are global state: hidden dependencies, test pollution between tests, and fixed lifetimes. The <strong>static initialisation order fiasco</strong> bites when one global's constructor uses another global defined in a different translation unit.</li>
+<li>"Factory" in interviews usually means simple factory (a function or registry). The GoF Factory Method is a virtual <code>create()</code> overridden by subclasses; know the difference.</li>
+<li>In C++, factories should return <code>std::unique_ptr&lt;Base&gt;</code>: clear ownership, and convertible to <code>shared_ptr</code> if needed.</li>
+<li>Builder in C++ can use designated initialisers (<code>Config{.timeout = 5s}</code>) for simple cases. Use a real builder when <code>build()</code> must validate across fields.</li>
+<li>Prototype in C++: <code>clone()</code> returns <code>std::unique_ptr&lt;Base&gt;</code> and uses the copy constructor. Watch members that are pointers: deep vs shallow copy.</li>
+</ul></div>
+--
+<p>The code above is the thread-safe version (C++11 guarantees one-time thread-safe initialisation of function-local statics). It hurts testability because:</p>
+<ul><li>every class calling <code>ConfigManager::instance()</code> has a hidden dependency, so you can't pass a test config;</li>
+<li>state leaks between tests;</li>
+<li>you can't run two configurations side by side.</li></ul>
+<p><strong>Instead:</strong> define a <code>Config</code> interface (or a plain struct), create exactly one instance in <code>main</code>, and inject it into constructors. You still get "one instance" by convention, without global access. If legacy code forces a singleton, at least have it implement an interface and make its consumers take the interface.</p>
+--
+<pre><code>class PaymentMethodFactory {
+    using Maker = std::function&lt;std::unique_ptr&lt;PaymentMethod&gt;(const PaymentDetails&amp;)&gt;;
+    std::unordered_map&lt;std::string, Maker&gt; makers_;
+public:
+    void registerMethod(std::string name, Maker m) { makers_.emplace(std::move(name), std::move(m)); }
+    std::unique_ptr&lt;PaymentMethod&gt; create(const std::string&amp; name, const PaymentDetails&amp; d) const {
+        auto it = makers_.find(name);
+        if (it == makers_.end()) throw UnknownPaymentMethod(name);
+        return it-&gt;second(d);
+    }
+};
+// main: factory.registerMethod("upi",  [](auto&amp; d){ return std::make_unique&lt;UpiPayment&gt;(d.vpa); });
+//       factory.registerMethod("card", [](auto&amp; d){ return std::make_unique&lt;CardPayment&gt;(d.token); });
+// caller: auto pm = factory.create(req.method, req.details);   // no if/else</code></pre>
+<p>The <code>if/else</code> chain is replaced by a map lookup, and adding a method is a registration line.</p>
+--
+<pre><code>class Button   { public: virtual ~Button() = default;   virtual void render() const = 0; };
+class Checkbox { public: virtual ~Checkbox() = default; virtual void render() const = 0; };
+
+class UiFactory {                                    // abstract factory: one method per product
+public:
+    virtual ~UiFactory() = default;
+    virtual std::unique_ptr&lt;Button&gt;   button(std::string label) const = 0;
+    virtual std::unique_ptr&lt;Checkbox&gt; checkbox(bool on) const = 0;
+};
+class LightUiFactory : public UiFactory { /* returns LightButton, LightCheckbox */ };
+class DarkUiFactory  : public UiFactory { /* returns DarkButton,  DarkCheckbox  */ };
+
+void buildSettingsScreen(const UiFactory&amp; ui) {      // can never mix a dark button with a light checkbox
+    auto save = ui.button("Save"); auto notify = ui.checkbox(true);
+}</code></pre>
+<p>The guarantee Abstract Factory gives over a plain factory: the family stays consistent. A new theme is one new factory plus its products.</p>
+--
+<pre><code>class HttpRequest {
+public:
+    class Builder;
+    const std::string&amp; url() const { return url_; }  /* other getters */
+private:
+    HttpRequest() = default;
+    std::string method_ = "GET", url_, body_;
+    std::map&lt;std::string, std::string&gt; headers_;
+    std::chrono::milliseconds timeout_{5000};
+    int retries_ = 0;
+};
+class HttpRequest::Builder {
+    HttpRequest r_;
+public:
+    Builder&amp; url(std::string u)        { r_.url_ = std::move(u); return *this; }
+    Builder&amp; method(std::string m)     { r_.method_ = std::move(m); return *this; }
+    Builder&amp; header(std::string k, std::string v) { r_.headers_[std::move(k)] = std::move(v); return *this; }
+    Builder&amp; body(std::string b)       { r_.body_ = std::move(b); return *this; }
+    Builder&amp; timeout(std::chrono::milliseconds t) { r_.timeout_ = t; return *this; }
+    Builder&amp; retries(int n)            { r_.retries_ = n; return *this; }
+    HttpRequest build() {
+        if (r_.url_.empty()) throw std::invalid_argument("url required");
+        if (r_.method_ == "GET" &amp;&amp; !r_.body_.empty()) throw std::invalid_argument("GET cannot have a body");
+        if (r_.retries_ &gt; 0 &amp;&amp; r_.method_ == "POST" &amp;&amp; !r_.headers_.contains("Idempotency-Key"))
+            throw std::invalid_argument("retried POST needs an Idempotency-Key");
+        return r_;                                   // immutable from here: only getters
+    }
+};
+auto req = HttpRequest::Builder{}.url("https://api/x").method("POST").body("{}")
+               .header("Idempotency-Key", "k1").retries(2).build();</code></pre>
+<p>The builder earns its keep in <code>build()</code>: cross-field validation that a constructor with ten parameters can't express readably.</p>
+--
+<pre><code>class Document {
+public:
+    virtual ~Document() = default;
+    virtual std::unique_ptr&lt;Document&gt; clone() const = 0;
+};
+class InvoiceTemplate : public Document {
+    std::string header_; std::vector&lt;Section&gt; sections_; std::shared_ptr&lt;const Logo&gt; logo_;
+public:
+    std::unique_ptr&lt;Document&gt; clone() const override { return std::make_unique&lt;InvoiceTemplate&gt;(*this); }
+};</code></pre>
+<p><strong>Deep copy for anything the copy will mutate</strong> (sections, the header): otherwise editing the copy edits the template. <strong>Share immutable heavy parts</strong> (the logo image, fonts) through <code>shared_ptr&lt;const T&gt;</code>: shallow copy is safe because nobody can change them. In C++, value members (<code>std::vector</code>, <code>std::string</code>) deep-copy automatically through the copy constructor; raw owning pointers are the danger.</p>
+--
+<pre><code>class ConnectionPool {
+public:
+    ConnectionPool(size_t maxSize, std::function&lt;std::unique_ptr&lt;Connection&gt;()&gt; factory)
+        : max_(maxSize), factory_(std::move(factory)) {}
+
+    // RAII handle: returns the connection to the pool when destroyed
+    class Lease {
+        ConnectionPool* pool_; std::unique_ptr&lt;Connection&gt; c_;
+    public:
+        Lease(ConnectionPool* p, std::unique_ptr&lt;Connection&gt; c) : pool_(p), c_(std::move(c)) {}
+        Lease(Lease&amp;&amp;) noexcept = default;
+        ~Lease() { if (c_) pool_-&gt;giveBack(std::move(c_)); }
+        Connection* operator-&gt;() { return c_.get(); }
+    };
+
+    std::optional&lt;Lease&gt; borrow(std::chrono::milliseconds timeout) {
+        std::unique_lock l(m_);
+        if (!cv_.wait_for(l, timeout, [&amp;]{ return !idle_.empty() || created_ &lt; max_; }))
+            return std::nullopt;                              // timed out: caller decides (503, retry)
+        if (idle_.empty()) { ++created_; l.unlock(); return Lease(this, factory_()); }  // create outside lock
+        auto c = std::move(idle_.back()); idle_.pop_back();
+        return Lease(this, std::move(c));
+    }
+private:
+    void giveBack(std::unique_ptr&lt;Connection&gt; c) {
+        { std::lock_guard l(m_); if (c-&gt;healthy()) idle_.push_back(std::move(c)); else --created_; }
+        cv_.notify_one();
+    }
+    size_t max_, created_ = 0;
+    std::function&lt;std::unique_ptr&lt;Connection&gt;()&gt; factory_;
+    std::vector&lt;std::unique_ptr&lt;Connection&gt;&gt; idle_;
+    std::mutex m_; std::condition_variable cv_;
+};</code></pre>
+<p>Points to mention: the cap on total connections, the borrow timeout, RAII return so connections can't leak, creating connections outside the lock, discarding unhealthy ones, and (in production) idle eviction and validation on borrow. A real implementation must also handle <code>factory_()</code> throwing: decrement <code>created_</code>.</p>
+--
+<ul><li><strong>Factory:</strong> create the right <code>ParkingSpot</code> subtype or <code>Vehicle</code> from input ("CAR", "EV"), and the <code>PaymentMethod</code> at exit.</li>
+<li><strong>Builder:</strong> build the <code>ParkingLot</code> configuration (floors, spot counts per type, gates, pricing) in setup, validating it in <code>build()</code>.</li>
+<li><strong>Singleton:</strong> traditionally the <code>ParkingLot</code> itself. Better: one instance created in <code>main</code> and injected; mention the singleton but prefer DI.</li>
+<li>Possibly <strong>Object Pool</strong> in spirit for <code>Ticket</code> IDs or display boards, but no need.</li></ul>
+<p>Say <em>where</em> each is used and why, not just that it's used.</p>
+--
+<ul><li><strong>Factory:</strong> one object, type chosen at runtime from data ("which payment method?").</li>
+<li><strong>Abstract Factory:</strong> several related objects that must come from the same family ("all widgets dark", "all components for AWS vs GCP").</li>
+<li><strong>Builder:</strong> one complex object with many optional parts and cross-field validation, built step by step ("an HTTP request", "a search query").</li></ul>
+--
+<p><strong>Against:</strong> it's global mutable state behind a nice name. Dependencies are hidden, tests interfere with each other, it can't be replaced with a fake, its lifetime is fixed, there are hidden concurrency hazards, and it breaks SRP (it manages its own lifecycle plus its job).</p>
+<p><strong>For:</strong> some things genuinely are one per process (a logger sink, a metrics registry, hardware access). A Meyers singleton is thread-safe and cheap, and frameworks use it.</p>
+<p><strong>Verdict:</strong> "one instance" is fine; "globally accessible" is the problem. Create one in the composition root and inject it. Use a true singleton only for cross-cutting infrastructure, and even then behind an interface.</p>
+
+@@ 4.2
+<p>Structural patterns <strong>compose objects</strong> into larger structures, mostly by <em>wrapping</em> one object in another that has the same or a different interface. The trick in interviews is telling the wrappers apart by <strong>intent</strong>:</p>
+<div class="tbl"><table><thead><tr><th>Pattern</th><th>Intent</th><th>Interface of wrapper vs wrapped</th></tr></thead><tbody>
+<tr><td>Adapter</td><td>Make an incompatible interface fit the one you need</td><td>Different (translates)</td></tr>
+<tr><td>Decorator</td><td>Add behaviour, stackable, at runtime</td><td>Same (adds)</td></tr>
+<tr><td>Proxy</td><td>Control access: lazy loading, caching, auth, remote</td><td>Same (controls)</td></tr>
+<tr><td>Facade</td><td>One simple entry point over a subsystem</td><td>New, simpler</td></tr>
+<tr><td>Composite</td><td>Treat a tree of parts and single parts uniformly</td><td>Same for leaf and container</td></tr>
+<tr><td>Bridge</td><td>Two dimensions that vary independently</td><td>Abstraction holds an implementor</td></tr>
+<tr><td>Flyweight</td><td>Share intrinsic state across huge numbers of objects</td><td>Factory hands out shared instances</td></tr>
+</tbody></table></div>
+<pre><code>// Decorator: same interface, stacks
+class HttpClient { public: virtual ~HttpClient() = default; virtual Response send(const Request&amp;) = 0; };
+class CurlHttpClient : public HttpClient { Response send(const Request&amp;) override; };
+class LoggingClient : public HttpClient {
+    std::unique_ptr&lt;HttpClient&gt; inner_; Logger&amp; log_;
+public:
+    LoggingClient(std::unique_ptr&lt;HttpClient&gt; in, Logger&amp; l) : inner_(std::move(in)), log_(l) {}
+    Response send(const Request&amp; r) override {
+        log_.info("→ " + r.url()); auto res = inner_-&gt;send(r); log_.info("← " + std::to_string(res.status())); return res;
+    }
+};
+class RetryClient : public HttpClient { /* retries inner_-&gt;send on 5xx with backoff */ };
+auto client = std::make_unique&lt;RetryClient&gt;(std::make_unique&lt;LoggingClient&gt;(std::make_unique&lt;CurlHttpClient&gt;(), log), 3);</code></pre>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li><strong>Decorator order matters:</strong> Retry(Logging(Http)) logs every attempt; Logging(Retry(Http)) logs once. Say which you want.</li>
+<li>A Proxy usually manages its subject's lifecycle or access (it may create it lazily); a Decorator is given its component and only adds behaviour.</li>
+<li>Adapters should translate <strong>errors and units</strong> too (gateway error codes to your <code>PaymentError</code>, paise vs rupees), not just method names.</li>
+<li>A Facade must not become a god class. It delegates; it doesn't own the business rules of the subsystems.</li>
+<li>Composite: decide where child-management methods live. Only on the container is type-safe; on the common interface is uniform but leaves throw. Prefer type safety.</li>
+<li>Flyweight objects must be <strong>immutable</strong>, since they're shared; extrinsic state (position) is passed in per call.</li>
+</ul></div>
+--
+<pre><code>class PaymentGateway {                                  // our port
+public:
+    virtual ~PaymentGateway() = default;
+    virtual ChargeResult charge(const Money&amp;, const std::string&amp; token, const std::string&amp; idemKey) = 0;
+};
+class RazorpayAdapter : public PaymentGateway {
+    razorpay::Client sdk_;
+public:
+    ChargeResult charge(const Money&amp; m, const std::string&amp; token, const std::string&amp; key) override {
+        try {
+            auto r = sdk_.payments().create({{"amount", m.paise()}, {"currency", "INR"},
+                                             {"token", token}, {"receipt", key}});
+            return r.status == "captured" ? ChargeResult::ok(r.id) : ChargeResult::pending(r.id);
+        } catch (const razorpay::BadRequest&amp; e) { return ChargeResult::declined(e.code()); }
+          catch (const razorpay::Timeout&amp;)     { return ChargeResult::unknown(); }   // must reconcile later
+    }
+};
+class StripeAdapter : public PaymentGateway { /* amount in smallest unit, PaymentIntents, maps errors */ };</code></pre>
+<p>Each adapter translates method shapes, units, statuses and exceptions into our types. The rest of the system never includes vendor headers.</p>
+--
+<p>Coffee: <code>Beverage</code> interface (<code>cost()</code>, <code>description()</code>); <code>Espresso</code> is the base; <code>MilkDecorator</code>, <code>MochaDecorator</code> and <code>WhipDecorator</code> each wrap a <code>unique_ptr&lt;Beverage&gt;</code> and add their price and name. <code>Whip(Mocha(Mocha(Espresso)))</code> gives a double mocha with whip. Without decorators you'd need a subclass per combination (2^n). The HTTP client version is the code above: logging, retry, metrics and auth headers are each a decorator, stacked in <code>main</code> in the order you want.</p>
+--
+<pre><code>class OrderFacade {
+    InventoryService&amp; inv_; PaymentService&amp; pay_; ShippingService&amp; ship_; Notifier&amp; notify_;
+public:
+    std::expected&lt;OrderId, OrderError&gt; placeOrder(const Cart&amp; cart, const PaymentInfo&amp; p, const Address&amp; a) {
+        auto hold = inv_.reserve(cart.items());                    if (!hold) return std::unexpected(OrderError::OUT_OF_STOCK);
+        auto charge = pay_.charge(cart.total(), p, cart.id());     if (!charge) { inv_.release(*hold); return std::unexpected(OrderError::PAYMENT_FAILED); }
+        auto shipment = ship_.schedule(cart.items(), a);           // if this fails: refund + release (compensate)
+        notify_.orderPlaced(cart.userId(), shipment.eta());
+        return OrderId{cart.id()};
+    }
+};</code></pre>
+<p>Clients call one method; the facade sequences the subsystems and their compensation. The subsystems remain usable directly for other flows.</p>
+--
+<pre><code>class ReportService { public: virtual ~ReportService() = default; virtual Report get(const ReportQuery&amp;, const User&amp;) = 0; };
+class SlowReportService : public ReportService { Report get(const ReportQuery&amp;, const User&amp;) override; };
+
+class ReportProxy : public ReportService {
+    ReportService&amp; real_; Cache&lt;ReportQuery, Report&gt;&amp; cache_; Authorizer&amp; auth_;
+public:
+    Report get(const ReportQuery&amp; q, const User&amp; u) override {
+        if (!auth_.canView(u, q.reportType())) throw Forbidden(u.id());     // access control
+        if (auto hit = cache_.get(q)) return *hit;                          // caching
+        auto r = real_.get(q, u); cache_.put(q, r); return r;
+    }
+};</code></pre>
+<p>Same interface, so callers don't know. Mention cache invalidation (TTL, or evict on data change) and that the cache key must include anything that changes the result, including the user's scope if reports are per-user.</p>
+--
+<pre><code>class FsNode {
+public:
+    virtual ~FsNode() = default;
+    virtual std::string name() const = 0;
+    virtual uint64_t size() const = 0;
+};
+class File : public FsNode {
+    std::string name_; uint64_t bytes_;
+public:
+    uint64_t size() const override { return bytes_; }
+    std::string name() const override { return name_; }
+};
+class Folder : public FsNode {
+    std::string name_;
+    std::map&lt;std::string, std::unique_ptr&lt;FsNode&gt;&gt; children_;
+public:
+    void add(std::unique_ptr&lt;FsNode&gt; n) { auto k = n-&gt;name(); children_[k] = std::move(n); }
+    uint64_t size() const override {
+        uint64_t s = 0; for (auto&amp; [_, c] : children_) s += c-&gt;size(); return s;
+    }
+    std::string name() const override { return name_; }
+};</code></pre>
+<p>Callers call <code>size()</code> on anything. Child management lives only on <code>Folder</code> (type-safe). For big trees, cache folder sizes and invalidate up the parent chain on change.</p>
+--
+<pre><code>class Channel { public: virtual ~Channel() = default; virtual void deliver(const Recipient&amp;, const std::string&amp; body) = 0; };
+class EmailChannel : public Channel { ... };  class SmsChannel : public Channel { ... };
+
+class Notification {                       // abstraction holds an implementor (the bridge)
+protected: Channel&amp; ch_;
+public:
+    explicit Notification(Channel&amp; c) : ch_(c) {}
+    virtual ~Notification() = default;
+    virtual void send(const Recipient&amp; r) = 0;
+};
+class OtpNotification   : public Notification { void send(const Recipient&amp; r) override { ch_.deliver(r, "Your OTP is " + otp_); } std::string otp_; };
+class PromoNotification : public Notification { ... };</code></pre>
+<p>M notification types plus N channels need M + N classes instead of M × N (<code>OtpSms</code>, <code>OtpEmail</code>, <code>PromoSms</code>...). Both hierarchies grow independently.</p>
+--
+<pre><code>struct TileType {                    // intrinsic, shared, immutable
+    std::string texture; Color color; bool walkable;
+};
+class TileFactory {
+    std::unordered_map&lt;std::string, std::shared_ptr&lt;const TileType&gt;&gt; cache_;
+public:
+    std::shared_ptr&lt;const TileType&gt; get(const std::string&amp; key) {
+        auto&amp; slot = cache_[key];
+        if (!slot) slot = std::make_shared&lt;const TileType&gt;(loadTileType(key));
+        return slot;
+    }
+};
+struct Tile { int x, y; std::shared_ptr&lt;const TileType&gt; type; };   // extrinsic: x, y</code></pre>
+<p>A million tiles share maybe 20 <code>TileType</code> objects; each tile stores only coordinates plus a pointer. (A <code>uint16_t</code> index into a type table is even smaller.) Chess pieces work the same way: one shared object per kind and colour, positions stored on the board.</p>
+--
+<p>All three wrap one object; the difference is intent and interface.</p>
+<ul><li><strong>Adapter</strong> changes the interface to one the client expects (Razorpay SDK to <code>PaymentGateway</code>).</li>
+<li><strong>Decorator</strong> keeps the interface and <em>adds</em> behaviour, stackable (logging, retry).</li>
+<li><strong>Proxy</strong> keeps the interface and <em>controls access</em> to the real subject (lazy creation, caching, permissions, a remote stub). It often manages the subject's lifecycle.</li></ul>
+<p>Ask: "Does the interface change?" If yes, it's an Adapter. "Is it adding features or gatekeeping?" Adding is a Decorator; gatekeeping is a Proxy.</p>
+--
+<p>Use a <strong>Decorator</strong> chain (or a list of <code>PriceComponent</code> steps run in sequence) over a base price:</p>
+<pre><code>class PriceStep { public: virtual ~PriceStep() = default; virtual Money apply(Money current, const Order&amp;) const = 0;
+                  virtual std::string label() const = 0; };
+class CouponStep   : public PriceStep { ... };   // minus discount, capped
+class TaxStep      : public PriceStep { ... };   // plus GST on current
+class DeliveryStep : public PriceStep { ... };   // plus fee unless free-delivery threshold met
+
+class PricingPipeline {
+    std::vector&lt;std::unique_ptr&lt;PriceStep&gt;&gt; steps_;          // order is configuration
+public:
+    PriceBreakdown price(const Order&amp; o) const {
+        Money m = o.subtotal(); PriceBreakdown b{m};
+        for (auto&amp; s : steps_) { Money next = s-&gt;apply(m, o); b.add(s-&gt;label(), next.minus(m)); m = next; }
+        return b;
+    }
+};</code></pre>
+<p>Order matters for correctness (tax before or after the coupon is a legal question), so the order comes from configuration and the breakdown is recorded for the receipt.</p>
+--
+<p><strong>Composite.</strong> A <code>MenuComponent</code> interface with <code>MenuItem</code> (a leaf: name, price, <code>select()</code>) and <code>Menu</code> (a container of components, which can include sub-menus). Rendering, searching and "count all items" work uniformly over the tree with recursion, and nesting depth is unlimited. Iterator can walk it; Visitor can add operations such as "export to JSON".</p>
+
+@@ 4.4
+<p>Patterns are vocabulary for <em>known solutions to recurring forces</em>, not goals. Interviewers reward the reasoning: "this varies independently, so it goes behind an interface; that's Strategy".</p>
+<h4>Smell → pattern</h4>
+<div class="tbl"><table><thead><tr><th>Smell</th><th>Pattern that removes it</th></tr></thead><tbody>
+<tr><td><code>switch</code> on a type to pick an algorithm</td><td>Strategy (+ Factory or registry)</td></tr>
+<tr><td><code>switch</code> on status inside many methods</td><td>State</td></tr>
+<tr><td>One object must tell many others that something changed</td><td>Observer / event bus</td></tr>
+<tr><td>Subclass per combination of features</td><td>Decorator, or composition</td></tr>
+<tr><td>Long <code>if</code> chain of checks, each may handle or pass on</td><td>Chain of Responsibility</td></tr>
+<tr><td>Constructor with 8 optional params</td><td>Builder</td></tr>
+<tr><td>Need undo, queueing or logging of actions</td><td>Command</td></tr>
+<tr><td>Same algorithm skeleton with varying steps</td><td>Template Method (or Strategy for the steps)</td></tr>
+<tr><td>Third-party API doesn't fit</td><td>Adapter</td></tr>
+</tbody></table></div>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>In C++, <strong>a <code>std::function</code> or lambda is a perfectly good Strategy</strong> when there's one method and no state. Classes are for strategies with configuration, several methods or a name in logs.</li>
+<li>Name the pattern <em>after</em> explaining the force; "I used Strategy" alone earns little.</li>
+<li>Refactor towards patterns incrementally, behind tests: extract the interface, move one branch, repeat (the "strangler" style).</li>
+<li>Two or three well-chosen patterns per problem is typical. Seven is a red flag.</li>
+</ul></div>
+--
+<p><strong>State</strong> (if the switch is about behaviour varying by status across several methods). Each status becomes a class implementing <code>OrderState</code> (<code>pay</code>, <code>ship</code>, <code>cancel</code>, <code>deliver</code>), and illegal operations become explicit errors in each state. If the switch only validates transitions, an enum plus a transition table (<code>allowed[from]</code>) in one <code>transitionTo()</code> is lighter and enough.</p>
+--
+<pre><code>// Observer: order events trigger notifications
+eventBus.subscribe&lt;OrderShipped&gt;([&amp;](const OrderShipped&amp; e) {
+    auto prefs = prefsRepo.get(e.userId);
+    for (auto type : prefs.channels) {                          // e.g. {"sms", "push"}
+        auto channel = channelFactory.create(type);             // Factory creates...
+        auto msg = templateEngine.render("order_shipped", e);
+        channel-&gt;send(e.userId, msg);                           // ...Strategies (one per channel)
+    }
+});
+orderService.ship(orderId);   // publishes OrderShipped; knows nothing about notifications</code></pre>
+<p>The flow: a domain action publishes an event (<strong>Observer</strong>), a listener resolves the user's channels through a <strong>Factory</strong>, and each channel is a <strong>Strategy</strong> for sending. Each pattern handles one axis: who reacts, what gets created, how it's sent.</p>
+--
+<p>When there's one operation, no configuration or state, and no need to name or register it. For example, a comparator for sorting, or a one-off discount rule in a test. In C++, take <code>std::function&lt;Money(const Cart&amp;)&gt;</code> or a template parameter, and pass a lambda. Upgrade to a Strategy class when it gains state (rates, thresholds), several related methods (<code>applies</code> + <code>discount</code>), needs to be chosen by name from config, or appear in logs and audit ("rule FESTIVE10 applied").</p>
+--
+<p>Make it concrete and cost-aware: "I added exactly two interfaces, <code>PricingStrategy</code> and <code>SpotAllocationStrategy</code>, because you mentioned new vehicle types and pricing changes. Each extension is now one class. Everything else is plain classes. If those changes weren't expected I'd inline them; it's a five-minute refactor either way." Then offer to collapse one: "If you prefer, I'll make pricing a function for now." Show that you weigh cost against flexibility rather than defending patterns as dogma.</p>
+--
+<ol><li>Put a test or driver around current behaviour (characterisation tests).</li>
+<li>Extract the varying logic into an interface with one implementation that holds the <em>current</em> code unchanged.</li>
+<li>Route the existing caller through the interface. No behaviour change, so run the tests.</li>
+<li>Move one branch of the <code>switch</code> into its own implementation, register it, delete that branch, and run the tests.</li>
+<li>Repeat per branch; new behaviour goes straight into new classes.</li>
+<li>Delete the old switch when empty.</li></ol>
+<p>Each step is small, shippable and reversible. Mention feature flags if production traffic is involved.</p>
+--
+<p>Answer with your own work, for example:</p>
+<ul><li><strong>Strategy:</strong> different pricing or rate-contract calculators chosen per vendor or contract type.</li>
+<li><strong>Observer / pub-sub:</strong> Kafka topics where producers emit events and multiple consumers (ClickHouse ingestion, notifications) react independently.</li>
+<li><strong>Adapter:</strong> wrappers around third-party APIs (POS integrations, payment or SMS providers) behind your own interface.</li>
+<li>Also likely: <strong>Template Method</strong> (a base job class with hooks), <strong>Builder</strong> (query builders), <strong>Chain of Responsibility</strong> (HTTP middleware: auth, then rate limit, then validation).</li></ul>
+<p>Name the real class and the force that made it necessary.</p>

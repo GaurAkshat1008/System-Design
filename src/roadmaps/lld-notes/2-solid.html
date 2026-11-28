@@ -1,0 +1,414 @@
+@@ 2.1
+<p><strong>A class should have one reason to change</strong>, meaning one <em>actor</em> or stakeholder whose requests change it. "Does one thing" is too vague. Ask instead: "if finance changes the tax rule, design changes the PDF layout, and ops changes the email provider, how many of those edits touch this class?" If more than one, split it.</p>
+<pre><code>// Before: three reasons to change
+class InvoiceService {
+public:
+    void process(Order&amp; o) {
+        double total = ...;           // pricing + tax rules   (finance)
+        std::string pdf = ...;        // layout                (design)
+        smtp.send(o.email(), pdf);    // delivery              (ops)
+    }
+};
+// After
+class InvoiceCalculator { public: Invoice calculate(const Order&amp;) const; };
+class InvoiceRenderer   { public: virtual ~InvoiceRenderer() = default; virtual Document render(const Invoice&amp;) const = 0; };
+class InvoiceSender     { public: virtual ~InvoiceSender() = default; virtual void send(const Invoice&amp;, const Document&amp;) = 0; };
+
+class InvoiceService {               // orchestrates; changes only if the workflow changes
+    InvoiceCalculator&amp; calc_; InvoiceRenderer&amp; renderer_; InvoiceSender&amp; sender_;
+public:
+    InvoiceService(InvoiceCalculator&amp; c, InvoiceRenderer&amp; r, InvoiceSender&amp; s) : calc_(c), renderer_(r), sender_(s) {}
+    void issue(const Order&amp; o) { auto inv = calc_.calculate(o); sender_.send(inv, renderer_.render(inv)); }
+};</code></pre>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>SRP is about <strong>reasons to change</strong>, not method count. A class with ten methods that all serve one actor is fine.</li>
+<li>An orchestrating service that calls three collaborators doesn't violate SRP. Its single responsibility is the <em>workflow</em>.</li>
+<li>Smells: names ending in Manager, Helper, Util or Processor; "and" in the description; fields used by only half the methods; tests that need five mocks.</li>
+<li>SRP applies to modules and functions too. A method should work at one level of abstraction: don't mix "reserve seats" with string parsing.</li>
+<li>Don't split until there's a real second reason to change. In a 90-minute round, splitting by layer (model, service, repository) already gets you most of the benefit.</li>
+</ul></div>
+--
+<ul><li><code>InvoiceCalculator</code>: totals, discounts, tax. Changes when pricing or tax rules change (finance).</li>
+<li><code>InvoiceRenderer</code> (interface; <code>PdfInvoiceRenderer</code>): layout and format. Changes when the design or format changes.</li>
+<li><code>InvoiceSender</code> (interface; <code>EmailInvoiceSender</code>): delivery. Changes when the provider or channel changes.</li>
+<li><code>InvoiceService</code>: orchestrates the three and owns the workflow (calculate, render, send, mark sent).</li></ul>
+<p>Bonus: you can now add <code>HtmlInvoiceRenderer</code> or <code>WhatsAppInvoiceSender</code> without touching pricing, and test pricing with no PDF library.</p>
+--
+<p>Read the method names and ask whether they share one vocabulary and one set of fields. A cohesive <code>SeatLock</code> has <code>lock</code>, <code>release</code>, <code>isExpired</code> and <code>extend</code>, all about one concept using the same fields. A god class reads like a table of contents for the whole app: <code>createUser</code>, <code>calculateFare</code>, <code>sendSms</code>, <code>generateReport</code>, <code>parseCsv</code>. Other signals: method groups that use disjoint subsets of fields (they want to be separate classes), and names that need different domain words. If you can't name the class without "Manager" or "and", it isn't cohesive.</p>
+--
+<pre><code>Booking BookingService::bookTicket(const BookingRequest&amp; req) {
+    validate(req);                                         // shape, limits
+    auto show  = loadShow(req.showId);                     // throws if missing / started
+    auto seats = lockSeats(show, req.seatIds, req.userId); // all-or-nothing, with expiry
+    auto price = pricing_.quote(show, seats, req.coupon);
+    auto booking = createPendingBooking(req.userId, show, seats, price);
+    return booking;                                        // payment confirms it later
+}</code></pre>
+<p>Steps: (1) find the "paragraphs" (comment blocks or blank lines) in the long method; (2) extract each into a private method named after its <em>intent</em>; (3) pass in only what each step needs and return its result, with no shared mutable temporaries; (4) run the same tests or driver before and after (a pure refactor changes no behaviour). Steps that belong to another concept (pricing, seat locking) move into their own classes.</p>
+--
+<p>The four violations and where each moves:</p>
+<ul><li><strong>Validation</strong> (format and required fields) is an input concern: <code>SignupRequestValidator</code>, or the request DTO.</li>
+<li><strong>Password hashing</strong> is a security policy that changes with algorithms (bcrypt, then argon2): <code>PasswordHasher</code> interface.</li>
+<li><strong>The DB write</strong> is persistence: <code>UserRepository</code>.</li>
+<li><strong>The welcome email</strong> is notification and changes with marketing: <code>WelcomeNotifier</code>, or better, publish a <code>UserRegistered</code> event that a listener handles.</li></ul>
+<p>The controller is left with only HTTP mapping (parse the request, call <code>UserService.register()</code>, map the result to a status code), and the service orchestrates. Each of the four can now change, and be tested, alone.</p>
+--
+<p>Yes. Splitting every two-line function into its own class with its own interface gives:</p>
+<ul><li>indirection: to follow one flow you open ten files;</li>
+<li>interfaces with a single implementation that will never have another;</li>
+<li>anaemic classes that are just data passed between "doers";</li>
+<li>constructor wiring that grows longer than the logic.</li></ul>
+<p>Cohesion drops because related logic is scattered. Rule: split when there are genuinely different reasons or rates of change, or when you need to swap or test a part on its own; otherwise keep related code together. In interviews, say "I'd split X out when Y happens" rather than splitting everything up front.</p>
+--
+<p>Answer from your own code. A strong template: "Our <code>PurchaseOrderService</code> did validation, price calculation from vendor rate contracts, inventory updates and Kafka publishing in one class. Pricing changed every time procurement added a contract type, and each change risked breaking inventory. I split it into <code>PoValidator</code>, <code>PoPricingEngine</code> (strategies per contract type), <code>InventoryUpdater</code> and an <code>OutboxPublisher</code>, with the service orchestrating. Result: pricing changes ship without touching inventory code, and pricing tests run without Kafka." Swap in the real class names and say which reason to change drove each split.</p>
+
+@@ 2.2
+<p><strong>Open for extension, closed for modification:</strong> adding a new variant (a payment method, a discount, a vehicle) should mean <em>adding</em> code, not editing working, tested code. You get there by putting the varying part behind an interface and selecting implementations by data, through a registry, factory or configuration, instead of <code>if/else</code> chains.</p>
+<pre><code>class DiscountRule {
+public:
+    virtual ~DiscountRule() = default;
+    virtual bool applies(const Cart&amp;) const = 0;
+    virtual Money discount(const Cart&amp;) const = 0;
+};
+class PricingEngine {
+    std::vector&lt;std::unique_ptr&lt;DiscountRule&gt;&gt; rules_;
+public:
+    void addRule(std::unique_ptr&lt;DiscountRule&gt; r) { rules_.push_back(std::move(r)); }
+    Money total(const Cart&amp; c) const {
+        Money d = Money::zero();
+        for (auto&amp; r : rules_) if (r-&gt;applies(c)) d = d.plus(r-&gt;discount(c));
+        return c.subtotal().minus(std::min(d, c.subtotal()));
+    }
+};
+// Festive sale = new class FestiveDiscount + one addRule() line at startup.</code></pre>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>OCP is about the <strong>axis of change you predicted</strong>. No design is closed against every change; pick the axes the requirements hint at (new payment methods, new rules) and say so.</li>
+<li>Somewhere a choice still has to be made: a factory, a registry or <code>main</code>. OCP pushes that single edit to the <strong>composition root</strong>, so business logic stays closed.</li>
+<li>A self-registering plugin (a static object whose constructor registers it) works, but in C++ static initialisation order across translation units is unspecified, and the linker may drop unused objects from static libraries. Prefer explicit registration in <code>main</code>.</li>
+<li>Rule order and conflicts matter: "can two discounts stack?" is a business rule. Make it explicit (a priority field, an exclusive flag) rather than relying on vector order.</li>
+<li>A <code>switch</code> over a closed set that truly never changes (days of the week) is fine. Don't apply OCP to everything.</li>
+</ul></div>
+--
+<p>Put each discount behind <code>DiscountRule</code> (above). <code>FestiveDiscount</code> is a new class with its own <code>applies()</code> (date window, eligible categories) and <code>discount()</code> (say 10% capped at ₹500). Register it at startup or load it from config. The pricing engine and existing rules don't change. If rules must compose (stack, best-of, exclusive), add a <code>CombinationPolicy</code> strategy instead of editing rules.</p>
+--
+<pre><code>using ExporterFactory = std::function&lt;std::unique_ptr&lt;ReportExporter&gt;()&gt;;
+class ExporterRegistry {
+    std::unordered_map&lt;std::string, ExporterFactory&gt; makers_;
+public:
+    void add(std::string fmt, ExporterFactory f) { makers_.emplace(std::move(fmt), std::move(f)); }
+    std::unique_ptr&lt;ReportExporter&gt; create(const std::string&amp; fmt) const {
+        auto it = makers_.find(fmt);
+        if (it == makers_.end()) throw UnsupportedFormat(fmt);
+        return it-&gt;second();
+    }
+};
+// main():
+registry.add("csv",     []{ return std::make_unique&lt;CsvExporter&gt;(); });
+registry.add("xlsx",    []{ return std::make_unique&lt;ExcelExporter&gt;(); });
+registry.add("parquet", []{ return std::make_unique&lt;ParquetExporter&gt;(); });</code></pre>
+<p>Adding a format means one class and one registration line. Callers ask for <code>registry.create(fmt)</code> and never branch on it.</p>
+--
+<p>The <strong>composition root</strong> (<code>main</code>, a DI module or a registry setup) and <strong>factories</strong> may change, because <em>something</em> has to map "new type exists" to "use it". That's acceptable because:</p>
+<ul><li>it's one known place;</li>
+<li>it holds no business logic, so the edit is trivial and low-risk;</li>
+<li>everything that depends on the abstraction (pricing, booking, reporting) stays untouched and keeps its tests valid.</li></ul>
+<p>The violation OCP prevents is the same <code>switch(type)</code> repeated across many business classes.</p>
+--
+<p>Two independent axes, so two strategies:</p>
+<pre><code>class PricingRule { public: virtual ~PricingRule() = default;
+    virtual Money fee(const Ticket&amp; t, TimePoint exit) const = 0; };
+class HourlyPricing : public PricingRule { /* rate per started hour */ };
+class SlabPricing   : public PricingRule { /* 0–2h ₹40, 2–6h ₹100, then ₹30/h */ };
+
+class FeeCalculator {
+    std::unordered_map&lt;VehicleType, std::unique_ptr&lt;PricingRule&gt;&gt; rules_;   // per vehicle type
+public:
+    void setRule(VehicleType v, std::unique_ptr&lt;PricingRule&gt; r) { rules_[v] = std::move(r); }
+    Money fee(const Ticket&amp; t, TimePoint exit) const { return rules_.at(t.vehicleType())-&gt;fee(t, exit); }
+};</code></pre>
+<p>A new vehicle type is a new enum value (or class) plus <code>setRule</code>. A new pricing model is a new <code>PricingRule</code> class. Neither edits <code>FeeCalculator</code>. Weekend surcharges can be a <code>SurchargeDecorator</code> wrapping any rule.</p>
+--
+<pre><code>class NotificationChannel { public: virtual ~NotificationChannel() = default;
+    virtual void send(const Recipient&amp;, const Message&amp;) = 0; };
+class NotificationService {
+    std::unordered_map&lt;Channel, std::unique_ptr&lt;NotificationChannel&gt;&gt; channels_;
+public:
+    void registerChannel(Channel c, std::unique_ptr&lt;NotificationChannel&gt; impl) { channels_[c] = std::move(impl); }
+    void send(Channel c, const Recipient&amp; r, const Message&amp; m) {
+        auto it = channels_.find(c);
+        if (it == channels_.end()) throw UnsupportedChannel(c);
+        it-&gt;second-&gt;send(r, m);
+    }
+};</code></pre>
+<p>Each <code>case</code> body becomes a class (Email, SMS, Push, WhatsApp). The switch disappears; new channels register at startup.</p>
+--
+<p>The interviewer's twist ("add percentage split", "add EV spots", "add a new coupon type") <em>is</em> an OCP test. If you designed the axis as an interface, you answer with "one new class plus one registration line", show the small diff and keep the demo running, which is the strongest signal in a machine coding round. If you built a switch, you're editing several working classes under time pressure and risking regressions. So in the first 15 minutes, ask which dimensions are likely to grow and put exactly those behind interfaces.</p>
+
+@@ 2.3
+<p><strong>Liskov Substitution:</strong> anywhere code uses a base type, any subtype must work <em>without the caller noticing</em>. That's about behaviour, not signatures. A subtype must:</p>
+<ul><li>accept at least what the base accepts (<strong>preconditions no stronger</strong>);</li>
+<li>guarantee at least what the base guarantees (<strong>postconditions no weaker</strong>);</li>
+<li>keep the base's invariants;</li>
+<li>not throw new kinds of failure callers can't expect;</li>
+<li>not change state the base promised to leave alone (the history constraint).</li></ul>
+<pre><code>// Violation: Penguin can't honour Bird::fly()
+class Bird { public: virtual void fly() = 0; };
+class Penguin : public Bird { void fly() override { throw std::logic_error("can't fly"); } };
+
+// Fix: model the capability separately
+class Bird    { public: virtual ~Bird() = default; virtual void eat() = 0; };
+class Flyer   { public: virtual ~Flyer() = default; virtual void fly() = 0; };
+class Sparrow : public Bird, public Flyer { ... };
+class Penguin : public Bird { ... };
+void migrate(std::vector&lt;Flyer*&gt;&amp; flock);   // can't receive a penguin</code></pre>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>A <code>throw NotSupported</code> override, or an empty override that silently does nothing, is the classic LSP smell. The type claims a capability it doesn't have.</li>
+<li>LSP violations hide in <strong>edge cases</strong>: a subclass that rounds money differently, returns null where the base never did, or is slower by orders of magnitude in a hot path.</li>
+<li>Read-only views: in C++ the clean answer is <code>const</code>. Give a <code>ReadableFile</code> interface and a <code>WritableFile</code> that extends it, rather than a writable base with a read-only subclass.</li>
+<li>Some standard library types relax this on purpose (some collections throw "unsupported" on mutation). Be ready to say it's a known trade-off, not a model to copy.</li>
+<li>The test for LSP: run the base class's contract tests against every subclass.</li>
+</ul></div>
+--
+<p>Callers of <code>File</code> are entitled to call <code>write()</code>. <code>File</code>'s contract says writing works. <code>ReadOnlyFile</code> strengthens the precondition (now "never write") and throws a failure the caller couldn't expect, so code that works with any <code>File</code> breaks when handed a read-only one. Fix: split the capability. <code>ReadableFile</code> has <code>read()</code>; <code>WritableFile : ReadableFile</code> adds <code>write()</code>. Functions that only read take <code>ReadableFile&amp;</code>; functions that write demand <code>WritableFile&amp;</code>, and the type system enforces it.</p>
+--
+<p><strong>No, if callers of <code>PaymentProcessor</code> are allowed to pass any supported currency.</strong> Accepting fewer currencies strengthens the precondition, so code that pays in USD through the base type fails for this subclass. It's allowed only if the <em>base contract</em> already says the supported currencies vary per processor and callers must check: for example <code>virtual bool supports(Currency) const</code> is part of the interface and callers (or a router) consult it first. Then accepting fewer currencies is within the contract. Make the variation explicit in the interface rather than hidden in a throw.</p>
+--
+<p>Separate the capability from the type (the code above): <code>Bird</code> holds what every bird does (eat, lay eggs); <code>Flyer</code> (or <code>FlyingBird : Bird</code>) adds <code>fly()</code>. <code>Penguin</code> implements only <code>Bird</code> (and perhaps a <code>Swimmer</code>). Code that needs flight asks for a <code>Flyer</code>, so a penguin can't reach it. Alternative: composition with a <code>MovementBehaviour</code> strategy (<code>FlyBehaviour</code>, <code>WalkSwimBehaviour</code>). Either way, nothing ever throws "can't fly".</p>
+--
+<p><strong>Violation:</strong> <code>SavingsAccount</code> and <code>FixedDepositAccount</code> both extend <code>Account</code>, which has <code>withdraw()</code>. An FD can't be withdrawn before maturity, so <code>FixedDeposit::withdraw</code> throws. A generic "pay from any account" loop breaks.</p>
+<p><strong>Fix 1, split interfaces:</strong> <code>Account</code> has <code>balance()</code> and <code>statement()</code>; <code>WithdrawableAccount : Account</code> adds <code>withdraw()</code>. Savings implements the withdrawable one and FD only <code>Account</code> (plus <code>breakDeposit()</code>, which applies a penalty).</p>
+<p><strong>Fix 2, make the variation part of the contract:</strong> <code>withdraw()</code> returns <code>std::expected&lt;Receipt, WithdrawError&gt;</code>, and the base contract says it may refuse with <code>LOCKED_UNTIL_MATURITY</code>; or add <code>canWithdraw(amount)</code>. Callers then handle refusal for every account, so no subtype surprises them. Fix 1 is cleaner when the capability is truly absent; fix 2 when it's sometimes available.</p>
+--
+<p>LSP tells you when a hierarchy is lying: if a subtype can't honour part of an interface, that part shouldn't be in that interface. Splitting it into smaller role interfaces (ISP) gives each type only the contracts it can keep. When behaviour differs on several axes (fly or not, swim or not, pay or not), one inheritance tree can't satisfy LSP for every combination, so you compose capabilities (has-a <code>FlyBehaviour</code>) instead of inheriting them. LSP is the reason; ISP and composition are the tools.</p>
+--
+<p><strong>Contract tests:</strong> write the base interface's tests once, parameterised by a factory, and run them against every implementation.</p>
+<pre><code>template &lt;class Impl&gt;
+void accountContract() {
+    Impl a = makeFunded&lt;Impl&gt;(Money::inr(100));
+    assert(a.withdraw(Money::inr(40)).has_value());
+    assert(a.balance() == Money::inr(60));            // postcondition
+    assert(!a.withdraw(Money::inr(1000)).has_value()); // defined failure, no throw
+}
+// accountContract&lt;Savings&gt;(); accountContract&lt;Current&gt;(); accountContract&lt;Wallet&gt;();</code></pre>
+<p>A subtype that throws, returns different results or breaks an invariant fails the shared test. With GoogleTest, use typed tests (<code>TYPED_TEST_SUITE</code>) for exactly this. Property-based tests over random inputs strengthen it further.</p>
+
+@@ 2.4
+<p><strong>Interface Segregation:</strong> clients shouldn't be forced to depend on methods they don't use. Fat interfaces cause dummy implementations (<code>throw NotSupported</code>, which also breaks LSP), unnecessary recompilation and coupling, and harder mocking. Split interfaces by <strong>role</strong>, meaning what a particular client needs, not by entity.</p>
+<pre><code>class Printer { public: virtual ~Printer() = default; virtual void print(const Doc&amp;) = 0; };
+class Scanner { public: virtual ~Scanner() = default; virtual Image scan() = 0; };
+class Fax     { public: virtual ~Fax() = default;     virtual void fax(const Doc&amp;, Number) = 0; };
+
+class BasicPrinter    : public Printer { ... };
+class OfficeMachine   : public Printer, public Scanner, public Fax { ... };
+void printReport(Printer&amp; p);   // depends only on what it uses</code></pre>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>One class can implement many role interfaces. The <em>class</em> can be big; each <em>client</em> sees a small slice.</li>
+<li>In C++, multiple inheritance of pure interfaces is safe and normal (no diamond state). Avoid multiple inheritance of stateful classes.</li>
+<li>CQRS-style splits, <code>UserReader</code> and <code>UserWriter</code>, are ISP at the repository level, and they make permissions and read replicas easy later.</li>
+<li>Over-segregation (one method per interface, everywhere) makes wiring painful. Group by what clients actually use together.</li>
+<li>ISP reduces <strong>compile-time</strong> coupling in C++ too: a client header that includes only the small interface rebuilds less when the big class changes.</li>
+</ul></div>
+--
+<p>Split it into <code>Printer</code>, <code>Scanner</code> and <code>Fax</code> (the code above). <code>BasicPrinter</code> implements only <code>Printer</code>, with no stub methods and no runtime "not supported" exceptions. A multi-function device implements all three. Clients take the narrowest interface they need: printing code takes <code>Printer&amp;</code>, so it works with both.</p>
+--
+<pre><code>class UserReader {
+public:
+    virtual ~UserReader() = default;
+    virtual std::optional&lt;User&gt; findById(UserId) const = 0;
+    virtual std::optional&lt;User&gt; findByEmail(const Email&amp;) const = 0;
+};
+class UserWriter {
+public:
+    virtual ~UserWriter() = default;
+    virtual void save(const User&amp;) = 0;
+    virtual void remove(UserId) = 0;
+};
+class UserRepository : public UserReader, public UserWriter {};  // full implementation implements both
+
+class ProfileViewService { const UserReader&amp; users_; ... };     // cannot write, by type</code></pre>
+<p>Benefits: the read-only service can't accidentally write; its tests fake two methods instead of ten; you can later point it at a read replica or cache.</p>
+--
+<p>Keep one <code>Order</code> aggregate, but expose role views:</p>
+<ul><li><code>DeliveryView</code> / <code>PartnerOrderOps</code>: pickup and drop addresses, items to collect, customer phone (masked), <code>markPickedUp()</code>, <code>markDelivered(otp)</code>.</li>
+<li><code>AdminOrderOps</code>: full details, payment status, <code>refund()</code>, <code>reassignPartner()</code>, <code>cancel(reason)</code>, audit history.</li></ul>
+<p>The partner app depends only on the first, so it can't refund or see payment data (also a security win: least privilege). In C++ these are interfaces that <code>Order</code>, or a service wrapping it, implements. Across a network they're separate DTOs and endpoints.</p>
+--
+<p>Group by client:</p>
+<ul><li><code>BlobReader</code> (get, exists, stat): used by the download and preview services.</li>
+<li><code>BlobWriter</code> (put, delete, copy): used by the upload service.</li>
+<li><code>MultipartUploader</code> (init, uploadPart, complete, abort): used by large-file upload.</li>
+<li><code>UrlSigner</code> (presignGet, presignPut): used by the API layer.</li>
+<li><code>StorageAdmin</code> (createBucket, setLifecycle, setAcl): used by ops tooling only.</li>
+<li><code>StorageMetrics</code> (usage, list): used by billing.</li></ul>
+<p><code>S3Storage</code> implements all of them. Each service's constructor takes only its roles, so a change to admin methods never touches the download path, and fakes stay small.</p>
+--
+<p>A test fake must implement every pure virtual method of the interface it replaces. With a 15-method interface, a test of a read path needs a fake with 15 methods, or a mocking framework where you must reason about which ones are called. With a role interface of 2 methods, the fake is 5 lines, handwritten, obviously correct, and the test documents exactly what the class depends on. Small interfaces also make it obvious when a class's dependencies grow, an early SRP warning.</p>
+--
+<p>When interfaces have one method each and every client needs five of them anyway, so constructors take a long list of tiny dependencies that are always injected together. Or when the "roles" don't correspond to any real client, just guesses. Signs: interfaces never used independently, and the same class always implements the same bundle. Merge interfaces that are always used together. Split by actual client needs, not on principle.</p>
+
+@@ 2.5
+<p><strong>Dependency Inversion:</strong> high-level policy (booking rules) shouldn't depend on low-level detail (Razorpay SDK, MySQL). Both should depend on an <strong>abstraction owned by the high-level side</strong>. The arrow of source-code dependency points from the detail to the policy's interface, the inverse of the call direction.</p>
+<pre><code>// domain layer owns the port
+class PaymentGateway {
+public:
+    virtual ~PaymentGateway() = default;
+    virtual ChargeResult charge(const Money&amp;, const PaymentToken&amp;, const IdempotencyKey&amp;) = 0;
+};
+class OrderService {
+    PaymentGateway&amp; gateway_; OrderRepository&amp; orders_; Notifier&amp; notifier_;
+public:
+    OrderService(PaymentGateway&amp; g, OrderRepository&amp; o, Notifier&amp; n) : gateway_(g), orders_(o), notifier_(n) {}
+};
+// infrastructure layer implements it (the adapter)
+class RazorpayGateway : public PaymentGateway { RazorpayClient client_; ChargeResult charge(...) override; };
+
+int main() {                                      // composition root: the only place that knows concrete types
+    RazorpayGateway gw(cfg.razorpay);
+    PgOrderRepository orders(pool);
+    SmsNotifier sms(cfg.sms);
+    OrderService svc(gw, orders, sms);
+}</code></pre>
+<div class="tbl"><table><thead><tr><th>Term</th><th>What it is</th></tr></thead><tbody>
+<tr><td>DIP</td><td>A design <em>principle</em>: depend on abstractions; the policy owns the interface.</td></tr>
+<tr><td>DI</td><td>A <em>technique</em>: pass dependencies in (constructor, setter, parameter) instead of creating them inside.</td></tr>
+<tr><td>IoC</td><td>The general <em>idea</em> that a framework or caller controls flow or creation, not your code (DI containers, callbacks, event loops).</td></tr>
+</tbody></table></div>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li><strong>Constructor injection</strong> is the default: dependencies are explicit, required and immutable, and an object is never half-wired. Setter injection is for optional dependencies only.</li>
+<li>In C++, choose how dependencies are held: a reference (non-owning, must outlive the service, can't be reseated), <code>std::unique_ptr</code> (the service owns it) or <code>std::shared_ptr</code> (shared). For LLD, references wired in <code>main</code> are simplest; say the lifetime rule out loud.</li>
+<li>For a hot path in C++ you can inject through a template parameter (static DI, no virtual call). Mention it, but default to interfaces in interviews.</li>
+<li>A <strong>service locator</strong> (global registry you pull from) hides dependencies. It's the anti-pattern DI replaces.</li>
+<li>The interface belongs to the <em>consumer</em>'s package, shaped by what the consumer needs, not a mirror of the vendor SDK.</li>
+</ul></div>
+--
+<p>Define <code>PaymentGateway</code> in the order/domain module, shaped around what <code>OrderService</code> needs (<code>charge</code>, <code>refund</code>, <code>status</code>, with an idempotency key). Write <code>RazorpayGateway</code> in an infrastructure module, translating to the Razorpay SDK (the Adapter pattern). <code>OrderService</code> receives a <code>PaymentGateway&amp;</code> in its constructor and never includes Razorpay headers. Now the dependency points from Razorpay code to your interface. Switching to Cashfree, or adding a fallback, is a new adapter; tests use a <code>FakeGateway</code>.</p>
+--
+<pre><code>class OrderService {
+public:
+    OrderService(PaymentGateway&amp; pg, Notifier&amp; n) : pg_(pg), n_(n) {}
+    Result placeOrder(const Cart&amp; c) {
+        auto r = pg_.charge(c.total(), c.token(), IdempotencyKey::from(c.id()));
+        if (r.ok()) n_.notify(c.userId(), "Order placed");
+        return r.ok() ? Result::ok() : Result::fail(r.error());
+    }
+private:
+    PaymentGateway&amp; pg_; Notifier&amp; n_;
+};
+
+int main() {
+    RazorpayGateway pg{loadConfig().razorpay};
+    SmsNotifier sms{loadConfig().sms};
+    OrderService orders{pg, sms};                 // wiring by hand, no framework
+    runDriver(orders);
+}</code></pre>
+<p>Lifetime rule: <code>pg</code> and <code>sms</code> are declared before <code>orders</code> in <code>main</code>, so they outlive it (destruction is in reverse order).</p>
+--
+<p><strong>Next to the service that uses it</strong> (the domain or application layer). That's the whole point of the inversion: the high-level module defines the port in its own terms (<code>SeatRepository::lockSeats(showId, seatIds, ttl)</code>), and the database module depends on the domain to implement it. If the interface sat next to the database code it would mirror DB concepts (rows, connections), and the domain would still depend on the persistence package. This is hexagonal architecture (ports and adapters): ports inside, adapters outside, dependencies pointing inward.</p>
+--
+<pre><code>class RateLimiter {
+public:
+    virtual ~RateLimiter() = default;
+    virtual bool allow(const std::string&amp; key) = 0;
+};
+class InMemoryTokenBucketLimiter : public RateLimiter { /* map + mutex per key */ };
+class RedisTokenBucketLimiter    : public RateLimiter { /* Lua script: atomic refill+take */ };
+
+class ApiGateway {
+    RateLimiter&amp; limiter_;
+public:
+    explicit ApiGateway(RateLimiter&amp; l) : limiter_(l) {}
+    Response handle(const Request&amp; r) {
+        if (!limiter_.allow(r.userId())) return Response::tooManyRequests();
+        return forward(r);
+    }
+};
+// main chooses: InMemoryTokenBucketLimiter for one node, RedisTokenBucketLimiter for a cluster.</code></pre>
+<p>Callers (<code>ApiGateway</code>, middleware) never change; config decides which implementation <code>main</code> builds.</p>
+--
+<ul><li><strong>DIP:</strong> a principle about the direction of dependencies. High-level code and low-level code both depend on an abstraction that the high-level side owns. It's about <em>what you depend on</em>.</li>
+<li><strong>DI:</strong> a technique where an object receives its dependencies from outside (constructor, setter or method parameter) instead of creating them. It's <em>how they get there</em>, and it makes DIP practical.</li>
+<li><strong>IoC:</strong> the broader idea that something outside your code controls flow or object creation: a framework calls you ("don't call us, we'll call you"), or a container builds your object graph. DI is one form of IoC.</li></ul>
+--
+<pre><code>class FakeGateway : public PaymentGateway {
+public:
+    std::vector&lt;Money&gt; charged;
+    bool fail = false;
+    ChargeResult charge(const Money&amp; m, const PaymentToken&amp;, const IdempotencyKey&amp;) override {
+        if (fail) return ChargeResult::declined("test");
+        charged.push_back(m); return ChargeResult::ok("txn-1");
+    }
+};
+TEST(Checkout, chargesCartTotal) {
+    FakeGateway pg; InMemoryOrderRepo repo; FakeClock clock{"2026-11-28T10:00"};
+    CheckoutService svc(pg, repo, clock);
+    auto r = svc.checkout(cartWith(Money::inr(499)));
+    EXPECT_TRUE(r.ok());
+    EXPECT_EQ(pg.charged.at(0), Money::inr(499));
+    EXPECT_EQ(repo.find(r.orderId())-&gt;status(), OrderStatus::PAID);
+}</code></pre>
+<p>Because <code>CheckoutService</code> depends on interfaces, the test injects fakes. It's fast, deterministic, needs no network, and can simulate failures (<code>pg.fail = true</code>) that are hard to trigger against a real gateway.</p>
+
+@@ 2.6
+<div class="tbl"><table><thead><tr><th>Principle</th><th>One-line meaning</th><th>Common mistake</th></tr></thead><tbody>
+<tr><td>DRY</td><td>Every piece of <em>knowledge</em> has one source of truth</td><td>Merging code that merely looks alike but changes for different reasons</td></tr>
+<tr><td>KISS</td><td>Prefer the simplest design that meets the requirements</td><td>Patterns everywhere "for flexibility"</td></tr>
+<tr><td>YAGNI</td><td>Don't build features until they're needed</td><td>Multi-tenant, multi-currency, plugin systems nobody asked for</td></tr>
+<tr><td>Composition over inheritance</td><td>Combine small behaviours instead of deep trees</td><td>Class per combination (FlyingShootingSwimmer)</td></tr>
+<tr><td>Law of Demeter</td><td>Talk to your immediate collaborators only</td><td>Train wrecks: <code>a.getB().getC().doX()</code></td></tr>
+<tr><td>Fail fast</td><td>Detect invalid state at the boundary, loudly</td><td>Silently defaulting bad input deep inside</td></tr>
+<tr><td>Tell, don't ask</td><td>Ask objects to do things rather than pulling their data to decide</td><td>Getters plus decisions in the caller</td></tr>
+</tbody></table></div>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>Duplication is far cheaper than the wrong abstraction. Merge when the <strong>knowledge</strong> is the same (one tax rule), not when the <em>text</em> is.</li>
+<li>YAGNI is not "design nothing for change". It means <em>leave seams</em> (an interface at the predicted axis) without <em>building</em> the speculative implementations.</li>
+<li>The Law of Demeter is about object graphs, not dots: <code>builder.a().b().c()</code> on one fluent builder, and <code>stream | filter | map</code>, don't violate it.</li>
+<li>Fail fast also applies to C++ itself: <code>assert</code> for programmer errors (compiled out in release), exceptions or <code>expected</code> for runtime errors. Don't use <code>assert</code> for user input.</li>
+<li>Coupling has kinds: content (reaching into internals) is worst, then common (globals), control (flags that steer another module), stamp (passing whole objects when one field is needed), and data (passing exactly what's needed) is best.</li>
+</ul></div>
+--
+<p><strong>Usually no, not yet.</strong> Ask whether they encode the <em>same knowledge</em> that must change together. If a PAN-number validator for KYC and one for invoices are both "the official PAN format", there is one rule, so merge them into one <code>PanNumber</code> value object. If two validators match today by coincidence (signup password length and API-key length), merging couples unrelated rules: when one changes you add flags and branches. Wait until a third use shows the real abstraction (the "rule of three").</p>
+--
+<p><strong>No, don't build it.</strong> But leave a cheap seam and say so: "I'm modelling amounts as <code>Money</code> with a currency field instead of a raw <code>int</code>, so multi-currency would be an extension, not a rewrite; I'm not building conversion or FX rates because it isn't in scope." That shows judgement (KISS and YAGNI) and foresight. If the interviewer then asks for it, you already have the seam.</p>
+--
+<pre><code>class Ability { public: virtual ~Ability() = default; virtual void use(Character&amp; self, World&amp;) = 0;
+                virtual std::string_view name() const = 0; };
+class Fly : public Ability { ... };  class Swim : public Ability { ... };  class Shoot : public Ability { int ammo_; ... };
+
+class Character {
+    std::string name_; int hp_;
+    std::unordered_map&lt;std::string, std::unique_ptr&lt;Ability&gt;&gt; abilities_;
+public:
+    void grant(std::unique_ptr&lt;Ability&gt; a) { auto n = std::string(a-&gt;name()); abilities_[n] = std::move(a); }
+    void revoke(std::string_view n) { abilities_.erase(std::string(n)); }
+    bool can(std::string_view n) const { return abilities_.contains(std::string(n)); }
+    void perform(std::string_view n, World&amp; w) { if (auto it = abilities_.find(std::string(n)); it != abilities_.end()) it-&gt;second-&gt;use(*this, w); }
+};</code></pre>
+<p>Three abilities would need up to 7 subclasses (every combination), and they couldn't change at runtime (a power-up grants flight). Composition makes it N classes and runtime-changeable. That's the same idea as an entity-component system in games.</p>
+--
+<p>Train wreck: the caller knows the structure of Order, Customer and Address, so any change in that chain breaks it. Give the closest object a method that answers the actual question:</p>
+<pre><code>// What does the caller need the city for? Say, a delivery fee:
+Money fee = order.deliveryFee(pricing);          // Order asks its own address internally
+// or, if the city really is needed:
+std::string city = order.deliveryCity();         // Order delegates to customer/address</code></pre>
+<p>Benefits: lower coupling (the caller depends only on <code>Order</code>), the structure can change (the delivery address moves from Customer to Order), there's one place to handle a missing address, and it's easier to fake in tests.</p>
+--
+<ul><li><strong>At the edge (controller or input parser):</strong> syntactic validation, meaning types, required fields, formats and ranges. Reject with 400 and clear messages.</li>
+<li><strong>In the domain (entities and services):</strong> business invariants, meaning "seat must be available", "split percentages sum to 100", "balance not negative". These are enforced in constructors and methods <em>always</em>, whoever calls.</li>
+<li><strong>In the repository or DB:</strong> unique and foreign-key constraints as the last safety net, especially for race conditions.</li></ul>
+<p><strong>Don't</strong> re-validate the same syntactic rules in every internal private method, or check for null everywhere "just in case": that hides which layer owns which rule. Trust validated internal types, such as a <code>Email</code> value object that can only exist if valid.</p>
+--
+<p>A method: read it once, then list violations with a one-line fix each, highest impact first. Typical ranking:</p>
+<ol><li><strong>Correctness risks:</strong> a race on shared state, money in floats, swallowed exceptions.</li>
+<li><strong>DIP:</strong> <code>new</code>-ing a concrete DB or HTTP client inside business logic, which blocks testing and swapping.</li>
+<li><strong>SRP:</strong> one class doing validation, persistence and notification.</li>
+<li><strong>OCP:</strong> <code>switch</code> on type repeated in several places.</li>
+<li><strong>LSP:</strong> overrides that throw "not supported".</li>
+<li><strong>Law of Demeter</strong> and tell-don't-ask: chains of getters.</li>
+<li><strong>Hygiene:</strong> magic numbers, poor names, long methods, public fields.</li></ol>
+<p>Order by impact (correctness, then testability and change cost, then readability) and propose the smallest named refactor for each.</p>
+--
+<p>Trade <strong>ISP</strong> and fine-grained <strong>SRP</strong> splits first: one service per aggregate with a few interfaces is fine for 90 minutes. Also defer DRY across similar code. Never trade <strong>correctness</strong> (validation, money as integers, thread safety where asked), <strong>DIP</strong> at the predicted extension points (strategies for the axes the interviewer hinted at), or a <strong>runnable demo</strong>. Say the trade-off aloud: "I'm keeping one <code>BookingService</code> for time; in production I'd split pricing out."</p>
+--
+<ul><li><strong>Coupling</strong>, how much one module depends on another's internals. Bad: <code>RefundService</code> reads <code>Payment</code>'s private fields and calls the Razorpay SDK directly, so a gateway change breaks refunds. Good: <code>RefundService</code> calls <code>PaymentGateway::refund(paymentId, amount, key)</code> through an interface.</li>
+<li><strong>Cohesion</strong>, how much a module's contents belong together. High: a <code>Ledger</code> class with <code>post(entry)</code>, <code>balance(account)</code> and <code>reverse(entryId)</code>, all about double-entry bookkeeping. Low: a <code>PaymentUtils</code> with <code>formatCurrency</code>, <code>retryHttp</code>, <code>calculateGst</code> and <code>sendReceiptEmail</code>.</li></ul>
+<p>Target: high cohesion inside, low coupling between.</p>

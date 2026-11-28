@@ -1,0 +1,380 @@
+@@ 3.1
+<p>The first 5 minutes decide the round. A vague prompt ("design BookMyShow") is deliberately underspecified: the interviewer is checking whether you <strong>drive scope</strong>. Write requirements down where the interviewer can see them, and get a nod before modelling.</p>
+<div class="grid2">
+<div><h4>Functional requirements</h4><p>What the system does: the use cases. "A user can search shows by city and movie", "a user can hold seats for 10 minutes". Each one usually becomes a service method.</p></div>
+<div><h4>Non-functional requirements</h4><p>How well it does it: concurrency (no double booking), consistency, latency, extensibility, auditability. In LLD these show up as locks, interfaces and validation rather than as servers.</p></div>
+</div>
+<h4>A clarification checklist that works for any prompt</h4>
+<ol><li><strong>Actors:</strong> who uses it (customer, admin, partner, system jobs)?</li>
+<li><strong>Core use cases:</strong> the 3–5 flows that must work. Ask "which are must-have?"</li>
+<li><strong>Entities and variants:</strong> types of vehicles, payments, splits, rooms. What will grow?</li>
+<li><strong>Rules:</strong> pricing, limits, expiry, cancellation and refund policy.</li>
+<li><strong>Concurrency:</strong> can two actors touch the same thing at once?</li>
+<li><strong>Interface:</strong> CLI or driver, API, in-memory only? Persistence in scope?</li>
+<li><strong>Out of scope:</strong> say what you are <em>not</em> building.</li></ol>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>Ask questions whose answers <strong>change the design</strong>. "Should the parking lot support multiple floors?" does; "what colour is the ticket?" doesn't.</li>
+<li>Propose, don't interrogate: "I'll assume single city and card/UPI payments; tell me if you want more" is faster than ten open questions.</li>
+<li>In machine coding the requirements are often given in writing. Still restate them as a numbered list and mark must-have vs nice-to-have.</li>
+<li>Keep the out-of-scope list visible; when the twist comes, it's often one of those items, and you can say "I left a seam for that".</li>
+</ul></div>
+--
+<p><strong>Functional:</strong></p>
+<ol><li>Browse movies and shows by city, date and theatre.</li>
+<li>View a show's seat map with live availability.</li>
+<li>Select seats and hold them for a limited time (say 10 minutes).</li>
+<li>Pay and confirm the booking; issue a ticket.</li>
+<li>Cancel a booking with a refund per policy.</li></ol>
+<p><strong>Non-functional:</strong> (1) no seat is ever double-booked under concurrent requests; (2) held seats are released automatically on expiry or payment failure; (3) pricing and payment methods are extensible (new seat categories, offers, gateways) without editing booking logic.</p>
+--
+<ul><li><strong>Customer:</strong> browse restaurants and menus, build a cart, place an order, pay, track it live, cancel, rate.</li>
+<li><strong>Restaurant:</strong> manage the menu and availability, accept or reject orders, mark food ready, pause the outlet.</li>
+<li><strong>Delivery partner:</strong> go online or offline, accept or reject an assignment, mark picked up and delivered (with OTP), share location.</li>
+<li><strong>Admin or support:</strong> refunds, reassignment, blocking users and outlets, resolving disputes.</li>
+<li><strong>System actors</strong> (often missed): the assignment engine, payment gateway callbacks, timers (auto-cancel if the restaurant doesn't accept in N minutes).</li></ul>
+--
+<p>Out of scope for Splitwise:</p>
+<ul><li><strong>Real money movement or payment integration:</strong> settling up is recorded, not executed. It's a separate system with compliance needs.</li>
+<li><strong>Multi-currency and FX:</strong> it adds conversion-rate storage and rounding policy without changing the core split logic. I'll keep <code>Money</code> with a currency field as a seam.</li>
+<li><strong>Auth, sign-up and friend requests:</strong> standard and not what the round tests.</li>
+<li><strong>Receipt scanning, comments, activity feed:</strong> peripheral features.</li>
+<li><strong>Persistence and APIs:</strong> in-memory repositories behind interfaces, so a DB can replace them.</li></ul>
+<p>Each item is out because it doesn't change the class model of expenses, splits and balances, which is what the interviewer is assessing.</p>
+--
+<ul><li>"Which products and denominations? Coins, notes, cards, UPI?" (payment strategies)</li>
+<li>"One product per transaction, or a cart?" (state machine shape)</li>
+<li>"Insert money first then select, or select then pay?" (state order)</li>
+<li>"Must it give change? What if it can't make exact change?" (change-making algorithm and a refusal state)</li>
+<li>"What happens on cancel?" (refund path)</li>
+<li>"What if the product runs out after money is inserted?" (refund plus OutOfStock)</li>
+<li>"Is there an admin to restock and collect cash?" (admin operations)</li>
+<li>"Multiple slots with the same product? Slot codes like A1?" (inventory model)</li>
+<li>"Any timeout if the user walks away?" (a timer in the HasMoney state)</li></ul>
+<p>Then summarise: "So: single item per transaction, coins and notes, gives change, refunds on cancel or out-of-stock, admin restock. Out of scope: card payments and networking."</p>
+--
+<p><strong>Design-changing</strong> questions alter entities, relationships, state machines or concurrency:</p>
+<ul><li>"Can two users book the same seat at the same time?" (locking)</li>
+<li>"Are there multiple types of X?" (a strategy or hierarchy)</li>
+<li>"Can an expense be split unequally?" (split strategies)</li>
+<li>"Is there a hold or expiry?" (timers and states)</li>
+<li>"Multiple floors or elevators?" (a scheduler)</li></ul>
+<p><strong>Filler</strong> questions don't affect the class model: UI details, colours, exact error messages, names of fields you can rename later, and scale numbers in a pure LLD round (unless a concurrency or data-structure choice depends on them). Ask the first kind; assume the second aloud.</p>
+--
+<ol><li>Say it immediately and calmly: "I've realised I assumed X, but the requirement means Y."</li>
+<li>Assess the blast radius. Usually it's one entity or relationship, or a strategy, not the whole design.</li>
+<li>Propose the smallest change: "This becomes a strategy instead of a field; the rest stays."</li>
+<li>Update the diagram or code and re-run the driver.</li></ol>
+<p>Interviewers value recovery over never erring: it's exactly what happens at work. Designs built on interfaces make this cheaper, which is a good point to make.</p>
+
+@@ 3.2
+<p>Turning prose into classes is a repeatable technique, not inspiration.</p>
+<ol><li><strong>Nouns become candidate classes or attributes.</strong> Keep the ones with identity or behaviour (Member, Book, Loan); demote ones that are just data (name, due date) to attributes or value objects.</li>
+<li><strong>Verbs become methods.</strong> Put each method on the class that owns the data it needs (information expert).</li>
+<li><strong>"Kinds of" become strategies, subclasses or enums.</strong></li>
+<li><strong>States and lifecycles become enums or State objects.</strong></li>
+<li><strong>Rules become value objects, policies or validators.</strong></li></ol>
+<h4>CRC cards</h4>
+<p>For each class write: the <strong>class</strong> name, its <strong>responsibilities</strong> (what it knows and does), and its <strong>collaborators</strong> (whom it talks to). If a card has too many responsibilities, split it; if it has none, it's probably an attribute.</p>
+<h4>Rich vs anaemic domain model</h4>
+<div class="grid2">
+<div><h4>Anaemic</h4><p>Entities are data bags with getters and setters; all logic lives in services. It's easy to start but rules scatter, and nothing stops invalid state.</p></div>
+<div><h4>Rich</h4><p>Entities enforce their own invariants and transitions (<code>booking.cancel(now)</code>). Services orchestrate across entities and infrastructure (repos, payment, notifications).</p></div>
+</div>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>Rule of thumb: <strong>a rule about one entity's own state goes in the entity; a rule needing other entities or external systems goes in a service</strong> (or a domain policy object).</li>
+<li>Watch for the "Manager" class that does everything: it's the god class wearing a name tag.</li>
+<li>Not every noun is a class: "system", "user interface" and "database" are not domain entities.</li>
+<li>Prefer domain words the interviewer used ("hold", "show", "screen"). It makes your design readable to them instantly.</li>
+</ul></div>
+--
+<p>Prompt: "Members can search books by title or author. A book can have several copies. Members borrow copies for 14 days, up to 5 at a time. Late returns incur a fine per day. Members can reserve a book that's fully borrowed. Librarians add books and copies."</p>
+<ul><li><strong>Classes:</strong> <code>Member</code>, <code>Librarian</code>, <code>Book</code> (title, author, ISBN), <code>BookCopy</code> (barcode, status), <code>Loan</code> (copy, member, borrowedAt, dueAt, returnedAt), <code>Reservation</code>, <code>Fine</code>, <code>Catalog</code> (search).</li>
+<li><strong>Value objects:</strong> <code>Isbn</code>, <code>DateRange</code>, <code>Money</code>.</li>
+<li><strong>Methods:</strong> <code>Catalog::search(query)</code>, <code>LendingService::borrow(memberId, copyId)</code>, <code>return(copyId)</code>, <code>Loan::isOverdue(now)</code>, <code>FinePolicy::fineFor(loan, now)</code>, <code>ReservationService::reserve(memberId, isbn)</code>, <code>Inventory::addCopy(isbn)</code>.</li>
+<li><strong>Rules as policies:</strong> <code>LoanPolicy</code> (14 days, max 5), <code>FinePolicy</code> (per day).</li></ul>
+--
+<div class="tbl"><table><thead><tr><th>Class</th><th>Responsibilities</th><th>Collaborators</th></tr></thead><tbody>
+<tr><td>ParkingLot</td><td>Knows its floors; entry and exit entry points; finds a spot through the allocation strategy; issues a ticket</td><td>Floor, SpotAllocationStrategy, Ticket, FeeCalculator</td></tr>
+<tr><td>Floor</td><td>Knows its spots by type; reports free spots of a type; display board counts</td><td>Spot</td></tr>
+<tr><td>Spot</td><td>Knows its ID, type and whether it's occupied; can fit a vehicle type; park and unpark</td><td>Vehicle</td></tr>
+<tr><td>Ticket</td><td>Knows its ID, vehicle, spot and entry time; computes duration; marks paid</td><td>Spot, Vehicle, FeeCalculator (at exit)</td></tr>
+</tbody></table></div>
+--
+<p><strong>The booking</strong>, for the rules about its own state: whether it can be cancelled (status, show not started) and the transition to CANCELLED. The <strong>refund amount</strong> depends on a policy that changes independently (time to show, offer used, theatre rules), so model it as a <code>RefundPolicy</code> strategy that <code>Booking::cancel(now, policy)</code> consults or that the service passes in. The <strong>BookingService</strong> orchestrates what crosses boundaries: load the booking, call <code>cancel</code>, release seats, call the payment gateway's refund with an idempotency key, save, notify. This is a rich model: invariants in the entity, policy in a strategy, workflow in the service.</p>
+--
+<ul><li><strong>Entities:</strong> <code>Building</code>, <code>Elevator</code> (ID, current floor, direction, state, stop set), <code>Floor</code> (up and down call buttons), <code>Request</code> (external: floor plus direction; internal: target floor), <code>Door</code>, <code>Display</code>.</li>
+<li><strong>Controller:</strong> <code>ElevatorController</code> (dispatcher) receives external hall calls and assigns each to an elevator.</li>
+<li><strong>Scheduling decision:</strong> owned by a <code>DispatchStrategy</code> used by the controller (nearest car, SCAN or LOOK, zone-based). Each <code>Elevator</code> owns <em>its own</em> stop ordering (serve stops in the current direction, then reverse: LOOK), typically through two ordered sets of up-stops and down-stops.</li></ul>
+<p>Split: the controller decides <em>which car</em>; the car decides <em>in what order to visit its stops</em>. Swapping algorithms is a strategy change.</p>
+--
+<ul><li><strong>Model classes</strong> (entities, value objects) hold state and the rules about <em>their own</em> state and transitions: <code>Order::addItem</code>, <code>Seat::lock</code>, <code>Money::plus</code>. No I/O, no knowledge of repositories or gateways.</li>
+<li><strong>Service classes</strong> coordinate multiple models and infrastructure: load from repositories, call domain methods, call external ports (payment, notification), handle transactions and locks, save. They should be thin on business rules.</li></ul>
+<p>Test: if the logic needs only the entity's fields, it goes in the model; if it needs a repository, a clock, another aggregate or an external system, it goes in a service or a policy object passed in.</p>
+--
+<ul><li><strong>Need an ID (entities):</strong> anything tracked over time or referenced by others. User, Booking, Order, Ticket, Vehicle (by registration number), Spot, Show, Payment, Expense.</li>
+<li><strong>Plain values:</strong> Money, Address, Location, DateRange, TimeSlot, SeatNumber (row plus number within a screen), Percentage, Email, PhoneNumber, Split (user plus amount, inside an expense).</li></ul>
+<p>Heuristic: if two instances with identical data are interchangeable, it's a value. Also choose ID types deliberately: <code>UserId</code> and <code>OrderId</code> as distinct strong types, generated by an <code>IdGenerator</code> interface (UUID or Snowflake), never <code>int</code> counters shared across types.</p>
+
+@@ 3.3
+<p>A class diagram communicates structure: classes, their key attributes and methods, and relationships with multiplicity. In interviews it's a <strong>communication tool</strong>, not a specification. Show only what explains your design.</p>
+<h4>Notation</h4>
+<ul><li>Visibility: <code>+</code> public, <code>-</code> private, <code>#</code> protected, <code>~</code> package.</li>
+<li>Attribute: <code>- balance: Money</code>; method: <code>+ deposit(amount: Money): void</code>.</li>
+<li>Abstract or interface names in <em>italics</em>, or marked «interface».</li>
+<li>Arrows: inheritance (solid line, hollow triangle), realization (dashed, hollow triangle), composition (filled diamond on the owner), aggregation (hollow diamond), association (plain line, optional arrow for navigability), dependency (dashed arrow).</li></ul>
+```mermaid
+classDiagram
+  class PaymentStrategy {
+    <<interface>>
+    +pay(amount: Money) PaymentResult
+  }
+  class UpiPayment {
+    -vpa: string
+    +pay(amount: Money) PaymentResult
+  }
+  class CardPayment {
+    -token: CardToken
+    +pay(amount: Money) PaymentResult
+  }
+  class Order {
+    -id: OrderId
+    -items: List~OrderItem~
+    +total() Money
+    +checkout(p: PaymentStrategy) Receipt
+  }
+  class OrderItem {
+    -qty: int
+    -price: Money
+  }
+  class Product {
+    -sku: string
+  }
+  UpiPayment ..|> PaymentStrategy
+  CardPayment ..|> PaymentStrategy
+  Order "1" *-- "1..*" OrderItem
+  OrderItem "*" --> "1" Product
+  Order ..> PaymentStrategy
+```
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>Interviewers want <strong>entities, key methods, interfaces and relationships</strong>, not every getter. Skip constructors, getters, setters and obvious fields.</li>
+<li>Multiplicity sits at the far end of the association: "Order 1 — 1..* OrderItem" reads "an order has one or more items".</li>
+<li>Draw interfaces at the top and implementations below; it makes the extension points jump out.</li>
+<li>Keep names identical between diagram and code. Interviewers cross-check.</li>
+<li>Excalidraw, a whiteboard or even ASCII is fine. Speed and clarity beat tool polish.</li>
+</ul></div>
+--
+<pre><code>┌──────────────────────────────┐
+│ Account                      │
+├──────────────────────────────┤
+│ - id: AccountId              │
+│ - balance: Money             │
+├──────────────────────────────┤
+│ + deposit(amount: Money)     │
+│ + withdraw(amount: Money)    │
+│ # audit(entry: AuditEntry)   │
+└──────────────────────────────┘</code></pre>
+<p><code>-</code> private balance (only methods change it), <code>+</code> public deposit, <code>#</code> protected audit (subclasses like <code>SavingsAccount</code> can record audit entries, outsiders can't).</p>
+--
+<pre><code>Order ◆———————— OrderItem ————————▶ Product
+     1      1..*          *       1</code></pre>
+<p>Filled diamond on <code>Order</code>: composition (items live and die with the order). A navigable association from <code>OrderItem</code> to <code>Product</code>: many items, across orders, reference one product, and the product doesn't know about items. In code, <code>Order</code> holds <code>std::vector&lt;OrderItem&gt;</code> by value; <code>OrderItem</code> holds a <code>ProductId</code> plus a snapshot of price and name at order time (so later price changes don't rewrite history).</p>
+--
+<pre><code>        «interface»
+      PaymentStrategy
+   + pay(Money): PaymentResult
+          △        △
+          ┆        ┆          (dashed line + hollow triangle = realization)
+   UpiPayment   CardPayment</code></pre>
+<p>Realization uses a <strong>dashed</strong> line; inheritance from a concrete or abstract class uses a <strong>solid</strong> line with the same hollow triangle. Show <code>Checkout</code> with a dependency or association arrow to the interface, not to either implementation: that's DIP visible in the diagram.</p>
+--
+<pre><code>«interface» SpotAllocationStrategy  + findSpot(lot, VehicleType): optional&lt;SpotId&gt;
+   △ NearestToEntrance   △ FillFloorFirst
+«interface» PricingStrategy  + fee(ticket, exitTime): Money
+   △ HourlyPricing   △ SlabPricing
+
+ParkingLot 1 ◆— 1..* Floor 1 ◆— 1..* ParkingSpot ——0..1 Vehicle
+ParkingLot ——▶ SpotAllocationStrategy
+ParkingLot 1 ◆— * EntryGate, 1 ◆— * ExitGate
+EntryGate ..▶ TicketService ——▶ Ticket (id, vehicle, spotId, entryTime, status)
+ExitGate  ..▶ PaymentService ——▶ PricingStrategy, PaymentMethod(«interface»: Cash, Card, Upi)
+ParkingSpot: id, type(enum SpotType: BIKE, COMPACT, LARGE, EV), occupied
+Vehicle(abstract or enum type): number, type</code></pre>
+<p>Practise until you can produce this in 10 minutes: entities first (lot, floor, spot, vehicle, ticket), then the two strategies, then gates and services.</p>
+--
+<p>Enough to show: every entity and value object with its <strong>key</strong> fields (the ones rules depend on); relationships with multiplicity; every <strong>interface</strong> at an extension point with one or two implementations; the main service classes with their 2–4 public methods. Not needed: getters and setters, constructors, private helpers, persistence details, exhaustive enums (show one or two values plus "…"). Aim for one page you can explain in 2 minutes. If the interviewer wants more, they'll ask about a specific class.</p>
+--
+<pre><code>enum class SpotType { BIKE, COMPACT, LARGE, EV };
+
+class SpotAllocationStrategy {
+public:
+    virtual ~SpotAllocationStrategy() = default;
+    virtual std::optional&lt;SpotId&gt; findSpot(const ParkingLot&amp; lot, VehicleType t) = 0;
+};
+class PricingStrategy {
+public:
+    virtual ~PricingStrategy() = default;
+    virtual Money fee(const Ticket&amp; t, TimePoint exitTime) const = 0;
+};
+class PaymentMethod {
+public:
+    virtual ~PaymentMethod() = default;
+    virtual PaymentResult pay(const Money&amp; amount) = 0;
+};
+class ParkingSpot {
+public:
+    virtual ~ParkingSpot() = default;
+    SpotId id() const; SpotType type() const; bool isFree() const;
+    virtual bool canFit(VehicleType) const = 0;
+    void park(const Vehicle&amp;); void release();
+};
+class TicketService {
+public:
+    virtual ~TicketService() = default;
+    virtual Ticket issue(const Vehicle&amp; v, GateId entry) = 0;
+    virtual Receipt close(TicketId id, PaymentMethod&amp; pm) = 0;
+};</code></pre>
+<p>Names, method names and multiplicities match the diagram one to one, which is the point of the exercise.</p>
+
+@@ 3.4
+<p>Class diagrams show <em>structure</em>; interviews also probe <em>behaviour</em>. Two diagrams cover it:</p>
+<ul><li><strong>Sequence diagram:</strong> objects across the top, time flowing down, messages as arrows. Use it for the 1–2 flows that cross several classes and have a failure path (booking, payment, assignment).</li>
+<li><strong>State diagram:</strong> states as boxes, transitions as arrows labelled <code>event [guard] / action</code>. Use it for any entity with a lifecycle (order, ride, booking, vending machine). Illegal transitions become explicit, which is the main value.</li></ul>
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant B as BookingService
+  participant L as SeatLock
+  participant P as PaymentService
+  participant N as NotificationService
+  C->>B: holdSeats(showId, seatIds, userId)
+  B->>L: lockAll(seatIds, userId, ttl=10m)
+  L-->>B: ok (or SEAT_UNAVAILABLE)
+  B-->>C: bookingId (PENDING, expiresAt)
+  C->>B: confirm(bookingId, paymentToken)
+  B->>L: verifyHeld(bookingId)
+  B->>P: charge(amount, token, idemKey=bookingId)
+  alt payment ok
+    P-->>B: success(txnId)
+    B->>L: markBooked(seatIds)
+    B->>N: sendTicket(userId, booking)
+    B-->>C: CONFIRMED
+  else payment failed or timed out
+    P-->>B: failure
+    B->>L: release(seatIds)
+    B-->>C: PAYMENT_FAILED
+  end
+```
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>A state machine is only complete when you've considered <strong>every event in every state</strong>. Do the mental table; that's how missing requirements surface.</li>
+<li>Show the <strong>failure path</strong> in sequence diagrams. Interviewers ask "what if payment fails here?" almost every time.</li>
+<li>Timers are events too: "hold expired", "driver didn't accept in 30 s".</li>
+<li>Put transition logic in one place (a <code>transitionTo</code> method with an allowed-transitions table, or the State pattern), never as scattered status assignments.</li>
+<li>Terminal states (Delivered, Refunded, Cancelled) accept no further transitions; say so explicitly.</li>
+</ul></div>
+--
+<p>See the sequence diagram above. The key points to narrate:</p>
+<ol><li>Locking happens for <em>all</em> requested seats atomically, with a TTL.</li>
+<li>The booking is PENDING with an <code>expiresAt</code>.</li>
+<li><code>confirm</code> re-verifies the hold is still owned by this user and unexpired.</li>
+<li>Payment is called <strong>outside</strong> any in-process lock, with the booking ID as the idempotency key.</li>
+<li>Only on success are seats marked BOOKED and the ticket sent (notification can be async).</li></ol>
+--
+```mermaid
+stateDiagram-v2
+  [*] --> CREATED
+  CREATED --> PAID: paymentCaptured
+  CREATED --> CANCELLED: cancel / payment timeout
+  PAID --> SHIPPED: ship(trackingId)
+  PAID --> CANCELLED: cancel / initiate refund
+  SHIPPED --> DELIVERED: deliveredScan
+  SHIPPED --> RETURN_REQUESTED: (if returns allowed)
+  CANCELLED --> REFUNDED: refundSettled [was paid]
+  DELIVERED --> REFUNDED: returnReceived / refund
+  DELIVERED --> [*]
+  REFUNDED --> [*]
+```
+<p>Illegal examples: SHIPPED to CREATED, DELIVERED to SHIPPED, CANCELLED to PAID, any move out of REFUNDED. A CANCELLED order that was never paid is terminal; one that was paid must go to REFUNDED.</p>
+--
+<p>Add an <code>alt</code> branch after <code>charge()</code> (as in the diagram above): on failure or timeout, call <code>SeatLock.release(seatIds)</code>, mark the booking PAYMENT_FAILED, and return an error so the user can retry with the same booking while the hold is still valid. Edge cases to mention:</p>
+<ul><li><strong>Payment timeout (unknown result):</strong> don't release immediately. Keep the booking PENDING_PAYMENT and query the gateway, or wait for its webhook, using the idempotency key. Release only on definite failure or expiry.</li>
+<li><strong>Success after the hold expired:</strong> if the seats are still free, book them; otherwise refund automatically.</li></ul>
+--
+<p><strong>Worth a sequence diagram:</strong> flows that cross 3 or more classes and have a failure path or concurrency issue (book and pay, assign a delivery partner, settle up, matching an order). Usually one or two per round. <strong>Not worth one:</strong> CRUD (add a book, register a user), single-class operations, and flows that are just "the service calls the repository". Spend the time on the class model and the tricky flow instead.</p>
+--
+<p>States: REQUESTED, then DRIVER_ASSIGNED, then DRIVER_ARRIVED, then IN_PROGRESS, then COMPLETED, then PAID. Also CANCELLED (by rider or driver), and NO_DRIVER_FOUND (timeout from REQUESTED).</p>
+<p>Illegal transitions:</p>
+<ul><li>REQUESTED to IN_PROGRESS (no driver)</li>
+<li>COMPLETED to CANCELLED</li>
+<li>IN_PROGRESS to DRIVER_ASSIGNED (reassignment mid-trip)</li>
+<li>CANCELLED to anything</li>
+<li>PAID to anything except a REFUNDED sub-flow</li>
+<li>DRIVER_ASSIGNED to COMPLETED (skipping the trip)</li></ul>
+<p>Guards: the rider can cancel free before DRIVER_ARRIVED plus 2 minutes, then a fee applies; the driver can't cancel once IN_PROGRESS.</p>
+--
+<p>Build the event-by-state table. States: IDLE, HAS_MONEY, DISPENSING, OUT_OF_SERVICE. Events: insertMoney, selectProduct, cancel, dispenseDone, timeout, restock. Asking "what happens on <em>selectProduct</em> in IDLE?" ("prompt for money") or "on <em>insertMoney</em> while DISPENSING?" ("reject and return it") is routine, but "<em>selectProduct</em> in HAS_MONEY when that slot is empty" reveals a missing requirement: refund, or let the user choose again? And "selectProduct when the machine can't make change" reveals another: refuse the sale and keep the user in HAS_MONEY. The empty cells in the table <em>are</em> the missing requirements.</p>
+
+@@ 3.5
+<p>Design the public API <strong>before</strong> implementation: it's the contract your driver, tests and interviewer read. Good signatures:</p>
+<ul><li>use domain types (<code>ShowId</code>, <code>Money</code>), not primitives;</li>
+<li>make failure explicit (<code>std::expected</code>, typed errors);</li>
+<li>are named after intent (<code>holdSeats</code>, not <code>process</code>);</li>
+<li>take what they need, no more.</li></ul>
+<pre><code>class RateLimiter {
+public:
+    virtual ~RateLimiter() = default;
+    // true if the request identified by key may proceed now; consumes a permit if so
+    virtual bool tryAcquire(const ClientKey&amp; key) = 0;
+    // optional richer form for headers like Retry-After
+    virtual Decision check(const ClientKey&amp; key, int permits = 1) = 0;   // {allowed, remaining, retryAfter}
+};</code></pre>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li><strong>DTOs</strong> carry data across a boundary (API request, event payload, CLI input) and have no behaviour. <strong>Domain models</strong> enforce rules. Map between them at the edge; don't let a request DTO become your entity.</li>
+<li>Prefer <em>all-or-nothing</em> semantics for multi-item commands; partial success makes callers write reconciliation code.</li>
+<li>Pass a <code>Clock&amp;</code> into anything time-based instead of calling <code>now()</code> inside: it makes the API testable and the behaviour explicit.</li>
+<li>In C++, signatures also communicate ownership: <code>const T&amp;</code> = read, <code>T&amp;</code> = mutate, <code>T</code> by value = I take a copy or move, <code>std::unique_ptr&lt;T&gt;</code> = you transfer ownership to me.</li>
+<li>Stability: add optional parameters through request objects or overloads; don't change the meaning of existing ones.</li>
+</ul></div>
+--
+<p>Above: <code>tryAcquire(key)</code> for the common case and <code>check(key, permits)</code> returning a <code>Decision {bool allowed; int remaining; Duration retryAfter;}</code>, so the HTTP layer can set <code>X-RateLimit-Remaining</code> and <code>Retry-After</code>. Configuration (limits per key or tier) comes in through the constructor or a <code>LimitPolicy</code>, not per call. Writing this first forces decisions: what the key is (user, IP, API key, or a tuple), whether multi-permit requests are allowed, and what the caller learns on rejection.</p>
+--
+<p><strong>Avoid partial success</strong>: either all requested seats are held or none. Return <code>std::expected&lt;Booking, BookingError&gt;</code>, where the error carries <code>code = SEATS_UNAVAILABLE</code> and <code>unavailable = {seatIds...}</code>, so the client can show exactly which seats were taken and the user can re-pick. Reason: users choose seats as a group (sitting together), and partial bookings create orphaned holds and confusing refunds. If the business explicitly wants "best effort", make it a separate, explicitly named method (<code>holdAvailableSeats</code>) returning both held and rejected lists.</p>
+--
+<ul><li><code>process(order)</code> becomes <code>placeOrder(cart)</code> / <code>chargeOrder(orderId)</code></li>
+<li><code>handle(event)</code> becomes <code>onPaymentCaptured(PaymentCaptured)</code></li>
+<li><code>doWork()</code> becomes <code>expireStaleSeatHolds(now)</code></li>
+<li><code>manage(driver)</code> becomes <code>assignDriver(rideId)</code> / <code>setDriverAvailability(driverId, online)</code></li>
+<li><code>execute(req)</code> becomes <code>settleUp(groupId, payer, payee, amount)</code></li></ul>
+<p>Rule: a verb plus a domain object, specific enough that you can guess the behaviour, its inputs and its failure modes from the name.</p>
+--
+<pre><code>struct SplitInput { UserId user; std::optional&lt;Money&gt; exact; std::optional&lt;double&gt; percent; };
+
+class SplitStrategy {          // EQUAL, EXACT, PERCENT each implement this
+public:
+    virtual ~SplitStrategy() = default;
+    virtual std::expected&lt;std::vector&lt;Split&gt;, SplitError&gt;
+        split(const Money&amp; total, const std::vector&lt;SplitInput&gt;&amp; parts) const = 0;
+};
+
+class ExpenseService {
+public:
+    std::expected&lt;ExpenseId, SplitError&gt;
+    addExpense(GroupId g, UserId paidBy, Money total, SplitType type,
+               const std::vector&lt;SplitInput&gt;&amp; parts, std::string description);
+    std::vector&lt;Balance&gt; balancesOf(UserId u) const;          // who owes u, whom u owes
+    std::vector&lt;Balance&gt; groupBalances(GroupId g) const;
+    std::vector&lt;Transfer&gt; simplifyDebts(GroupId g) const;
+    void settle(GroupId g, UserId from, UserId to, Money amount);
+};</code></pre>
+<p>Errors: <code>EXACT_SUM_MISMATCH</code>, <code>PERCENT_NOT_100</code>, <code>USER_NOT_IN_GROUP</code>, <code>NON_POSITIVE_AMOUNT</code>. Rounding: give the leftover paise to the first participants, deterministically.</p>
+--
+<ul><li><strong>Request objects</strong> instead of long parameter lists: <code>addExpense(AddExpenseRequest)</code>, so new optional fields don't break callers.</li>
+<li><strong>Strategies keyed by an enum or string</strong>, so a new variant is a new key, not a new method.</li>
+<li><strong>Overloads or new methods for new behaviour</strong> rather than changing semantics of existing ones.</li>
+<li><strong>Return result objects</strong> that can grow fields (<code>Decision{allowed, remaining, retryAfter}</code>) rather than a bare bool.</li>
+<li><strong>Keep interfaces narrow</strong>, so additions are additive.</li></ul>
+<p>Stability is a design property you earn in the first 20 minutes.</p>
+--
+<ul><li><strong>DTOs:</strong> at the edges. Parsed CLI or HTTP input (<code>BookSeatsRequest</code>), responses (<code>BookingView</code>), event payloads. Plain structs, serialisable, no invariants beyond shape.</li>
+<li><strong>Domain models:</strong> inside. <code>Booking</code>, <code>ShowSeat</code>, <code>Money</code> with invariants and behaviour.</li>
+<li><strong>Mapping</strong> happens in the controller or application service: validate the DTO, convert to domain types (the <code>ShowId</code> and <code>Money</code> constructors validate), call the domain, map results back.</li></ul>
+<p>In a machine coding round, a separate DTO layer is often overkill; mention it, and keep at least input parsing out of the domain classes.</p>

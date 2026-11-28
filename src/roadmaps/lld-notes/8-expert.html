@@ -1,0 +1,347 @@
+@@ 8.1
+<p>After your design works, interviewers probe <strong>change</strong>: how much code moves when the business changes its mind? Good designs make likely changes additive, keep rules as data where the business owns them, and evolve contracts without breaking consumers.</p>
+<ul><li><strong>Plugin points:</strong> interfaces plus a registry (or a DI container) at each anticipated axis of variation.</li>
+<li><strong>Configuration over code:</strong> numbers and toggles the business changes (rates, limits, feature flags) live in config or a DB, validated at load. Logic stays in code.</li>
+<li><strong>Backward compatibility:</strong> add, don't change: new optional fields, new event versions, tolerant readers.</li></ul>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>Too much configuration becomes an untested programming language. If a "config" needs conditionals and loops, it's code; treat it as a rule engine with tests.</li>
+<li><strong>Event compatibility rules:</strong> only add optional fields; never rename or remove fields, or change their meaning or type; consumers ignore unknown fields. Breaking changes go out as a new event version or type.</li>
+<li>Feature flags need owners and expiry dates; otherwise they rot into permanent branches.</li>
+<li>Speculative generality (interfaces with one implementation "for the future") is a smell. Add seams where the requirements or the domain clearly point.</li>
+</ul></div>
+--
+<pre><code>// 1 new class
+class PayLaterMethod : public PaymentMethod {
+    PayLaterClient&amp; client_;
+public:
+    explicit PayLaterMethod(PayLaterClient&amp; c) : client_(c) {}
+    PaymentResult pay(const Money&amp; m, const IdempotencyKey&amp; k) override { return client_.authorise(m, k); }
+};
+// 1 registration line in main()
+paymentRegistry.add("paylater", [&amp;]{ return std::make_unique&lt;PayLaterMethod&gt;(payLaterClient); });</code></pre>
+<p>Checkout, refunds and reporting go through <code>PaymentMethod</code> and the registry, so nothing else changes. If the method needs extra input (an EMI tenure), it travels in a generic <code>PaymentDetails</code> map or a method-specific DTO parsed by its factory.</p>
+--
+<ul><li><strong>Config:</strong> hourly rates and slab boundaries, free minutes, lost-ticket penalty, spot counts per floor, opening hours, which vehicle types map to which spot types. These are numbers and mappings the business tunes.</li>
+<li><strong>Code:</strong> how a fee is computed from slabs (the algorithm), spot allocation strategies, the ticket lifecycle and validation, concurrency control.</li></ul>
+<p>Validate config at startup (slabs contiguous, rates non-negative) and fail fast on bad config.</p>
+--
+<p>Add it as an <strong>optional</strong> field with a sensible default (<code>deliveryInstructions</code>, absent meaning none). Producers start populating it; consumers that don't know it ignore unknown fields (a tolerant reader), and consumers that need it handle its absence for old events. Never rename or repurpose an existing field. If the change is semantic (an amount moves from rupees to paise), publish a new event version (<code>OrderPlaced.v2</code>) or a new field (<code>amountPaise</code>), dual-write for a migration period, move consumers over, then retire v1. With a schema registry (Avro or Protobuf), enforce backward compatibility in CI.</p>
+--
+<p>Example: BookMyShow.</p>
+<ol><li><strong>"Add a new seat category or pricing rule"</strong> (a recliner premium, weekend pricing): a new <code>PricingRule</code> class registered in config, with no change to booking.</li>
+<li><strong>"Add a new payment method"</strong>: one adapter plus registration.</li>
+<li><strong>"Group bookings with a different hold time"</strong>: the hold TTL becomes a <code>HoldPolicy</code> strategy chosen by booking type, a two-line change in <code>hold()</code> plus the new policy class.</li></ol>
+<p>The skill being tested is predicting changes and showing that each is small.</p>
+--
+<p>Put seams only where (1) the requirements list variants ("cards and UPI"), (2) the domain obviously varies (pricing, payment, notification channels, matching algorithms), or (3) the interviewer hinted. Build only what's needed today behind those seams. Everywhere else, write plain concrete code; refactoring later behind tests is cheap. Say it explicitly: "I'm adding an interface here because pricing will vary; I'm not adding one for the repository of X because nothing suggests it will change."</p>
+--
+<p>Behind the strategy and registry seams, as a <strong>selection policy</strong>: a <code>FeatureFlags</code> interface (injected) consulted in the factory or composition root, for example <code>flags.enabled("slab_pricing", lotId) ? slabPricing : hourlyPricing</code>, or a decorator that routes a percentage of traffic to the new implementation. Business classes don't read flags directly in many places; ideally one decision point per feature. In the class diagram, <code>FeatureFlags</code> is a dependency of the factory or service, not of the entities.</p>
+
+@@ 8.2
+<p>Domain-driven design concepts that show up in senior LLD answers:</p>
+<ul><li><strong>Aggregate:</strong> a cluster of objects changed together through one root (Order plus its OrderItems), and the boundary of a transaction and of an invariant. Other aggregates are referenced by ID.</li>
+<li><strong>Domain event:</strong> something that happened that other parts care about (<code>OrderPlaced</code>, <code>PaymentCaptured</code>), named in the past tense and immutable.</li>
+<li><strong>Value objects</strong> for money, time ranges and identifiers, to kill whole classes of bugs.</li></ul>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li><strong>Keep aggregates small.</strong> A huge aggregate means lock contention and big transactions. Consistency <em>across</em> aggregates is eventual, through events.</li>
+<li>Publish events <em>after</em> the state change commits. Use the transactional outbox (write the event to a table in the same transaction; a relay publishes it) to avoid "saved but never published" or "published but rolled back".</li>
+<li>Money: integer minor units plus a currency; define the rounding mode (banker's or half-up) and who absorbs the rounding difference.</li>
+<li>Time: store UTC instants (<code>std::chrono::sys_time</code>); convert to local time only for display and for business rules defined in local time (show times, quiet hours) using the venue's or user's <code>time_zone</code> (C++20 <code>std::chrono::zoned_time</code>). Use a monotonic clock (<code>steady_clock</code>) for durations and timeouts.</li>
+<li>IDs: opaque, globally unique (UUIDv7 or Snowflake are time-ordered and index-friendly), and strongly typed in code.</li>
+</ul></div>
+--
+<ul><li><strong>Atomic together</strong> (one aggregate or transaction): the seat states for a show and the booking that holds them, for the "no double booking" invariant. Either the <code>Show</code> aggregate holds seat states and bookings reference it, or the booking transaction conditionally updates the <code>show_seats</code> rows. Also a booking's status together with its payment reference.</li>
+<li><strong>Eventually consistent:</strong> sending the ticket email or SMS, loyalty points, analytics counts, the "available seats" number in search listings, and the cache of seat maps. These react to <code>BookingConfirmed</code> events and can lag or retry.</li></ul>
+--
+<pre><code>struct OrderPlaced     { EventId id; OrderId order; UserId user; Money total; Instant at; };
+struct PaymentCaptured { EventId id; OrderId order; PaymentId payment; Money amount; Instant at; };</code></pre>
+<ul><li><code>OrderService</code> publishes <code>OrderPlaced</code> (through an outbox) after saving the order. Reactors: payment initiation (if async), the inventory reservation confirmation, notifications, analytics.</li>
+<li><code>PaymentService</code> publishes <code>PaymentCaptured</code> when the gateway confirms. Reactors: <code>OrderService</code> (moves the order to PAID, idempotently, keyed on event ID), fulfilment (starts packing), notifications, the ledger.</li></ul>
+<p>Publishers don't know their subscribers, and subscribers must be idempotent and tolerate out-of-order delivery (ignore <code>PaymentCaptured</code> for an order already CANCELLED, and trigger a refund instead).</p>
+--
+<ul><li><strong>Money is never a float:</strong> binary floating point can't represent 0.1 exactly, so sums drift (0.1 + 0.2 ≠ 0.3), and rounding errors accumulate across thousands of transactions into real discrepancies and failed reconciliations. Use <code>int64_t</code> paise, or a decimal type with an explicit scale and rounding mode.</li>
+<li><strong>Time zones in a booking:</strong> store show start times as UTC instants plus the venue's IANA time zone (<code>Asia/Kolkata</code>). Display in the venue's zone (not the user's browser zone). Compute rules like "cancellation allowed until 2 hours before the show" on instants. Beware DST in zones that have it (a local time can occur twice or not at all), and store recurring schedules as local time plus zone, expanding to instants per occurrence.</li></ul>
+--
+<ul><li><strong>Order aggregate:</strong> Order plus OrderItems plus the price breakdown snapshot plus delivery address snapshot plus status. Invariants: items non-empty, total = sum of items + fees − discounts, valid status transitions.</li>
+<li><strong>Payment aggregate:</strong> attempts, status and gateway references for the order (referenced by order ID). Its own lifecycle and retries.</li>
+<li><strong>Delivery or Assignment aggregate:</strong> partner, offers, pickup and drop timestamps, live status. It changes at a high rate and independently of the order, so keep it separate to avoid contention.</li>
+<li><strong>Restaurant and Menu aggregate:</strong> availability, prices (orders snapshot prices at placement).</li>
+<li><strong>Partner aggregate:</strong> availability, location (very high write rate, often a separate store).</li></ul>
+<p>They're linked by IDs and events (<code>OrderPlaced</code>, then assignment starts; <code>DeliveryCompleted</code>, then the order becomes DELIVERED).</p>
+--
+<p>Event-driven inside one process is better when: several independent reactions follow one action and the originator shouldn't know them (open for extension); reactions can be slow or fail independently (send them to an async executor or queue so they don't block or roll back the main action); or you want an audit trail. Direct calls are better when the caller needs the result <em>now</em> or the step must be part of the same transaction or invariant; when there's exactly one reaction; and for debuggability (events make control flow harder to follow). Rule: direct calls for the core command, events for the side effects.</p>
+--
+<pre><code>// Every movement = entries that sum to zero across accounts
+// Top-up ₹500:     DR gateway_clearing 500 | CR user_wallet 500
+// Pay merchant 200: DR user_wallet 200     | CR merchant 196 | CR fee_revenue 4
+// Refund 200:      DR merchant 196 | DR fee_revenue 4 | CR user_wallet 200   (new entries; originals untouched)
+struct Entry { TxnId txn; AccountId account; int64_t amountPaise; /* + debit, − credit */ };
+Money balance(AccountId a) = sum of entries for a;   // or a maintained balance column, verified against entries</code></pre>
+<p>Why it makes refunds safe: a refund is new, balanced entries referencing the original transaction, so nothing is mutated or deleted and history is complete. Every transaction balances, so money can't be created or destroyed by a bug without the books visibly not summing to zero. Partial refunds are just smaller reversing entries, with a check that refunded ≤ captured. And reconciliation compares the ledger with gateway and bank statements line by line.</p>
+
+@@ 8.3
+<p>LLD defines classes and their contracts; HLD decides where state lives and how it's distributed. Senior answers show the mapping: aggregates become tables, repository interfaces become DB access, locks become DB constraints and transactions, observers become queues.</p>
+<div class="tbl"><table><thead><tr><th>LLD concept</th><th>Becomes in production</th></tr></thead><tbody>
+<tr><td>In-memory repository</td><td>Postgres or MySQL repository; the interface is unchanged</td></tr>
+<tr><td>Mutex around check-then-act</td><td>Conditional update, unique constraint, <code>SELECT FOR UPDATE</code></td></tr>
+<tr><td>Observer / event bus</td><td>Outbox plus Kafka or SQS; idempotent consumers</td></tr>
+<tr><td>Scheduler thread</td><td>Durable job table or delay queue with leases</td></tr>
+<tr><td>In-memory cache</td><td>Redis with TTL and an invalidation strategy</td></tr>
+</tbody></table></div>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>A repository interface that returns live object graphs (lazy-loaded relations) leaks ORM behaviour. Return aggregates and IDs.</li>
+<li>The transaction boundary belongs in the <strong>application service</strong> (one command = one transaction), not in repositories (too small) or controllers (too far from the logic).</li>
+<li>Don't call external services (payment, email) inside a DB transaction: they hold locks and can't be rolled back. Use reservation states and the outbox.</li>
+<li>Cache-aside invalidation: update the DB, then delete the cache key (not update it) to avoid races; use short TTLs as a backstop.</li>
+</ul></div>
+--
+<p><strong>Ideally none of the repository interfaces change</strong>: the Postgres implementations are new classes. What does change: (1) methods that relied on in-memory atomicity become explicit, for example <code>holdSeats(showId, seatIds, user, until)</code> must be implemented as one transaction or conditional update, and the interface should already express that (not separate <code>get</code> and <code>save</code> calls); (2) error types gain infrastructure failures (timeouts, conflicts); (3) you may add a unit-of-work or transaction abstraction for multi-repository commands; (4) query methods may need pagination. That's why interfaces should be shaped around domain operations, not CRUD on individual objects.</p>
+--
+<pre><code>Result&lt;OrderId&gt; OrderService::placeOrder(const PlaceOrder&amp; cmd) {
+    return tx_.run([&amp;]() -&gt; Result&lt;OrderId&gt; {                   // ---- one DB transaction ----
+        if (auto prev = orders_.findByIdempotencyKey(cmd.key)) return prev-&gt;id();
+        auto hold = inventory_.reserve(cmd.items, clock_.now() + 15min);   // conditional updates
+        if (!hold) return hold.error();
+        Order o = Order::create(cmd, *hold, pricing_.price(cmd));
+        orders_.save(o);
+        outbox_.add(OrderPlaced{o.id(), o.total()});
+        return o.id();
+    });                                                           // ---- commit ----
+    // payment happens after commit (async or a separate call), never inside the transaction
+}</code></pre>
+<p>Inside: the idempotency check, stock reservation, order creation, and the outbox event. Outside: payment and notifications (external calls), handled through states and events.</p>
+--
+<ul><li><strong>Cache:</strong> seat map per show in Redis (<code>seatmap:{showId}</code>), with a short TTL (a few seconds), plus explicit invalidation (delete the key) after every hold, release or booking commit. Or keep a per-show version number and have clients fetch when the version changes.</li>
+<li><strong>Correctness:</strong> the cache is <em>only for display</em>. The hold path always checks the source of truth (a conditional update in the DB), so a stale cache can only cause a failed hold with a clear message ("seat just taken"), never a double booking.</li>
+<li><strong>Delete vs update:</strong> deleting on write avoids racing writers caching stale values; consider a brief lock or single-flight on cache misses to prevent a stampede on hot shows.</li></ul>
+--
+<pre><code>shows(id PK, movie_id, screen_id, start_utc, venue_tz, status)        INDEX (movie_id, start_utc), (screen_id, start_utc)
+seats(id PK, screen_id, row, number, category)                         UNIQUE (screen_id, row, number)
+show_seats(show_id, seat_id, status, holder_user, booking_id, held_until, price,
+           PRIMARY KEY (show_id, seat_id))                             INDEX (show_id, status)
+bookings(id PK, user_id, show_id, status, amount_paise, idempotency_key UNIQUE, created_at, expires_at)
+                                                                       INDEX (user_id, created_at), (status, expires_at) -- expiry sweeper
+booking_seats(booking_id, show_id, seat_id, PRIMARY KEY (booking_id, seat_id), UNIQUE (show_id, seat_id) -- for CONFIRMED only, via partial index)
+payments(id PK, booking_id, gateway, gateway_ref UNIQUE, status, amount_paise, created_at)
+outbox(id PK, aggregate_id, type, payload, created_at, published_at NULL)  INDEX (published_at)</code></pre>
+<p>Hold: <code>UPDATE show_seats SET status='HELD', ... WHERE show_id=? AND seat_id = ANY(?) AND (status='FREE' OR held_until &lt; now())</code>, and require the row count to equal the number of seats.</p>
+--
+<ul><li><strong>Synchronous:</strong> anything the user's response depends on or an invariant needs. Seat hold and confirm, stock reservation, the payment authorisation result shown to the user, idempotency checks.</li>
+<li><strong>Queue (Kafka):</strong> side effects and fan-out, such as notifications, ticket PDF generation, analytics, search index updates, loyalty points, recommendation signals, ledger exports, the email to the theatre. Also slow or unreliable third-party calls with retries.</li></ul>
+<p>Rule: if failure of step X should fail the user's request, it's synchronous; if X can retry later without the user waiting, it goes on the queue (with the outbox for reliability).</p>
+--
+<p><strong>LLD:</strong> inside one service, meaning classes, interfaces, patterns, method contracts, in-process concurrency, error types. <strong>HLD:</strong> across services and machines, meaning data stores, partitioning, replication, caches, queues, load balancers, scaling and availability. Signal that you know the boundary by saying it: "Within this service the design is X. At scale, these repositories map to sharded Postgres by <code>show_id</code>, events go through Kafka, and the seat-map cache is Redis; I'm keeping that out of the class diagram unless you want to go there." Then stop and let the interviewer choose.</p>
+
+@@ 8.4
+<p>Production code spends more lines on failure than on the happy path. The vocabulary interviewers want:</p>
+<ul><li><strong>Timeouts</strong> on every remote call, with deadlines propagated down the call chain.</li>
+<li><strong>Retries</strong> only for transient errors, with exponential backoff and jitter, bounded, and only for idempotent operations (or with idempotency keys).</li>
+<li><strong>Circuit breaker:</strong> stop calling a failing dependency for a while (OPEN), probe it (HALF_OPEN), and resume (CLOSED).</li>
+<li><strong>Bulkheads:</strong> separate pools or limits per dependency, so one slow dependency can't exhaust everything.</li>
+<li><strong>Compensation (saga):</strong> multi-step workflows undo completed steps when a later step fails.</li>
+<li><strong>Fallbacks and degradation:</strong> serve cached or partial results rather than nothing.</li></ul>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>A <strong>timeout is not a failure</strong>: the remote side may have succeeded. That's why payments need status queries and reconciliation, not blind retries.</li>
+<li>Retries multiply load during outages (retry storms). Limit them per request <em>and</em> globally (a retry budget), and never retry at several layers at once.</li>
+<li>Compensations must themselves be idempotent and retryable; some actions can't be undone (an SMS sent), so order the steps with the least reversible last.</li>
+<li>Circuit breakers are per dependency (per endpoint or host), and their state should be observable (metrics).</li>
+</ul></div>
+--
+<ul><li>Each send has a <strong>deterministic idempotency key</strong>: <code>hash(notificationId, channel)</code>.</li>
+<li>Before sending, <code>claim(key)</code> in the delivery log (unique insert); if it already exists with SENT, skip.</li>
+<li>Pass the key to the provider if it supports dedupe (many email and SMS APIs do).</li>
+<li>Retry transient failures (5xx, timeouts) with exponential backoff and jitter, up to N attempts, then dead-letter. Don't retry permanent failures (invalid number).</li>
+<li>On a timeout with unknown outcome, prefer querying the provider's status by message ID before resending. If impossible, accept a small duplicate risk for non-critical messages and say so.</li></ul>
+--
+<pre><code>class CircuitBreakerGateway : public PaymentGateway {        // Decorator around the adapter
+    PaymentGateway&amp; inner_; Clock&amp; clock_; std::mutex m_;
+    enum class S { CLOSED, OPEN, HALF_OPEN } s_ = S::CLOSED;
+    int failures_ = 0; TimePoint openedAt_;
+    const int threshold_ = 5; const Duration coolDown_ = 30s;
+public:
+    ChargeResult charge(const Money&amp; m, const std::string&amp; tok, const std::string&amp; key) override {
+        {   std::lock_guard l(m_);
+            if (s_ == S::OPEN &amp;&amp; clock_.now() - openedAt_ &lt; coolDown_) return ChargeResult::unavailable();
+            if (s_ == S::OPEN) s_ = S::HALF_OPEN;                 // let a probe through
+        }
+        auto r = inner_.charge(m, tok, key);
+        std::lock_guard l(m_);
+        if (r.isInfraFailure()) { if (++failures_ &gt;= threshold_ || s_ == S::HALF_OPEN) { s_ = S::OPEN; openedAt_ = clock_.now(); } }
+        else { failures_ = 0; s_ = S::CLOSED; }
+        return r;
+    }
+};</code></pre>
+<p>In the class diagram it's a <strong>decorator</strong> implementing <code>PaymentGateway</code> and wrapping the concrete adapter, wired in <code>main</code>: <code>CircuitBreakerGateway(TimeoutGateway(RazorpayAdapter))</code>. The service still depends only on <code>PaymentGateway</code>. A production version would allow only one probe in HALF_OPEN and count failures in a rolling window. When open, checkout can fall back to a second gateway (a <code>FailoverGateway</code> composite).</p>
+--
+<p>A <strong>saga</strong>: a <code>TripBookingSaga</code> orchestrator records each completed step durably (BOOK_HOTEL done, with its reservation ID). When the flight booking fails, it executes the compensations for the completed steps in reverse order: <code>hotel.cancel(reservationId)</code>, with an idempotency key, retried until it succeeds (or escalated to a human after N attempts). Then it marks the trip FAILED and refunds any payment. Design choices to mention: order steps so the hardest to undo goes last, use reservation-style APIs (hold, then confirm) where possible so compensation is cheap, and persist saga state so a crash mid-way resumes compensation.</p>
+--
+<ul><li><strong>Location ping ingestion:</strong> drops and delays are tolerated (the latest wins; stale drivers excluded after 30 s without pings).</li>
+<li><strong>Matching finds no driver:</strong> widen the radius, retry, then tell the rider "no cabs" with a retry option.</li>
+<li><strong>Driver doesn't respond to the offer:</strong> timeout and re-offer to the next driver (conditional state transitions).</li>
+<li><strong>Driver app crash mid-trip:</strong> the trip state lives on the server; reconnect resumes it, and the fare uses server-side distance from pings (with gaps interpolated).</li>
+<li><strong>Payment fails at trip end:</strong> mark it unpaid, retry the saved method, add to the rider's outstanding balance, and block new rides until settled.</li>
+<li><strong>Surge service down:</strong> fall back to multiplier 1.0 or the last known value (a fail-safe default).</li>
+<li><strong>Double accept or double request:</strong> idempotency keys on requests; CAS on driver status.</li>
+<li><strong>Notifications fail:</strong> async with retries; never block the trip.</li>
+<li><strong>DB or cache outage:</strong> circuit breakers, read-only degraded mode, and queue writes where safe.</li></ul>
+--
+<p>Model checkout as states with persisted progress: CREATED, then STOCK_RESERVED, then PAYMENT_PENDING, then PAID, then CONFIRMED, plus failure states. Each step is idempotent (keyed by the order ID), each completed step has a compensation (release stock, refund payment), and a recovery job scans for orders stuck in an intermediate state past a timeout and either advances them (payment status query says captured) or compensates. External calls happen outside DB transactions, and events go through the outbox, so a crash at any point leaves a recoverable, consistent state.</p>
+--
+<ul><li><strong>Logs</strong> (structured, sampled): denials with key, rule and remaining quota at DEBUG or sampled INFO; config reloads; backend errors (Redis unreachable) and fail-open activations at WARN.</li>
+<li><strong>Metrics:</strong> requests allowed and denied per rule and route (counters), decision latency (histogram), backend errors and fail-open count, number of active keys (memory), and the top-N throttled keys (for abuse detection).</li>
+<li><strong>Alerts:</strong> a deny-rate spike (abuse or misconfiguration), fail-open active, latency over budget.</li></ul>
+<p>Never log every allowed request at INFO: the limiter is on the hot path.</p>
+
+@@ 8.5
+<p>Testability is a design property: code is testable when its dependencies (I/O, time, randomness, IDs) are injected behind interfaces and its logic is in small deterministic units.</p>
+<div class="tbl"><table><thead><tr><th>Double</th><th>What it is</th><th>Use for</th></tr></thead><tbody>
+<tr><td>Stub</td><td>Returns canned answers</td><td>Feeding inputs ("gateway says declined")</td></tr>
+<tr><td>Fake</td><td>A working lightweight implementation (in-memory repository)</td><td>Realistic behaviour without infrastructure; the most useful in LLD</td></tr>
+<tr><td>Mock</td><td>Pre-programmed with expectations, verifies calls</td><td>Asserting an interaction happened (notify called once)</td></tr>
+<tr><td>Spy</td><td>Records calls for later assertions</td><td>Checking what was sent without strict expectations</td></tr>
+</tbody></table></div>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>Prefer <strong>fakes and state-based assertions</strong> (check the resulting state) over mocks with interaction expectations, which break on refactoring.</li>
+<li>Inject a <code>Clock</code> (and <code>IdGenerator</code>, RNG). Any <code>std::chrono::system_clock::now()</code> inside business logic is untestable time.</li>
+<li>In C++, test doubles need virtual interfaces (or template injection). GoogleMock's <code>MOCK_METHOD</code> requires a virtual method.</li>
+<li>Concurrency tests are probabilistic: run them many times and under ThreadSanitizer.</li>
+</ul></div>
+--
+<pre><code>class FakeClock : public Clock {
+    TimePoint now_;
+public:
+    explicit FakeClock(TimePoint t) : now_(t) {}
+    TimePoint now() const override { return now_; }
+    void advance(Duration d) { now_ += d; }
+};
+TEST(BookingService, holdsAndConfirms) {
+    FakeClock clock{at("2026-11-28T10:00:00Z")};
+    InMemoryShowSeatRepo seats; InMemoryBookingRepo bookings; FakeGateway pay;
+    seats.seed(show1, {A1, A2, A3});
+    BookingService svc(seats, bookings, pay, clock);
+
+    auto b = svc.hold(show1, {A1, A2}, alice);
+    ASSERT_TRUE(b);
+    EXPECT_EQ(seats.statusOf(show1, A1), SeatStatus::HELD);
+    auto c = svc.confirm(b-&gt;id(), token);
+    ASSERT_TRUE(c);
+    EXPECT_EQ(bookings.get(b-&gt;id()).status(), BookingStatus::CONFIRMED);
+    EXPECT_EQ(pay.charged.size(), 1u);
+}</code></pre>
+--
+<p>Inject a <code>Clock</code> and advance it:</p>
+<pre><code>TEST(SeatHold, expiresAfterTenMinutes) {
+    FakeClock clock{t0}; BookingService svc(..., clock);
+    auto b = svc.hold(show1, {A1}, alice);
+    clock.advance(10min + 1s);
+    EXPECT_FALSE(svc.confirm(b-&gt;id(), token));                 // HOLD_EXPIRED
+    EXPECT_TRUE(svc.hold(show1, {A1}, bob));                    // seat free again (lazy expiry)
+}</code></pre>
+<p>If a background sweeper exists, make it a method (<code>expireHolds(now)</code>) the test can call directly, rather than a thread with real sleeps. Configurable TTLs in config also help integration tests.</p>
+--
+<pre><code>TEST(BookingConcurrency, exactlyOneOfHundredWins) {
+    for (int run = 0; run &lt; 200; ++run) {
+        auto env = makeService();                                 // fresh fakes, thread-safe repos
+        std::latch start(100); std::atomic&lt;int&gt; ok{0}, conflict{0};
+        {
+            std::vector&lt;std::jthread&gt; ts;
+            for (int i = 0; i &lt; 100; ++i)
+                ts.emplace_back([&amp;, i]{
+                    start.arrive_and_wait();                      // release all at once
+                    auto r = env.svc.hold(show1, {A1}, UserId(i));
+                    (r ? ok : conflict)++;
+                });
+        }                                                         // join
+        ASSERT_EQ(ok.load(), 1);
+        ASSERT_EQ(conflict.load(), 99);
+        ASSERT_EQ(env.seats.statusOf(show1, A1), SeatStatus::HELD);
+    }
+}</code></pre>
+<p>Run it under <code>-fsanitize=thread</code> too. Against a real DB, the same test validates the conditional update or unique constraint.</p>
+--
+<ol><li><strong>Split calculation with rounding</strong>: ₹100 three ways gives 33.34 + 33.33 + 33.33, and the splits always sum to the total, for every split type. Money bugs are the costliest.</li>
+<li><strong>Validation failures</strong>: exact sums that don't match, percentages not totalling 100, users not in the group. These protect the invariants.</li>
+<li><strong>Balance and simplification correctness</strong>: after a sequence of expenses and settlements, net balances sum to zero, and the simplified transfers reproduce the same net balances.</li></ol>
+<p>These cover the riskiest logic (money and invariants) and are cheap and deterministic.</p>
+--
+<ul><li><strong>Static calls and singletons:</strong> hidden dependencies you can't replace, so tests hit real infrastructure or share global state.</li>
+<li><strong><code>new</code> everywhere (concrete construction inside logic):</strong> you can't inject fakes, so a unit test drags in the DB, network and clock.</li>
+<li><strong>Direct <code>now()</code> and random calls:</strong> non-deterministic tests, and waiting for time to pass.</li>
+<li><strong>Big classes with many responsibilities:</strong> huge setup per test.</li></ul>
+<p>The fix is the same each time: dependency injection of interfaces, small classes, and pure functions for rules.</p>
+--
+<ul><li><strong>Stub:</strong> returns fixed data so the code under test can proceed (the gateway always declines).</li>
+<li><strong>Mock:</strong> has expectations about how it's called, verified by the framework (<code>EXPECT_CALL(notifier, send(alice, _)).Times(1)</code>).</li>
+<li><strong>Fake:</strong> a working simplified implementation (an in-memory repository, a fake clock).</li>
+<li><strong>Spy:</strong> a real or simple object that records calls for later assertions.</li></ul>
+<p>I reach for <strong>fakes</strong> most: they make tests read like real usage and survive refactoring; mocks only where the interaction itself is the behaviour (exactly one notification sent).</p>
+
+@@ 8.6
+<p>Security bugs in LLD are design bugs: trusting the client, checking permissions in the wrong layer, and losing the trail of who did what.</p>
+<ul><li><strong>Authorisation in the domain:</strong> who may do what is a business rule. Enforce it in the application service or domain (a policy object), not only in the UI or controller.</li>
+<li><strong>Trust boundaries:</strong> everything from the client is untrusted: IDs, prices, quantities, roles. Recompute and re-check on the server.</li>
+<li><strong>Auditability:</strong> append-only records of security- and money-relevant actions: actor, action, target, before and after, time, request ID.</li></ul>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li><strong>IDOR</strong> (insecure direct object reference): <code>GET /bookings/123</code> must check the booking belongs to the caller. The most common real-world API bug.</li>
+<li>Check authorisation <em>after</em> loading the resource, and on every path (including bulk and export endpoints).</li>
+<li>Avoid mass assignment: don't bind request JSON straight onto entities (a <code>role</code> or <code>price</code> field sneaks in). Use explicit DTOs.</li>
+<li>Rate limit sensitive operations (login, OTP, coupon redemption) per user <em>and</em> per IP or device.</li>
+<li>Log identifiers, not secrets: no card numbers, OTPs or tokens in logs.</li>
+</ul></div>
+--
+<p>In the <strong>application or domain layer</strong>, through a policy: <code>ExpenseService::deleteExpense(actor, expenseId)</code> loads the expense and its group, then calls <code>groupPolicy.canDeleteExpense(actor, group, expense)</code> (admin, or the expense's creator within 24 hours, for example) and returns <code>FORBIDDEN</code> otherwise. The controller authenticates (who is the actor) but doesn't decide. That way the rule holds for every entry point (API, admin tool, batch job) and is unit-testable. The UI hiding the button is a convenience, not security.</p>
+--
+<ul><li><strong>Price, seat category price, fees, taxes, discount amounts and totals:</strong> recompute from the server's pricing and show data.</li>
+<li><strong>User ID:</strong> take it from the authenticated session or token, never from the body.</li>
+<li><strong>Seat availability and status:</strong> re-check at hold time.</li>
+<li><strong>Coupon validity:</strong> re-evaluate rules and usage limits server-side.</li>
+<li><strong>Show time and whether booking is still open:</strong> server clock.</li>
+<li><strong>Seat count limits</strong> and that the seats belong to that show's screen.</li></ul>
+<p>The client may send seat IDs, a show ID, a coupon <em>code</em> and an idempotency key, and the server validates all of them.</p>
+--
+<pre><code>class AuditingWallet : public WalletService {           // decorator: business logic stays clean
+    WalletService&amp; inner_; AuditLog&amp; audit_; RequestContext&amp; ctx_;
+public:
+    Result debit(AccountId a, Money m, IdempotencyKey k) override {
+        auto before = inner_.balance(a);
+        auto r = inner_.debit(a, m, k);
+        audit_.append({ctx_.actor(), "wallet.debit", a, m, before, inner_.balance(a), r.status(), ctx_.requestId(), clock_.now()});
+        return r;
+    }
+};</code></pre>
+<p>Alternatives: publish domain events and have an audit subscriber persist them, or derive the audit trail from the double-entry ledger plus the transaction table (who initiated, through which channel). The audit store is append-only, protected from modification (separate permissions, or hash chaining), and retained per compliance rules.</p>
+--
+<p>Two common flaws, framed from pentest experience:</p>
+<ol><li><strong>Broken object-level authorisation (IDOR):</strong> <code>getBooking(bookingId)</code> or <code>cancelOrder(orderId)</code> doesn't check ownership, so any logged-in user can read or cancel others' data by changing the ID. Fix: load, then authorise against the actor, in the service, for every operation (and use non-guessable IDs as defence in depth).</li>
+<li><strong>Trusting client-computed values:</strong> the cart sends <code>price</code> or <code>discount</code> and the server uses it, or the coupon's per-user limit is checked in the UI only. Fix: recompute server-side, and enforce limits atomically (a unique constraint on <code>(coupon, user)</code>).</li></ol>
+<p>Also worth mentioning: missing rate limits on OTP or login, and secrets or PII in logs.</p>
+--
+<ul><li>Never accept prices from the client. The cart stores SKUs and quantities; the server prices them at checkout from the catalogue and current offers, and the order stores that server-computed snapshot.</li>
+<li>If the client showed a price, send a <strong>signed quote</strong> (a server-issued quote ID with expiry, or an HMAC over the line items and prices) and verify it or re-price at checkout; if the price changed, ask the user to confirm.</li>
+<li>Validate quantities (positive, within limits) and that the coupon applies, server-side.</li>
+<li>Log mismatches between client-displayed and server totals as a fraud signal.</li></ul>
+--
+<p>At the <strong>edge</strong> (API gateway or middleware) for coarse protection: per IP, per API key, per route; it rejects early and cheaply. In the <strong>application layer</strong> for business limits that need domain knowledge: OTP sends per user per hour, coupon redemptions, withdrawals per day, through a <code>RateLimiter</code> interface injected into those services. Not in the domain entities themselves. In the class diagram, an HTTP middleware decorator plus a limiter dependency of specific services.</p>
+
+@@ 8.7
+<p>Senior signal is mostly communication: stating trade-offs, steering time to what matters, and handling disagreement and uncertainty well.</p>
+<ul><li><strong>Trade-off template:</strong> "I chose X over Y because Z. It costs W. I'd revisit if V."</li>
+<li><strong>Signposting:</strong> say what you're about to do, and summarise at transitions ("Requirements done; now entities").</li>
+<li><strong>Checkpoints:</strong> every 10–15 minutes ask whether to go deeper somewhere.</li></ul>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li>Silence while coding is fine in machine coding rounds, but narrate decisions briefly ("adding a strategy here because...").</li>
+<li>Don't argue for a pattern; argue from the requirement it serves, and offer the simpler alternative.</li>
+<li>"I don't know, but here's how I'd reason about it" beats bluffing every time.</li>
+</ul></div>
+--
+<p>"I chose a per-show lock over per-seat locks because contention is within a show and it keeps multi-seat holds deadlock-free; it costs some parallelism when thousands book the same show at once; I'd move to per-seat locks in sorted order, or DB conditional updates, if one show became a hotspot."</p>
+--
+<p>Good moments: after the class diagram is agreed, after the core flow runs, and when you have 10–15 minutes left. Phrase it as a choice with your recommendation: "The core flow works. I can go deeper on concurrency (two users booking the same seat) or on extensibility (adding pricing rules). I'd suggest concurrency since it's the main risk. Which would you prefer?" This shows you know what matters and respects their agenda.</p>
+--
+<p>Acknowledge, explain the force behind it, and offer to simplify: "Fair point. I added it because pricing rules looked likely to change; with one rule, a function is simpler. Shall I inline it? It's a two-minute change, and I can reintroduce the interface when a second rule appears." Agree where they're right, stay concrete, and let the requirement decide, not ego.</p>
+--
+<p>Record a 5-minute explanation of one Phase 6 design, then listen for: filler ("basically", "like"), vague words ("handle", "manage", "stuff"), unexplained jumps, and missing trade-offs. Rewrite the script with a structure (requirements, entities, key patterns with reasons, the tricky flow, concurrency, extension) and record again. Two or three iterations make a noticeable difference.</p>
+--
+<p>Say so plainly, then reason aloud: "I haven't implemented that before. Here's how I'd think about it: the constraints are A and B, so I'd consider X or Y, and I'd lean towards X because..." Ask a clarifying question if it helps. Interviewers grade the reasoning; bluffing a specific fact is risky and obvious.</p>
+--
+<p>A 2-minute wrap-up: "To summarise, the core entities are X, Y and Z; the extension points are pricing and payment behind strategies; concurrency is handled by seat holds with expiry and conditional updates; failures are compensated by releasing holds and refunding through idempotent calls. With more time I'd add persistence behind the repositories, metrics on hold expiry, and tests for the pricing rules." It's short, structured, honest about gaps, and ends on what you'd do next.</p>

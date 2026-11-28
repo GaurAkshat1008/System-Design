@@ -54,6 +54,45 @@ PAGES = {
 }
 
 
+# Study pages: the same Markdown, split by difficulty, with notes from roadmaps/<key>-notes and hidden answers.
+STUDY = {
+    "lld": [
+        dict(n=1, out="lld-1-basic.html", tag="Basic", title="LLD Level 1: OOP and SOLID", phases={1, 2},
+             lede="Encapsulation, invariants, inheritance vs composition, polymorphism, class relationships and error design, then the five SOLID principles and the supporting ones, each with study notes, must-know nuances and hidden answers in C++.",
+             meta=[("Phases", "1 and 2"), ("Time", "about 8 days"), ("Next", "Level 2: Intermediate")]),
+        dict(n=2, out="lld-2-intermediate.html", tag="Intermediate", title="LLD Level 2: Modelling and design patterns", phases={3, 4},
+             lede="Turning a one-line prompt into requirements, entities, UML, sequence and state diagrams and method signatures, then the creational, structural and behavioural patterns with C++ code and when not to use them.",
+             meta=[("Phases", "3 and 4"), ("Time", "about 12 days"), ("Next", "Level 3: Concurrency")]),
+        dict(n=3, out="lld-3-concurrency.html", tag="Concurrency", title="LLD Level 3: Concurrency and thread safety", phases={5},
+             lede="Races, memory visibility, deadlock, mutexes, read-write and optimistic locking, atomics, blocking queues, thread pools and futures, the classic problems, and the distributed versions: Redis locks, row locks and idempotency keys.",
+             meta=[("Phase", "5"), ("Time", "about 6 days"), ("Next", "Level 4: Advanced")]),
+        dict(n=4, out="lld-4-advanced.html", tag="Advanced", title="LLD Level 4: The 26 classic problems and machine coding", phases={6, 7},
+             lede="Worked solutions for 26 interview problems, from parking lot to order matching, each with requirements, classes, patterns, core C++ code, the concurrency risk and the twist, then how to run a 90-minute machine coding round.",
+             meta=[("Phases", "6 and 7"), ("Time", "about 18 days"), ("Next", "Level 5: Expert")]),
+        dict(n=5, out="lld-5-expert.html", tag="Expert", title="LLD Level 5: What gets probed after your design works", phases={8},
+             lede="Extensibility, aggregates and domain events, persistence and the LLD–HLD boundary, failure handling, testability, security by design and communicating like a senior engineer.",
+             meta=[("Phase", "8"), ("Time", "about 6 days"), ("Next", "Mock interviews")]),
+    ],
+}
+
+
+# Published Claude artifacts for each page; links use these, and build.py --web maps them back to local files.
+ART = {
+    "lld-roadmap.html": "https://claude.ai/artifact/N2NVYCQFUwPRkTRrtumVec",
+    "lld-1-basic.html": "https://claude.ai/artifact/29F6JVcmbu1BKH1KLeDQSN",
+    "lld-2-intermediate.html": "https://claude.ai/artifact/52sWDnqvizV36q7R7uAc7p",
+    "lld-3-concurrency.html": "https://claude.ai/artifact/RFFPGmUrkTRC6XbFqDrnGG",
+    "lld-4-advanced.html": "https://claude.ai/artifact/NztAWHGkhejQrgCwJAESJq",
+    "lld-5-expert.html": "https://claude.ai/artifact/AZ3JzVM4n7qD9i3aTGbiCA",
+}
+
+
+def to_artifacts(page):
+    for local, url in ART.items():
+        page = page.replace(f'href="{local}"', f'href="{url}"')
+    return page
+
+
 def slug(s):
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")[:40]
 
@@ -67,6 +106,37 @@ def inline(s):
     s = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", s)
     s = re.sub(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?!\w)", r"<em>\1</em>", s)
     return re.sub(r"\x00(\d+)\x00", lambda m: f"<code>{html.escape(codes[int(m.group(1))])}</code>", s)
+
+
+def frag(t):
+    """Notes fragment: HTML with ```fenced``` code (escaped here) and `inline code`."""
+    parts = re.split(r"^```(\w*)\n(.*?)^```[ \t]*$", t, flags=re.M | re.S)
+    out = []
+    for i in range(0, len(parts), 3):
+        out.append(re.sub(r"`([^`\n]+)`", lambda m: f"<code>{html.escape(m.group(1), quote=False)}</code>", parts[i]))
+        if i + 1 < len(parts):
+            lang, code = parts[i + 1], parts[i + 2].rstrip()
+            if lang == "mermaid":
+                out.append(f'<pre class="mermaid">{html.escape(code, quote=False)}</pre>')
+            else:
+                out.append(f"<pre><code>{html.escape(code, quote=False)}</code></pre>")
+    return "".join(out).strip()
+
+
+def load_notes(key):
+    """roadmaps/<key>-notes/*.html: '@@ <id>' starts a topic; '--' lines split theory from answers, in question order."""
+    notes = {}
+    d = ROOT / "roadmaps" / f"{key}-notes"
+    for f in sorted(d.glob("*.html")) if d.exists() else []:
+        parts = re.split(r"^@@ (\S+)[^\n]*\n", f.read_text(), flags=re.M)
+        for j in range(1, len(parts), 2):
+            chunks = re.split(r"^--[ \t]*$", parts[j + 1], flags=re.M)
+            notes[parts[j]] = [frag(c) for c in chunks]
+    return notes
+
+
+def answer(a):
+    return f'<details class="ans"><summary>Answer</summary><div class="a">{a}</div></details>' if a else ""
 
 
 def toc_label(h):
@@ -96,15 +166,30 @@ def plan_html(p):
     return f'<figure class="plan" style="margin-inline:0"><p class="plan-title">{p["title"]}</p><p class="plan-sub">{p["sub"]}</p>{grid}</figure>'
 
 
-def convert(md, cfg, key):
+class Sink(list):
+    """A list that drops appends while .on is False (sections not on this page)."""
+    on = True
+
+    def append(self, x):
+        if self.on:
+            super().append(x)
+
+
+def convert(md, cfg, key, phases=None, study=False):
+    """phases: Phase numbers to keep (None keeps every section). study: attach notes and answers."""
     lines = md.splitlines()
-    out, toc = [], []
+    out, toc = Sink(), Sink()
     n = 0
     sec_id = None
     ids = {"cb": 0, "st": 0}
     i = 0
     open_sec = False
     group_done = set()
+    notes = load_notes(key) if study else {}
+    topic, queue, in_tq = None, [], False
+
+    def next_answer():
+        return answer(queue.pop(0)) if queue else ""
 
     def group_for(h):
         if h.startswith("Phase"):
@@ -123,6 +208,12 @@ def convert(md, cfg, key):
             g = group_for(h)
             if open_sec:
                 out.append("</section>")
+            pm = re.match(r"Phase (\d+)", h)
+            out.on = toc.on = phases is None or (pm is not None and int(pm.group(1)) in phases)
+            open_sec = out.on
+            if not out.on:
+                i += 1
+                continue
             if g not in group_done:
                 group_done.add(g)
                 out.append(f'<div class="part-label">{g}</div>')
@@ -132,13 +223,29 @@ def convert(md, cfg, key):
             lab = toc_label(h)
             toc.append(f'<li><a href="#{sec_id}" data-sec="{sec_id}"><span class="n">{n:02d}</span><span>{html.escape(lab)}</span></a></li>')
             out.append(f'<section id="{sec_id}" data-toc="{html.escape(lab)}"><h2><span class="num">§{n:02d}</span>{inline(h)}</h2>')
-            open_sec = True
+            if pm and not study and key in STUDY:
+                lv = next(l for l in STUDY[key] if int(pm.group(1)) in l["phases"])
+                out.append(f'<p class="study-link"><a href="{lv["out"]}">Study notes, answers and worked solutions: Level {lv["n"]} · {lv["tag"]} →</a></p>')
+            topic, queue, in_tq = None, [], False
             i += 1
             continue
         if ln.startswith("### "):
-            out.append(f"<h3>{inline(ln[4:].strip())}</h3>")
+            h3 = ln[4:].strip()
+            m = re.match(r"(\d+\.\d+) ", h3)
+            if study and m:
+                tid = "t" + m.group(1).replace(".", "-")
+                out.append(f'<h3 id="{tid}">{inline(h3)}</h3>')
+                toc.append(f'<li class="sub"><a href="#{tid}">{inline(h3)}</a></li>')
+            else:
+                out.append(f"<h3>{inline(h3)}</h3>")
+            topic, queue, in_tq = (m.group(1) if m else None), [], False
+            if topic in notes:
+                theory, *queue = notes[topic]
+                out.append(f'<div class="notes">{theory}</div><h4 class="sub">Check yourself</h4>')
             i += 1
             continue
+        if ln.strip() == "Topic questions:":
+            in_tq = True
         if re.fullmatch(r"\*\*[^*]+\*\*", ln.strip()) or ln.strip() == "Topic questions:":
             out.append(f'<h4 class="sub">{inline(ln.strip().strip("*").rstrip(":"))}</h4>')
             i += 1
@@ -152,7 +259,8 @@ def convert(md, cfg, key):
             while i < len(lines) and re.match(r"- \[[ x]\] ", lines[i]):
                 ids["cb"] += 1
                 cid = f"{key}-t{ids['cb']}"
-                items.append(f'<li><input type="checkbox" id="{cid}"><label for="{cid}">{inline(lines[i][6:])}</label></li>')
+                a = next_answer() if "— Q:" in lines[i] else ""
+                items.append(f'<li><input type="checkbox" id="{cid}"><div class="ci"><label for="{cid}">{inline(lines[i][6:])}</label>{a}</div></li>')
                 i += 1
             out.append('<ul class="checks">' + "".join(items) + "</ul>")
             continue
@@ -160,7 +268,8 @@ def convert(md, cfg, key):
             ordered = bool(re.match(r"\d+\. ", ln))
             items = []
             while i < len(lines) and re.match(r"(- |\d+\. )", lines[i]):
-                items.append("<li>" + inline(re.sub(r"^(- |\d+\. )", "", lines[i])) + "</li>")
+                a = next_answer() if (in_tq and ordered) else ""
+                items.append("<li>" + inline(re.sub(r"^(- |\d+\. )", "", lines[i])) + a + "</li>")
                 i += 1
             tag = "ol" if ordered else "ul"
             out.append(f"<{tag}>{''.join(items)}</{tag}>")
@@ -194,6 +303,13 @@ def convert(md, cfg, key):
                         tds.append(f"<td>{inline(c)}</td>")
                 trs.append("<tr>" + "".join(tds) + "</tr>")
             out.append(f'<div class="tbl"><table><thead><tr>{th}</tr></thead><tbody>{"".join(trs)}</tbody></table></div>')
+            if "Twist question to answer" in head and "P1" in notes:
+                out.append('<h3>Worked solutions</h3><p>Design it yourself first, then open a solution to check your requirements, classes, patterns, core code and the twist.</p>')
+                pi = head.index("Problem")
+                for r in body:
+                    pid = "P" + r[head.index("#")]
+                    if pid in notes:
+                        out.append(f'<details class="q sol" id="sol-{pid[1:]}"><summary><span class="pn">{pid[1:]}</span> {inline(r[pi])}</summary><div class="a">{"".join(notes[pid])}</div></details>')
             continue
         if ln.strip():
             out.append(f"<p>{inline(ln.strip())}</p>")
@@ -201,6 +317,14 @@ def convert(md, cfg, key):
     if open_sec:
         out.append("</section>")
     return "\n".join(out), "".join(toc), n, ids
+
+
+def levels_nav(key):
+    """Overview page: links to the study pages, in order."""
+    if key not in STUDY:
+        return ""
+    links = "".join(f'<a href="{l["out"]}"><span class="n">{l["n"]}</span>{l["tag"]}</a>' for l in STUDY[key])
+    return f'<p class="levels-lead">Study notes, C++ code and hidden answers, by level:</p><nav class="levels" aria-label="Study levels">{links}</nav>'
 
 
 def build(key):
@@ -211,6 +335,7 @@ def build(key):
     meta = "".join(f"<div><dt>{a}</dt><dd>{b}</dd></div>" for a, b in cfg["meta"])
     page = f"""<title>{cfg['title']}</title>
 <meta name="claude:viewport-fit-sides" content="cover">
+<meta name="roadmap-store" content="{cfg['title']}">
 {FONTS}
 <style>{CSS}</style>
 <header class="masthead">
@@ -218,6 +343,7 @@ def build(key):
   <h1>{cfg['title']}</h1>
   <p class="lede">{cfg['lede']}</p>
   <dl class="meta-row">{meta}<div><dt>Sections</dt><dd>{n}</dd></div></dl>
+  {levels_nav(key)}
   <div class="progress"><div class="bar"><i id="pbar"></i></div><span id="ptext">0 of {total} topics and problems done</span></div>
 </header>
 <div class="layout">
@@ -229,10 +355,51 @@ def build(key):
 <footer class="foot">System Design Course · {cfg['tag']} · Tick topics and set each problem's status as you go; progress is saved in this browser only.</footer>
 <script>{JS}</script>
 """
-    (OUT / cfg["out"]).write_text(page)
+    (OUT / cfg["out"]).write_text(to_artifacts(page))
     print(cfg["out"], n, "sections,", ids["cb"], "checkboxes,", ids["st"], "problems,", len(page) // 1024, "KB")
+
+
+def build_study(key):
+    cfg, levels = PAGES[key], STUDY[key]
+    md = (ROOT / "roadmaps" / cfg["src"]).read_text()
+    for idx, lv in enumerate(levels):
+        body, toc, n, _ = convert(md, cfg, key, phases=lv["phases"], study=True)
+        total = body.count('type="checkbox"') + body.count('class="status"')
+        meta = "".join(f"<div><dt>{a}</dt><dd>{b}</dd></div>" for a, b in lv["meta"])
+        steps = "".join(
+            f'<a href="{l["out"]}"{" aria-current=page" if l is lv else ""}><span class="n">{l["n"]}</span>{l["tag"]}</a>' for l in levels)
+        prev = f'<a href="{levels[idx - 1]["out"]}">← Level {levels[idx - 1]["n"]}: {levels[idx - 1]["tag"]}</a>' if idx else f'<a href="{cfg["out"]}">← Roadmap overview</a>'
+        nxt = f'<a href="{levels[idx + 1]["out"]}">Level {levels[idx + 1]["n"]}: {levels[idx + 1]["tag"]} →</a>' if idx + 1 < len(levels) else f'<a href="{cfg["out"]}">Roadmap overview →</a>'
+        page = f"""<title>{lv['title']}</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="roadmap-store" content="{cfg['title']}">
+{FONTS}
+<style>{CSS}</style>
+<header class="masthead">
+  <div class="crumbs"><span>System Design Course</span><a href="{cfg['out']}">{cfg['tag']}</a><span class="lvl">Level {lv['n']} of {len(levels)}</span><span>{lv['tag']}</span></div>
+  <h1>{lv['title']}</h1>
+  <p class="lede">{lv['lede']}</p>
+  <nav class="levels" aria-label="LLD levels">{steps}</nav>
+  <dl class="meta-row">{meta}<div><dt>Sections</dt><dd>{n}</dd></div></dl>
+  <div class="progress"><div class="bar"><i id="pbar"></i></div><span id="ptext">0 of {total} topics and problems done</span></div>
+</header>
+<div class="layout">
+  <nav class="toc" aria-label="Contents"><details open id="toc-details"><summary>Contents</summary><ol>{toc}</ol></details></nav>
+  <article>
+<div class="callout tip"><span class="lbl">How to study this page</span><p>Read a topic's notes, then answer every question under <b>Check yourself</b> out loud or on paper before opening its <b>Answer</b>. Tick a subtopic only when you got it without peeking. Ticks are shared with the roadmap overview.</p></div>
+{body}
+<nav class="pager">{prev}{nxt}</nav>
+  </article>
+</div>
+<footer class="foot">System Design Course · {cfg['tag']} · Level {lv['n']} of {len(levels)} · Progress is saved in this browser only.</footer>
+<script>{JS}</script>
+"""
+        (OUT / lv["out"]).write_text(to_artifacts(page))
+        print(lv["out"], n, "sections,", total, "items,", len(page) // 1024, "KB")
 
 
 if __name__ == "__main__":
     for k in PAGES:
         build(k)
+    for k in STUDY:
+        build_study(k)

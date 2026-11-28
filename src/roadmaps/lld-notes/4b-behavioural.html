@@ -1,0 +1,285 @@
+@@ 4.3
+<p>Behavioural patterns organise <strong>who does what and who tells whom</strong>. Four of them (Strategy, Observer, State and Chain of Responsibility) appear in most LLD rounds; learn their code shapes cold.</p>
+<div class="grid2">
+<div><h4>Strategy</h4><p>A family of interchangeable algorithms behind one interface; the <em>client</em> picks one. Examples: fee rules, split types, matching algorithms.</p></div>
+<div><h4>State</h4><p>The object's behaviour changes with its internal state; the <em>state objects</em> drive transitions. Examples: vending machine, order lifecycle.</p></div>
+<div><h4>Observer</h4><p>A subject notifies subscribers of changes without knowing who they are. Examples: price alerts, order events, live scores.</p></div>
+<div><h4>Chain of Responsibility</h4><p>A request passes along handlers; each handles it, partly handles it, or passes it on. Examples: ATM notes, validation pipelines, middleware.</p></div>
+</div>
+<pre><code>// Observer, thread-safe and leak-safe enough for interviews
+template &lt;class Event&gt;
+class Subject {
+public:
+    using Handler = std::function&lt;void(const Event&amp;)&gt;;
+    using Token = uint64_t;
+    Token subscribe(Handler h) { std::lock_guard l(m_); subs_.emplace(++next_, std::move(h)); return next_; }
+    void unsubscribe(Token t) { std::lock_guard l(m_); subs_.erase(t); }
+    void publish(const Event&amp; e) {
+        std::vector&lt;Handler&gt; copy;
+        { std::lock_guard l(m_); for (auto&amp; [_, h] : subs_) copy.push_back(h); }   // don't call out under the lock
+        for (auto&amp; h : copy) {
+            try { h(e); } catch (...) { /* log; one bad subscriber must not stop the others */ }
+        }
+    }
+private:
+    std::mutex m_; Token next_ = 0;
+    std::map&lt;Token, Handler&gt; subs_;
+};</code></pre>
+<div class="callout warn"><span class="lbl">Nuances you must know</span><ul>
+<li><strong>Observer pitfalls:</strong> calling subscribers while holding a lock (deadlock if a subscriber calls back in), one slow subscriber blocking the publisher (use a queue or executor for async delivery), lapsed listeners that keep dangling references (always offer <code>unsubscribe</code>, or hold <code>weak_ptr</code>s), and an exception in one subscriber killing the loop.</li>
+<li>Delivery order and guarantees: in-process observer is synchronous and best-effort. Once you need durability or retries, it's a message queue.</li>
+<li><strong>State vs Strategy:</strong> same diagram; different control. Strategy is chosen from outside and rarely changes; State objects switch the context's state themselves as events arrive.</li>
+<li><strong>Command</strong> for undo must capture enough to reverse (the old value), not just the action. Some commands aren't reversible (sending an email): say so.</li>
+<li>Template Method uses inheritance (the base class calls hooks); Strategy uses composition. Prefer Strategy when steps vary independently.</li>
+<li>Iterator in C++ means providing <code>begin()</code>/<code>end()</code> (or a C++20 range); then range-for and algorithms just work.</li>
+<li>Visitor needs double dispatch; in modern C++, <code>std::variant</code> plus <code>std::visit</code> is often the simpler closed-set alternative.</li>
+</ul></div>
+--
+<pre><code>class SplitStrategy {
+public:
+    virtual ~SplitStrategy() = default;
+    virtual std::vector&lt;Split&gt; split(Money total, const std::vector&lt;Participant&gt;&amp; ps) const = 0;
+};
+class EqualSplit   : public SplitStrategy { /* total / n, leftover paise to first ones */ };
+class ExactSplit   : public SplitStrategy { /* validate sum == total */ };
+class PercentSplit : public SplitStrategy { /* validate sum == 100, round, fix remainder */ };
+
+class ExpenseService {
+    std::unordered_map&lt;SplitType, std::unique_ptr&lt;SplitStrategy&gt;&gt; strategies_;
+public:
+    Expense add(Money total, SplitType t, const std::vector&lt;Participant&gt;&amp; ps) {
+        auto splits = strategies_.at(t)-&gt;split(total, ps);   // chosen at runtime per request
+        return Expense{total, std::move(splits)};
+    }
+};</code></pre>
+<p>The same shape works for parking fees (<code>PricingStrategy</code>) and ride matching (<code>MatchingStrategy::findDriver(ride, candidates)</code>: nearest, highest-rated, batched).</p>
+--
+<pre><code>struct PriceTick { std::string symbol; Money price; };
+
+class StockFeed {                                    // the subject: knows only the interface
+    Subject&lt;PriceTick&gt; ticks_;
+public:
+    auto subscribe(std::function&lt;void(const PriceTick&amp;)&gt; h) { return ticks_.subscribe(std::move(h)); }
+    void onMarketData(const PriceTick&amp; t) { ticks_.publish(t); }
+};
+
+class AlertService {                                 // observer: owns the alert rules
+    std::unordered_map&lt;std::string, std::vector&lt;Alert&gt;&gt; bySymbol_;   // Alert{userId, threshold, direction, fired}
+    Notifier&amp; notifier_;
+public:
+    void onTick(const PriceTick&amp; t) {
+        for (auto&amp; a : bySymbol_[t.symbol])
+            if (!a.fired &amp;&amp; a.crossed(t.price)) { a.fired = true; notifier_.notify(a.userId, a.message(t)); }
+    }
+};
+// wiring: feed.subscribe([&amp;](auto&amp; t){ alerts.onTick(t); });</code></pre>
+<p>The stock doesn't know about users or alerts. Details worth mentioning: index alerts by symbol (and ideally keep them sorted by threshold so a tick checks only crossed ones), make alerts fire once (or re-arm with hysteresis), and send notifications asynchronously so the feed isn't blocked.</p>
+--
+<pre><code>class VendingMachine;
+class State {
+public:
+    virtual ~State() = default;
+    virtual void insertMoney(VendingMachine&amp;, Money) = 0;
+    virtual void select(VendingMachine&amp;, SlotId) = 0;
+    virtual void cancel(VendingMachine&amp;) = 0;
+};
+class IdleState : public State {
+    void insertMoney(VendingMachine&amp; m, Money x) override { m.addCredit(x); m.setState(m.hasMoney()); }
+    void select(VendingMachine&amp;, SlotId) override { throw InvalidOperation("insert money first"); }
+    void cancel(VendingMachine&amp;) override {}
+};
+class HasMoneyState : public State {
+    void insertMoney(VendingMachine&amp; m, Money x) override { m.addCredit(x); }
+    void select(VendingMachine&amp; m, SlotId s) override {
+        if (!m.inventory().available(s)) { m.refundAll(); m.setState(m.allEmpty() ? m.outOfStock() : m.idle()); return; }
+        if (m.credit() &lt; m.priceOf(s)) throw InsufficientCredit(m.priceOf(s).minus(m.credit()));
+        if (!m.canMakeChange(m.credit().minus(m.priceOf(s)))) throw ExactChangeOnly();
+        m.setState(m.dispensing()); m.dispense(s);   // dispense() moves to idle or outOfStock at the end
+    }
+    void cancel(VendingMachine&amp; m) override { m.refundAll(); m.setState(m.idle()); }
+};
+class DispensingState : public State { /* every input rejected until dispense completes */ };
+class OutOfStockState : public State { /* insertMoney refunds immediately; admin restock -&gt; Idle */ };
+
+class VendingMachine {
+    IdleState idle_; HasMoneyState hasMoney_; DispensingState dispensing_; OutOfStockState outOfStock_;
+    State* state_ = &amp;idle_;
+public:
+    void insertMoney(Money x) { state_-&gt;insertMoney(*this, x); }
+    void select(SlotId s)     { state_-&gt;select(*this, s); }
+    void cancel()             { state_-&gt;cancel(*this); }
+    void setState(State&amp; s)   { state_ = &amp;s; }
+    State&amp; idle() { return idle_; }  /* ... */
+};</code></pre>
+<p>Stateless state objects can be shared members (no allocation per transition). The machine's data (credit, inventory, cash box) stays in the context.</p>
+--
+<pre><code>class NoteHandler {
+public:
+    NoteHandler(int denom, NoteHandler* next) : denom_(denom), next_(next) {}
+    // returns notes to dispense, or nullopt if the amount can't be made
+    std::optional&lt;std::map&lt;int,int&gt;&gt; handle(int amount, const CashBox&amp; box) const {
+        int use = std::min(amount / denom_, box.count(denom_));
+        int rest = amount - use * denom_;
+        for (; use &gt;= 0; --use, rest += denom_) {                // back off if the rest can't be made
+            if (rest == 0) return std::map&lt;int,int&gt;{{denom_, use}};
+            if (next_) if (auto r = next_-&gt;handle(rest, box)) { if (use) (*r)[denom_] = use; return r; }
+        }
+        return std::nullopt;
+    }
+private:
+    int denom_; NoteHandler* next_;
+};
+// NoteHandler h100(100, nullptr), h500(500, &amp;h100), h2000(2000, &amp;h500);
+// auto plan = h2000.handle(2600, box);   // {2000:1, 500:1, 100:1}</code></pre>
+<p>Each handler dispenses what it can and passes the remainder on. Two must-mention details: the simple greedy version fails when a denomination runs out (2000 with no 500s left needs a back-off, as above), and you <strong>compute the plan first, then debit the account and dispense</strong> atomically, never dispensing partially.</p>
+--
+<pre><code>class Command {
+public:
+    virtual ~Command() = default;
+    virtual void execute() = 0;
+    virtual void undo() = 0;
+};
+class InsertText : public Command {
+    Document&amp; doc_; size_t pos_; std::string text_;
+public:
+    InsertText(Document&amp; d, size_t p, std::string t) : doc_(d), pos_(p), text_(std::move(t)) {}
+    void execute() override { doc_.insert(pos_, text_); }
+    void undo() override    { doc_.erase(pos_, text_.size()); }
+};
+class DeleteText : public Command { std::string removed_; /* saves what it deleted so undo can restore */ };
+
+class Editor {
+    std::vector&lt;std::unique_ptr&lt;Command&gt;&gt; undo_, redo_;
+public:
+    void run(std::unique_ptr&lt;Command&gt; c) { c-&gt;execute(); undo_.push_back(std::move(c)); redo_.clear(); }
+    void undo() { if (undo_.empty()) return; auto c = std::move(undo_.back()); undo_.pop_back(); c-&gt;undo(); redo_.push_back(std::move(c)); }
+    void redo() { if (redo_.empty()) return; auto c = std::move(redo_.back()); redo_.pop_back(); c-&gt;execute(); undo_.push_back(std::move(c)); }
+};</code></pre>
+<p>A new action clears the redo stack. For a smart home, commands (<code>TurnOn(light)</code>, <code>SetTemp(ac, 24)</code>) go into a queue or schedule, can be logged, retried and composed into macros (a <code>MacroCommand</code> holding a list).</p>
+--
+<pre><code>class ReportGenerator {
+public:
+    virtual ~ReportGenerator() = default;
+    std::string generate(const ReportQuery&amp; q) {          // the template: fixed skeleton, not virtual
+        auto rows = fetch(q);
+        auto data = aggregate(rows);
+        return header(q) + format(data) + footer();
+    }
+protected:
+    virtual std::vector&lt;Row&gt; fetch(const ReportQuery&amp; q) { return repo_.query(q); }   // default step
+    virtual Data aggregate(const std::vector&lt;Row&gt;&amp; r) { return Data::from(r); }
+    virtual std::string header(const ReportQuery&amp;) { return ""; }                      // hook
+    virtual std::string format(const Data&amp;) = 0;                                       // must vary
+    virtual std::string footer() { return ""; }
+    Repo&amp; repo_;
+};
+class CsvReport : public ReportGenerator { std::string format(const Data&amp;) override; };
+class PdfReport : public ReportGenerator { std::string header(const ReportQuery&amp;) override; std::string format(const Data&amp;) override; };</code></pre>
+<p>The base class owns the order of steps; subclasses fill in the steps that differ. If formats multiply on several axes, switch the format step to a Strategy (a <code>Formatter</code>) instead.</p>
+--
+<pre><code>class Playlist {
+    std::vector&lt;Song&gt; songs_;
+public:
+    class ShuffleIterator {
+        const std::vector&lt;Song&gt;* songs_; std::vector&lt;size_t&gt; order_; size_t i_;
+    public:
+        using value_type = Song; using difference_type = std::ptrdiff_t;
+        ShuffleIterator(const std::vector&lt;Song&gt;* s, std::vector&lt;size_t&gt; o, size_t i) : songs_(s), order_(std::move(o)), i_(i) {}
+        const Song&amp; operator*() const { return (*songs_)[order_[i_]]; }
+        ShuffleIterator&amp; operator++() { ++i_; return *this; }
+        bool operator==(const ShuffleIterator&amp; o) const { return i_ == o.i_; }
+    };
+    struct ShuffledView {
+        const Playlist&amp; p; std::vector&lt;size_t&gt; order;
+        ShuffleIterator begin() const { return {&amp;p.songs_, order, 0}; }
+        ShuffleIterator end()   const { return {&amp;p.songs_, order, order.size()}; }
+    };
+    ShuffledView shuffled(std::mt19937&amp; rng) const {
+        std::vector&lt;size_t&gt; idx(songs_.size()); std::iota(idx.begin(), idx.end(), 0);
+        std::shuffle(idx.begin(), idx.end(), rng); return {*this, std::move(idx)};
+    }
+};
+// for (const Song&amp; s : playlist.shuffled(rng)) play(s);</code></pre>
+<p>The vector stays private; callers get an iteration order without seeing the storage. The RNG is injected, so tests are deterministic. (Copying <code>order</code> into each iterator is fine for a sketch; production code would share it.)</p>
+--
+<pre><code>class ControlTower {                                     // mediator
+    std::unordered_map&lt;FlightId, Aircraft*&gt; inAirspace_;
+    std::optional&lt;FlightId&gt; runwayHolder_;
+    std::deque&lt;FlightId&gt; landingQueue_;
+    std::mutex m_;
+public:
+    void requestLanding(Aircraft&amp; a) {
+        std::lock_guard l(m_);
+        if (!runwayHolder_) { runwayHolder_ = a.id(); a.clearedToLand(); }
+        else { landingQueue_.push_back(a.id()); a.hold(landingQueue_.size()); }
+    }
+    void runwayVacated(FlightId f) {
+        std::lock_guard l(m_);
+        runwayHolder_.reset();
+        if (!landingQueue_.empty()) { auto n = landingQueue_.front(); landingQueue_.pop_front();
+            runwayHolder_ = n; inAirspace_[n]-&gt;clearedToLand(); }
+    }
+};</code></pre>
+<p>Aircraft talk only to the tower, never to each other: N-to-N communication becomes N-to-1. A chat room is the same: users send to the <code>ChatRoom</code>, which routes, filters and logs. Risk: the mediator becoming a god class; keep it to coordination.</p>
+--
+<pre><code>class Editor {
+public:
+    class Memento {                     // opaque to everyone except Editor
+        friend class Editor;
+        std::string text_; size_t cursor_;
+        Memento(std::string t, size_t c) : text_(std::move(t)), cursor_(c) {}
+    };
+    Memento save() const { return Memento(text_, cursor_); }
+    void restore(const Memento&amp; m) { text_ = m.text_; cursor_ = m.cursor_; }
+private:
+    std::string text_; size_t cursor_ = 0;
+};
+class History { std::vector&lt;Editor::Memento&gt; stack_; /* caretaker: stores, never inspects */ };</code></pre>
+<p>The caretaker (<code>History</code>) holds snapshots but can't read them, which preserves encapsulation. Trade-off vs Command: a memento stores whole state (simple, memory-heavy); a command stores deltas (compact, more code). Real editors use deltas plus periodic snapshots.</p>
+--
+<pre><code>// Classic visitor: double dispatch
+class Book; class Electronics; class Grocery;
+class ProductVisitor { public: virtual ~ProductVisitor() = default;
+    virtual void visit(const Book&amp;) = 0; virtual void visit(const Electronics&amp;) = 0; virtual void visit(const Grocery&amp;) = 0; };
+class Product { public: virtual ~Product() = default; virtual void accept(ProductVisitor&amp; v) const = 0; };
+class Book : public Product { void accept(ProductVisitor&amp; v) const override { v.visit(*this); } };
+class TaxVisitor : public ProductVisitor { Money total; /* 0% books, 18% electronics, 5% grocery */ };
+class CsvExportVisitor : public ProductVisitor { std::ostringstream out; };
+
+// Modern C++ alternative for a closed set:
+using AnyProduct = std::variant&lt;Book, Electronics, Grocery&gt;;
+Money tax(const AnyProduct&amp; p) {
+    return std::visit([](const auto&amp; x) { return taxFor(x); }, p);   // overloads of taxFor per type
+}</code></pre>
+<p>New operations are new visitors with no edits to the product classes. The cost: adding a new product type edits every visitor. Use it when types are stable and operations grow.</p>
+--
+<p>Structurally identical (a context holds an interface pointer); the difference is <strong>who changes it and why</strong>.</p>
+<ul><li><strong>Strategy:</strong> the <em>client</em> picks an algorithm, usually once. Strategies are independent and unaware of each other. "Pay with UPI."</li>
+<li><strong>State:</strong> the object's own <em>lifecycle</em> picks the behaviour, and state objects trigger transitions to other states as events happen. They know their successors. "After money is inserted, the machine is in HasMoney."</li></ul>
+<p>Quick test: if the implementation changes because of something that happened <em>to the object</em>, it's State.</p>
+--
+<ul><li><strong>State:</strong> each elevator's behaviour on requests differs when MOVING_UP, MOVING_DOWN, IDLE, DOORS_OPEN or MAINTENANCE.</li>
+<li><strong>Strategy:</strong> the dispatch algorithm (nearest car, LOOK, zoning) must be swappable and testable.</li>
+<li><strong>Observer:</strong> floor displays and the controller react to elevator position and status changes without coupling.</li>
+<li><strong>Command</strong> (optional): requests as objects queued per elevator, with priorities and logging.</li>
+<li><strong>Singleton-ish controller:</strong> one dispatcher per building, injected rather than global.</li></ul>
+--
+<pre><code>// Observer: domain events
+bus.subscribe&lt;OrderPlaced&gt;([&amp;](const OrderPlaced&amp; e){ notifications.handle(e); });
+
+class NotificationService {
+    ChannelFactory&amp; factory_;            // Factory: "sms" -&gt; SmsChannel
+    PreferenceRepo&amp; prefs_;
+    TemplateRenderer&amp; templates_;
+public:
+    void handle(const DomainEvent&amp; e) {
+        for (const auto&amp; ch : prefs_.channelsFor(e.userId(), e.type())) {
+            auto channel = factory_.create(ch);                  // Strategy instance per channel
+            channel-&gt;send(e.userId(), templates_.render(e.type(), ch, e));
+        }
+    }
+};</code></pre>
+<ul><li><strong>Observer:</strong> decouples the order, payment and ride services from notifications.</li>
+<li><strong>Factory:</strong> maps preference strings to channel objects.</li>
+<li><strong>Strategy:</strong> each channel implements <code>send</code> differently.</li></ul>
+<p>Extras for a strong answer: an async queue between event and send, retries with idempotency keys per (event, channel), quiet hours as a <code>DeliveryPolicy</code>, and per-user rate caps.</p>
