@@ -11,7 +11,7 @@ You are done when you can take an unseen problem (e.g. "design Splitwise") and, 
 - **Phases 6–7 (Advanced):** the actual interview problems and the machine coding format.
 - **Phase 8 (Expert):** what interviewers probe after your design works: extension, failure, testing, scale.
 
-Each topic lists its subtopics as checkboxes, with one question per subtopic, followed by 2–3 topic-level questions. Tick a subtopic only when you can answer its question without notes. Write answers in TypeScript (your strongest language); doing Phase 4 and the Phase 6 problems a second time in Java is optional practice for Java-heavy companies.
+Each topic lists its subtopics as checkboxes, with one question per subtopic, followed by 2–3 topic-level questions. Tick a subtopic only when you can answer its question without notes. Write answers in C++ (the language you're most confident in for LLD); doing Phase 4 and the Phase 6 problems a second time in Java is optional practice for Java-heavy companies.
 
 ### What LLD rounds look like now
 
@@ -71,7 +71,7 @@ Topic questions:
 
 Topic questions:
 
-1. Remove every `instanceof` from a notification sender that supports email, SMS and push.
+1. Remove every `dynamic_cast` from a notification sender that supports email, SMS and push.
 2. What does "program to an interface, not an implementation" change in a parking-lot design?
 3. Design a `Shape` hierarchy where adding a new shape needs zero edits to existing classes.
 
@@ -90,7 +90,7 @@ Topic questions:
 ### 1.5 Enums, exceptions and generics in design
 
 - [ ] Enums with behaviour — Q: Make `VehicleType` carry its own parking rate instead of a lookup table.
-- [ ] Custom exceptions and error contracts — Q: Design the error types for a `withdraw()` call: which are checked, which are not, and why?
+- [ ] Custom exceptions and error contracts — Q: Design the error types for a `withdraw()` call: which are exceptions, which are return values (e.g. std::optional or std::expected), and why?
 - [ ] Generics and bounded types — Q: Write `Cache<K, V>` whose eviction policy is pluggable.
 
 Topic questions:
@@ -215,7 +215,7 @@ Topic questions:
 
 1. Draw the full class diagram for a parking lot in 10 minutes, on paper or in Excalidraw.
 2. What level of detail does an interviewer actually want in the diagram?
-3. Turn your diagram into TypeScript interfaces without changing any names.
+3. Turn your diagram into C++ abstract classes (pure virtual interfaces) without changing any names.
 
 ### 3.4 Sequence and state diagrams
 
@@ -311,7 +311,7 @@ Topic questions:
 
 ## Phase 5 — Concurrency and thread safety (Intermediate → Advanced, \~6 days)
 
-Goal: when the interviewer asks "what if two users do this at once?", name the race, pick a mechanism, and code it correctly. This is the most common SDE-2 follow-up. Node.js is single-threaded per process, so practise these in Java, Go or Python threads, and also learn the distributed versions (Redis locks, DB row locks) that Node services rely on.
+Goal: when the interviewer asks "what if two users do this at once?", name the race, pick a mechanism, and code it correctly. This is the most common SDE-2 follow-up. Practise these in C++ with std::thread, std::mutex, std::condition_variable and std::atomic, and also learn the distributed versions (Redis locks, DB row locks) that Node services rely on.
 
 ### 5.1 Core concepts
 
@@ -428,7 +428,7 @@ Goal: ship working, readable, extensible code in 90 minutes. Flipkart, Swiggy, M
 
 ### 7.1 Project setup and structure
 
-- [ ] A ready skeleton — Q: Can you create a TypeScript (or Java) project with a runnable `main`, a tests folder and no build errors in under 3 minutes?
+- [ ] A ready skeleton — Q: Can you create a C++ project (CMake or a single-file g++ build) with a runnable `main`, a tests folder and no build errors in under 3 minutes?
 - [ ] Layering: models, services, repositories, strategies, exceptions — Q: Lay out folders for a Splitwise solution before writing any logic.
 - [ ] In-memory repositories behind interfaces — Q: Write `InMemoryUserRepository implements UserRepository` so a DB could replace it later.
 
@@ -604,7 +604,7 @@ If an interview is scheduled sooner, jump straight to that company's row in the 
 ### You are done when
 
 - [ ] You can answer every subtopic question in Phases 1–5 out loud without notes
-- [ ] All eight must-know patterns are coded from memory in TypeScript (optionally Java too)
+- [ ] All eight must-know patterns are coded from memory in C++ (optionally Java too)
 - [ ] At least 18 problems in the Phase 6 table are Mastered, including 7, 8, 9, 10 and 16
 - [ ] You have finished two timed 90-minute machine coding runs with working code and the checklist passed
 - [ ] You can answer one concurrency and one extensibility follow-up on any of your designs
